@@ -56,17 +56,16 @@ final class StartedRun {
 
 	private Instant now;
 
-	StartedRun(String run, Instant startedAt, List<String> aliases) {
+	private final Duration longestDowntime;
+
+	StartedRun(String run, Instant startedAt, List<String> aliases, Duration longestDowntime) {
 		this.run = run;
+		this.longestDowntime = longestDowntime;
 		this.startedAt = startedAt;
 		this.lastSignOfLife = startedAt;
 		this.upToDateAt = startedAt;
 		this.now = startedAt;
 		aliases.forEach(alias -> nodes.put(alias, RunNode.NOT_STARTED));
-	}
-
-	StartedRun(String run, Instant startedAt, List<String> aliases, Duration longestDowntime) {
-		throw new UnsupportedOperationException();
 	}
 
 	synchronized void nodeStarted(String alias, Instant at) {
@@ -215,7 +214,8 @@ final class StartedRun {
 	}
 
 	synchronized boolean isCutOffAt(Instant time) {
-		return end == null && (closed || !time.isBefore(upToDateAt.plus(SignOfLife.LONGEST_TIME_OUT_OF_DATE)));
+		return end == null && (closed || !time.isBefore(
+				upToDateAt.plus(longestDowntime).minus(SignOfLife.TIME_BEFORE_THE_END_OF_THE_DOWNTIME)));
 	}
 
 	private record Unwritten(Set<String> aliases, ChangedNodes nodes, End end) {

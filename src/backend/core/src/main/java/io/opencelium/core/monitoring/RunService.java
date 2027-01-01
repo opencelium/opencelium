@@ -2,6 +2,7 @@ package io.opencelium.core.monitoring;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -23,6 +24,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mapping.MappingException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunDocument.StoredError;
@@ -49,6 +51,9 @@ public class RunService {
 	private static final RunError START_TOO_LATE = new RunError("start-too-late",
 			"The run did not start before its latest start time.");
 
+	private static final ReportedError DOWNTIME_TOO_LONG = new ReportedError(null, null,
+			ProcessEnded.DOWNTIME_TOO_LONG.code(), null, ProcessEnded.DOWNTIME_TOO_LONG.message());
+
 	private static final int MOST_TRIES = 10;
 
 	/** Only 1 run is necessary. The others are for the case that core cannot read the newest ones. */
@@ -64,6 +69,9 @@ public class RunService {
 
 	private final Clock clock;
 
+	/** A run with a turn after this time got it in this process. */
+	private final Instant startedAt;
+
 	private final Set<String> damaged = ConcurrentHashMap.newKeySet();
 
 	private final Set<String> leftOut = ConcurrentHashMap.newKeySet();
@@ -75,6 +83,7 @@ public class RunService {
 		this.workflows = workflows;
 		this.currentTenant = currentTenant;
 		this.clock = clock;
+		this.startedAt = now();
 	}
 
 	public String newRunId() {
@@ -97,7 +106,7 @@ public class RunService {
 				startedBy.kind(), RunDocument.usernameOf(startedBy), StoredSchedule.of(startedBy),
 				StoredWebhook.of(startedBy), senderId, RunState.WAITING.text(),
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null,
-				reserve ? workflowKey : null, null, null, null, null, null, null, null, List.of());
+				reserve ? workflowKey : null, null, null, null, null, null, null, null, null, null, List.of());
 		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
 	}
 
@@ -162,7 +171,8 @@ public class RunService {
 
 	/**
 	 * First writes the ends that only the time gives, so that a run of a lost process holds no other run. A damaged run
-	 * record gets no end, so its run can still hold its workflow and its place.
+	 * record gets no end, so its run can still hold its workflow and its place. A saved run gets no end here while core
+	 * expects it from the engine.
 	 */
 	public Set<String> findWorkflowsWithAnOpenRun() {
 		runs.findWithACalculatedEnd(now()).forEach(this::keepCalculatedEnd);
@@ -174,7 +184,15 @@ public class RunService {
 		return runs.hasRunWithoutAnEnd(workflowKey);
 	}
 
+	public boolean hasAnOpenRun() {
+		return runs.hasAnOpenRun();
+	}
+
 	private void keepCalculatedEnd(String run) {
+		// The engine gives this end, because only it has the states of the nodes.
+		if (openRuns.isASavedRun(run)) {
+			return;
+		}
 		try {
 			runs.findById(run).ifPresent(stored -> {
 				RunView calculated = viewOf(stored);
@@ -185,10 +203,14 @@ public class RunService {
 			});
 		}
 		catch (MappingException _) {
-			if (damaged.add(run)) {
-				log.error("The run record of the run " + run + " is damaged, so core cannot write its end. The run can hold the"
-						+ " next run or each start of its workflow, and also a place of its tenant.");
-			}
+			logDamaged(run);
+		}
+	}
+
+	private void logDamaged(String run) {
+		if (damaged.add(run)) {
+			log.error("The run record of the run " + run + " is damaged, so core cannot write its end. The run can hold the"
+					+ " next run or each start of its workflow, and also a place of its tenant.");
 		}
 	}
 
@@ -204,8 +226,8 @@ public class RunService {
 	 * The caller must give the run to an engine or end it with {@link #failAtTheTurn}: else this process keeps the run
 	 * open and writes its signs of life.
 	 */
-	public Optional<RunAtItsTurn> giveTurn(String run) {
-		return open(runs.giveTurn(run, now()));
+	public Optional<RunAtItsTurn> giveTurn(String run, Duration longestDowntime) {
+		return open(runs.giveTurn(run, now(), longestDowntime), longestDowntime);
 	}
 
 	/**
@@ -220,7 +242,8 @@ public class RunService {
 	 * A run without a reservation does not stop this turn: the caller must find the workflow of such a run with
 	 * {@link #findWorkflowsWithAnOpenRun} first. After the turn, the caller has the duty that {@link #giveTurn} names.
 	 */
-	public TurnDecision giveTurnWithReservations(WaitingRun run, boolean ofTheWorkflow, OptionalInt mostOpenRuns) {
+	public TurnDecision giveTurnWithReservations(WaitingRun run, boolean ofTheWorkflow, OptionalInt mostOpenRuns,
+			Duration longestDowntime) {
 		for (int tries = 1;; tries++) {
 			OptionalInt place = OptionalInt.empty();
 			if (mostOpenRuns.isPresent()) {
@@ -230,7 +253,9 @@ public class RunService {
 				}
 			}
 			try {
-				return TurnDecision.of(open(runs.giveTurnWithReservations(run, ofTheWorkflow, place, now())));
+				return TurnDecision.of(open(
+						runs.giveTurnWithReservations(run, ofTheWorkflow, place, now(), longestDowntime),
+						longestDowntime));
 			}
 			catch (DuplicateKeyException refused) {
 				if (ofTheWorkflow && runs.isReservedByAnotherRun(run)) {
@@ -255,10 +280,10 @@ public class RunService {
 				: IntStream.rangeClosed(1, mostOpenRuns).filter(number -> !reserved.contains(number)).findFirst();
 	}
 
-	private Optional<RunAtItsTurn> open(Optional<RunDocument> stored) {
+	private Optional<RunAtItsTurn> open(Optional<RunDocument> stored, Duration longestDowntime) {
 		// A damaged run record fails here. No engine gets its run, so the run must not get signs of life for all time.
 		Optional<RunAtItsTurn> run = stored.map(RunService::atItsTurn);
-		run.ifPresent(open -> openRuns.add(open.run(), currentTenant.get()));
+		run.ifPresent(open -> openRuns.add(open.run(), currentTenant.get(), longestDowntime, null));
 		return run;
 	}
 
@@ -277,9 +302,32 @@ public class RunService {
 		if (errors.isEmpty()) {
 			throw new IllegalArgumentException("A failed run has at least 1 error.");
 		}
-		// First, also for a write that fails: without signs of life, a read shows the run as failed some minutes later.
+		// First, also for a write that fails: without signs of life, a read shows the run as failed after its downtime.
 		openRuns.remove(run);
 		runs.failWaiting(run, now(), errors);
+	}
+
+	/**
+	 * Call before anything can write a calculated end: core writes none for these runs of an earlier process while it
+	 * expects their end from the engine, also after their longest downtime.
+	 */
+	public void keepSavedRuns(Set<String> saved) {
+		openRuns.keepSavedRuns(saved);
+	}
+
+	/** For a saved run that core gives up: the calculated ends then apply to it as to each other run. */
+	public void forgetSavedRun(String run) {
+		openRuns.forgetSavedRun(run);
+	}
+
+	/**
+	 * For a saved run whose end the engine cannot give: the run record alone gives it, as for a run without saved data.
+	 * After a refused write, the caller asks for the answer again.
+	 */
+	public void endSavedRunWithoutTheEngine(String run) {
+		if (endWithoutSavedData(run)) {
+			openRuns.forgetSavedRun(run);
+		}
 	}
 
 	/**
@@ -287,30 +335,84 @@ public class RunService {
 	 * Empty when core cannot know it yet: the caller asks again. After an answer with work for the engine, this process
 	 * keeps the run open.
 	 */
-	public Optional<SavedRunAnswer> answerForASavedRun(String run, int restarts, Instant lastSavedAt) {
+	public Optional<SavedRunAnswer> answerForASavedRun(String run, int restarts, Instant longestDowntimeEnd) {
 		Optional<RunDocument> found = runs.findById(run);
 		if (found.isEmpty()) {
 			// A database can lose its newest run records, for example after a return to a backup, and get them again.
-			return SignOfLife.isLostSince(lastSavedAt, clock.instant()) ? Optional.of(new SavedRunAnswer.Delete())
-					: Optional.empty();
+			return clock.instant().isBefore(longestDowntimeEnd) ? Optional.empty() : deleteSavedRun(run);
 		}
 		RunDocument stored = found.get();
 		RunView current = viewOf(stored);
-		if (current.state().isEnd()) {
+		if (storedStateOf(stored).isEnd() || !hadItsTurn(stored) && current.state().isEnd()) {
 			// This writes nothing when the run record has its end already.
 			runs.keepCalculatedEnd(stored, current);
-			return Optional.of(new SavedRunAnswer.Delete());
+			return deleteSavedRun(run);
 		}
+		Duration longestDowntime = SignOfLife.longestDowntimeOf(stored);
 		if (current.stop() != null) {
-			openRuns.add(run, currentTenant.get(), SignOfLife.lastOf(stored));
-			return Optional.of(new SavedRunAnswer.End(RunEndState.STOPPED, List.of()));
+			return endWithoutWork(stored, longestDowntime, RunEndState.STOPPED, List.of());
+		}
+		if (current.state().isEnd()) {
+			return endWithoutWork(stored, longestDowntime, RunEndState.FAILED, List.of(DOWNTIME_TOO_LONG));
 		}
 		// A stop or an end after the read wins: the next call then sees it.
-		if (!runs.keepContinued(run, restarts)) {
+		if (!runs.keepContinued(run, restarts, longestDowntime)) {
 			return Optional.empty();
 		}
-		openRuns.add(run, currentTenant.get());
+		openRuns.forgetSavedRun(run);
+		openRuns.add(run, currentTenant.get(), longestDowntime, null);
 		return Optional.of(new SavedRunAnswer.Continue());
+	}
+
+	private Optional<SavedRunAnswer> deleteSavedRun(String run) {
+		openRuns.forgetSavedRun(run);
+		return Optional.of(new SavedRunAnswer.Delete());
+	}
+
+	/** The run ends at its last sign of life, because it did nothing later. */
+	private Optional<SavedRunAnswer> endWithoutWork(RunDocument stored, Duration longestDowntime, RunEndState state,
+			List<ReportedError> errors) {
+		openRuns.add(stored.id(), currentTenant.get(), longestDowntime, SignOfLife.lastOf(stored));
+		return Optional.of(new SavedRunAnswer.End(state, errors));
+	}
+
+	/**
+	 * Ends each open run of an earlier process of this data directory that the engine has no data of: it never got the
+	 * run, or the data is lost. {@code false} when a write was refused, so that a later call looks again.
+	 */
+	public boolean endRunsWithoutSavedData(Set<String> saved) {
+		boolean done = true;
+		for (String run : runs.findOpenRunsOfThisProcess(startedAt)) {
+			if (!saved.contains(run) && !openRuns.has(run)) {
+				done &= endWithoutSavedData(run);
+			}
+		}
+		return done;
+	}
+
+	private boolean endWithoutSavedData(String run) {
+		try {
+			Optional<RunDocument> found = runs.findById(run);
+			if (found.isEmpty()) {
+				return true;
+			}
+			RunDocument stored = found.get();
+			RunView current = viewOf(stored);
+			if (storedStateOf(stored).isEnd()) {
+				return true;
+			}
+			RunView end = current;
+			if (!current.state().isEnd()) {
+				end = current.stop() == null
+						? viewOfACutOff(stored, RunState.FAILED, List.of(ProcessEnded.OF_THE_FULL_RUN))
+						: viewOfACutOff(stored, RunState.STOPPED, List.of());
+			}
+			return runs.keepEndWithoutSavedData(stored, end);
+		}
+		catch (MappingException _) {
+			logDamaged(run);
+			return true;
+		}
 	}
 
 	/** In the precision of the database, so that a later read gives the same time. */
@@ -371,7 +473,11 @@ public class RunService {
 	private RunView calculatedViewOf(RunDocument stored) {
 		RunState state = calculatedStateOf(stored);
 		if (state != storedStateOf(stored)) {
-			return hadItsTurn(stored) ? viewOfALost(stored) : viewOfATooLate(stored);
+			if (!hadItsTurn(stored)) {
+				return viewOfATooLate(stored);
+			}
+			return viewOfACutOff(stored, state,
+					state == RunState.STOPPED ? List.of() : List.of(ProcessEnded.DOWNTIME_TOO_LONG));
 		}
 		return state.isEnd()
 				? viewOf(stored, state, stored.endedAt(), nodesOf(stored.nodes()),
@@ -386,8 +492,14 @@ public class RunService {
 			return state;
 		}
 		Instant now = clock.instant();
-		boolean ended = hadItsTurn(stored) ? SignOfLife.isLost(stored, now) : !now.isBefore(stored.startBefore());
-		return ended ? RunState.FAILED : state;
+		if (!hadItsTurn(stored)) {
+			return now.isBefore(stored.startBefore()) ? state : RunState.FAILED;
+		}
+		// The stop comes first, because a run with a stop is stopped since the first minutes of its downtime.
+		if (SignOfLife.isStopped(stored, now)) {
+			return RunState.STOPPED;
+		}
+		return SignOfLife.isDowntimeOver(stored, now) ? RunState.FAILED : state;
 	}
 
 	private static RunState storedStateOf(RunDocument stored) {
@@ -403,16 +515,18 @@ public class RunService {
 		return viewOf(stored, RunState.FAILED, stored.startBefore(), nodesOf(stored.nodes()), List.of(START_TOO_LATE));
 	}
 
-	/** The end is the last sign of life and not the time of the read, so each later read gives the same run record. */
-	private static RunView viewOfALost(RunDocument stored) {
+	/**
+	 * The view of a run that ended with its process. The end is the last sign of life and not the time of the read, so
+	 * each later read gives the same run record.
+	 */
+	private static RunView viewOfACutOff(RunDocument stored, RunState state, List<RunError> ofTheRun) {
 		Instant endedAt = SignOfLife.lastOf(stored);
 		Map<String, RunNode> nodes = nodesOf(stored.nodes());
-		List<RunError> errors = ProcessEnded.withEachOpenNode(List.of(ProcessEnded.OF_THE_FULL_RUN), nodes,
-				List.of());
+		List<RunError> errors = ProcessEnded.withEachOpenNode(ofTheRun, nodes, List.of());
 		if (nodes != null) {
 			nodes.replaceAll((_, node) -> node.afterTheRun(endedAt));
 		}
-		return viewOf(stored, RunState.FAILED, endedAt, nodes, errors);
+		return viewOf(stored, state, endedAt, nodes, errors);
 	}
 
 	private static RunView viewOf(RunDocument stored, RunState state, Instant endedAt, Map<String, RunNode> nodes,

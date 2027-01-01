@@ -32,6 +32,7 @@ import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.engine.intake.UsedRunTimes;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -183,7 +184,7 @@ class LongestRunTimeTest {
 		LongestRunTime time = new LongestRunTime(() -> {
 			int look = looks.getAndIncrement();
 			return look == 0 ? START : look <= looksBeforeTheEnd ? BEFORE_THE_END : AFTER_THE_END;
-		}, Duration.ofSeconds(40));
+		}, Duration.ofSeconds(40), Duration.ZERO);
 		stop.stopAfter(time);
 
 		FlowEnd end = flow.walk(List.of(new Step("notify_1")));
@@ -205,7 +206,7 @@ class LongestRunTimeTest {
 				throw new OutOfMemoryError("No space for a time.");
 			}
 			return START;
-		}, Duration.ofSeconds(40)));
+		}, Duration.ofSeconds(40), Duration.ZERO));
 		flow.nodes().with("createCI_1", () -> {
 			noMemory.set(true);
 			throw new OutOfMemoryError("No space for a node.");
@@ -365,7 +366,7 @@ class LongestRunTimeTest {
 	/** In real time, because nothing wakes the flow when a clock of a test moves. The wait of the node is 300 seconds. */
 	@Test
 	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeOf1SecondEndsDuringAWait() throws Exception {
-		stop.stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofSeconds(1)));
+		stop.stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofSeconds(1), Duration.ZERO));
 		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
 
 		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
@@ -389,7 +390,7 @@ class LongestRunTimeTest {
 	void walkStartsNoNextTryWhenTheTimerOfTheWaitIsAheadOfTheClockAtTheEndOfTheLongestRunTime() throws Exception {
 		AtomicInteger looks = new AtomicInteger();
 		InstantSource behind = () -> looks.incrementAndGet() <= 30 ? START : AFTER_THE_END;
-		stop.stopAfter(new LongestRunTime(behind, Duration.ofMillis(5)));
+		stop.stopAfter(new LongestRunTime(behind, Duration.ofMillis(5), Duration.ZERO));
 		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
 
 		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
@@ -404,7 +405,7 @@ class LongestRunTimeTest {
 
 	/** The flow starts at the current time of the clock. */
 	private void limitTheRunTime() {
-		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40)));
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40), Duration.ZERO));
 	}
 
 	/** The node is open until the time, and then it has the outcome. */
@@ -448,7 +449,7 @@ class LongestRunTimeTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threads);
 	}
 

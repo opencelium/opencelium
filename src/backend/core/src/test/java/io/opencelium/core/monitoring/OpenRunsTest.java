@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,12 +24,14 @@ class OpenRunsTest {
 
 	private static final TenantId GLOBEX = TenantId.of("globex");
 
+	private static final Duration LONGEST_DOWNTIME = Duration.ofHours(24);
+
 	private final OpenRuns openRuns = new OpenRuns();
 
 	@Test
 	void removeGivesTheTenantOfEachRunWhenTwoTenantsHaveAnOpenRun() {
-		openRuns.add("run1", ACME);
-		openRuns.add("run2", GLOBEX);
+		openRuns.add("run1", ACME, LONGEST_DOWNTIME, null);
+		openRuns.add("run2", GLOBEX, LONGEST_DOWNTIME, null);
 
 		assertEquals(Optional.of(ACME), openRuns.remove("run1"));
 		assertEquals(Optional.of(GLOBEX), openRuns.remove("run2"));
@@ -36,7 +39,7 @@ class OpenRunsTest {
 
 	@Test
 	void removeGivesNothingWhenTheRunEndedOrIsUnknown() {
-		openRuns.add("run1", ACME);
+		openRuns.add("run1", ACME, LONGEST_DOWNTIME, null);
 		openRuns.remove("run1");
 
 		assertEquals(Optional.empty(), openRuns.remove("run1"));
@@ -46,11 +49,11 @@ class OpenRunsTest {
 	/** Only 1 of the 2 earlier runs started. */
 	@Test
 	void addKeepsEachEarlierRunUntilItsEnd() {
-		openRuns.add("started", ACME);
-		openRuns.add("waiting", GLOBEX);
+		openRuns.add("started", ACME, LONGEST_DOWNTIME, null);
+		openRuns.add("waiting", GLOBEX, LONGEST_DOWNTIME, null);
 		openRuns.start("started");
 
-		openRuns.add("next", ACME);
+		openRuns.add("next", ACME, LONGEST_DOWNTIME, null);
 
 		assertEquals(Map.of(ACME, Set.of("started", "next"), GLOBEX, Set.of("waiting")), openRuns.byTenant());
 		assertEquals(Optional.of(GLOBEX), openRuns.remove("waiting"));
@@ -60,7 +63,7 @@ class OpenRunsTest {
 
 	@Test
 	void startGivesTheTenantAndKeepsTheRunUntilItsEnd() {
-		openRuns.add("run1", ACME);
+		openRuns.add("run1", ACME, LONGEST_DOWNTIME, null);
 
 		assertEquals(Optional.of(ACME), openRuns.start("run1"));
 
@@ -77,9 +80,9 @@ class OpenRunsTest {
 
 	@Test
 	void byTenantGivesTheWaitingAndTheStartedRunsWhenTwoTenantsHaveOpenRuns() {
-		openRuns.add("run1", ACME);
-		openRuns.add("run2", GLOBEX);
-		openRuns.add("run3", ACME);
+		openRuns.add("run1", ACME, LONGEST_DOWNTIME, null);
+		openRuns.add("run2", GLOBEX, LONGEST_DOWNTIME, null);
+		openRuns.add("run3", ACME, LONGEST_DOWNTIME, null);
 		openRuns.start("run1");
 
 		assertEquals(Map.of(ACME, Set.of("run1", "run3"), GLOBEX, Set.of("run2")), openRuns.byTenant());
@@ -88,8 +91,8 @@ class OpenRunsTest {
 	/** So core sends no query to the database of a tenant without an open run. */
 	@Test
 	void byTenantLeavesOutTheTenantWhenItsLastRunEnds() {
-		openRuns.add("run1", ACME);
-		openRuns.add("run2", GLOBEX);
+		openRuns.add("run1", ACME, LONGEST_DOWNTIME, null);
+		openRuns.add("run2", GLOBEX, LONGEST_DOWNTIME, null);
 		openRuns.start("run1");
 		openRuns.remove("run1");
 

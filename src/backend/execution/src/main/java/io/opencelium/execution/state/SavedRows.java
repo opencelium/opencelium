@@ -55,13 +55,14 @@ final class SavedRows {
 
 	static @Nullable SavedState stateOf(Connection connection, String run) throws SQLException {
 		try (PreparedStatement statement = ofTheRun(connection,
-				"SELECT job_message, started_at, restarts FROM run WHERE id = ?", run);
+				"SELECT job_message, started_at, restarts, used_run_time FROM run WHERE id = ?", run);
 				ResultSet row = statement.executeQuery()) {
 			if (!row.next()) {
 				return null;
 			}
 			return new SavedState(row.getBytes("job_message"), time(row, "started_at"), row.getInt("restarts"),
-					Duration.ZERO, steps(connection, run, values(connection, run)), endedRounds(connection, run));
+					Duration.ofMillis(row.getLong("used_run_time")), steps(connection, run, values(connection, run)),
+					endedRounds(connection, run));
 		}
 	}
 

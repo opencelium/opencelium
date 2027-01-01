@@ -2,6 +2,7 @@ package io.opencelium.core.monitoring;
 
 import java.lang.reflect.RecordComponent;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -107,7 +108,7 @@ class RunServiceTurnTest {
 
 	private Optional<RunAtItsTurn> giveTurn() {
 		AtomicReference<Optional<RunAtItsTurn>> run = new AtomicReference<>();
-		tenantRunner.run(ACME, () -> run.set(service.giveTurn(RUN)));
+		tenantRunner.run(ACME, () -> run.set(service.giveTurn(RUN, Duration.ofHours(24))));
 		return run.get();
 	}
 

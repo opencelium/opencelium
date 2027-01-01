@@ -6,6 +6,7 @@ import org.springframework.core.env.Environment;
 
 import io.opencelium.core.config.DataDirectory;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.core.config.ProcessId;
 
 @Configuration(proxyBeanMethods = false)
 public final class BootstrapConfig {
@@ -18,6 +19,11 @@ public final class BootstrapConfig {
 	@Bean
 	DataDirectory dataDirectory(OpenCeliumProperties properties) {
 		return DataDirectory.prepare(properties.dataDir());
+	}
+
+	@Bean
+	ProcessId processId(DataDirectory dataDirectory) {
+		return ProcessId.keptIn(dataDirectory);
 	}
 
 }

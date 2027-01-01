@@ -1,6 +1,7 @@
 package io.opencelium.core.monitoring;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -11,6 +12,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -21,6 +23,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.data.mongodb.core.schema.JsonSchemaObject;
 import org.springframework.stereotype.Repository;
 
+import io.opencelium.core.config.ProcessId;
 import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.monitoring.RunDocument.StoredNode;
 import io.opencelium.core.monitoring.RunDocument.StoredStop;
@@ -36,9 +39,15 @@ class RunRepository {
 
 	private final Clock clock;
 
-	RunRepository(TenantDocuments documents, Clock clock) {
+	private final ProcessId processId;
+
+	private final OpenRuns openRuns;
+
+	RunRepository(TenantDocuments documents, Clock clock, ProcessId processId, OpenRuns openRuns) {
 		this.documents = documents;
 		this.clock = clock;
+		this.processId = processId;
+		this.openRuns = openRuns;
 	}
 
 	/** {@code false} when the reservation of the workflow or the run of the schedule for the same time refuses the run. */
@@ -126,7 +135,8 @@ class RunRepository {
 			BiConsumer<String, List<RunDocument>> action, Consumer<String> damaged) {
 		documents.forEachValue(RunDocument.class, triggerField, triggers, Sort.by(Sort.Direction.DESC, timeField), most,
 				action, damaged, RunDocument.STATE, RunDocument.REQUESTED_AT, RunDocument.START_BEFORE,
-				RunDocument.TURN_AT, RunDocument.STARTED_AT, RunDocument.SIGN_OF_LIFE);
+				RunDocument.TURN_AT, RunDocument.STARTED_AT, RunDocument.SIGN_OF_LIFE, RunDocument.LONGEST_DOWNTIME_END,
+				RunDocument.STOP);
 	}
 
 	boolean isReservedByAnotherRun(WaitingRun run) {
@@ -158,17 +168,18 @@ class RunRepository {
 				canGetItsTurn(at).andOperator(where(RunDocument.WORKFLOW_KEY).is(workflowKey)), most);
 	}
 
-	Optional<RunDocument> giveTurn(String id, Instant at) {
-		return giveTurn(id, at, new Update());
+	Optional<RunDocument> giveTurn(String id, Instant at, Duration longestDowntime) {
+		return giveTurn(id, at, longestDowntime, new Update());
 	}
 
-	Optional<RunDocument> giveTurnWithReservations(WaitingRun run, boolean ofTheWorkflow, OptionalInt place, Instant at) {
+	Optional<RunDocument> giveTurnWithReservations(WaitingRun run, boolean ofTheWorkflow, OptionalInt place, Instant at,
+			Duration longestDowntime) {
 		Update reservations = new Update();
 		if (ofTheWorkflow) {
 			reservations.set(RunDocument.RESERVED_WORKFLOW, run.workflowKey());
 		}
 		place.ifPresent(number -> reservations.set(RunDocument.RESERVED_PLACE, number));
-		return giveTurn(run.run(), at, reservations);
+		return giveTurn(run.run(), at, longestDowntime, reservations);
 	}
 
 	/**
@@ -176,10 +187,10 @@ class RunRepository {
 	 * the first sign of life, the run record is damaged after the turn: each read fails, and the run never gets its
 	 * end. The user ID of the sender goes, because no later step needs it.
 	 */
-	private Optional<RunDocument> giveTurn(String id, Instant at, Update change) {
+	private Optional<RunDocument> giveTurn(String id, Instant at, Duration longestDowntime, Update change) {
 		return documents.findAndModify(RunDocument.class, canGetItsTurn(at).and(RunDocument.ID).is(id),
-				change.set(RunDocument.TURN_AT, at)
-					.set(RunDocument.SIGN_OF_LIFE, at)
+				withASignOfLife(change, at, Optional.of(longestDowntime)).set(RunDocument.TURN_AT, at)
+					.set(RunDocument.PROCESS_ID, processId.value())
 					.unset(RunDocument.SENDER_ID));
 	}
 
@@ -191,9 +202,13 @@ class RunRepository {
 	}
 
 	void keepSignsOfWaitingRuns(Set<String> ids) {
-		documents.update(RunDocument.class,
-				new Criteria().andOperator(where(RunDocument.ID).in(ids), openWith(RunState.WAITING)),
-				new Update().set(RunDocument.SIGN_OF_LIFE, clock.instant().truncatedTo(ChronoUnit.MILLIS)));
+		Instant now = now();
+		// 1 write for each longest downtime. It is almost always 1 write, because an admin changes the setting rarely.
+		ids.stream()
+			.collect(Collectors.groupingBy(openRuns::longestDowntimeOf, Collectors.toSet()))
+			.forEach((downtime, ofIt) -> documents.update(RunDocument.class,
+					new Criteria().andOperator(where(RunDocument.ID).in(ofIt), openWith(RunState.WAITING)),
+					withASignOfLife(new Update(), now, downtime)));
 	}
 
 	boolean failWaiting(String id, Instant endedAt, List<RunError> errors) {
@@ -205,7 +220,7 @@ class RunRepository {
 	}
 
 	private boolean endWaiting(String id, RunState state, Instant endedAt, List<RunError> errors, Update change) {
-		return change(
+		return change(id,
 				where(RunDocument.ID).is(id).andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), state,
 				ended(change, endedAt, errors));
 	}
@@ -252,13 +267,13 @@ class RunRepository {
 	}
 
 	/** 1 operation of the database, so a stop or an end at the same time wins. It is also a sign of life. */
-	boolean keepContinued(String id, int restarts) {
+	boolean keepContinued(String id, int restarts, Duration longestDowntime) {
 		return documents.update(RunDocument.class,
 				where(RunDocument.ID).is(id)
 					.and(RunDocument.STOP).is(null)
 					.orOperator(openWith(RunState.RUNNING), openWith(RunState.WAITING)),
-				new Update().set(RunDocument.RESTARTS, restarts)
-					.set(RunDocument.SIGN_OF_LIFE, clock.instant().truncatedTo(ChronoUnit.MILLIS))) > 0;
+				withASignOfLife(new Update().set(RunDocument.RESTARTS, restarts), now(),
+						Optional.of(longestDowntime))) > 0;
 	}
 
 	/**
@@ -266,15 +281,18 @@ class RunRepository {
 	 * write can come later, for example when the database answers slowly.
 	 */
 	boolean keepRunning(String id, Instant startedAt, ChangedNodes nodes) {
-		return change(where(RunDocument.ID).is(id), RunState.RUNNING,
-				with(nodes, new Update().set(RunDocument.STARTED_AT, startedAt)
-					.set(RunDocument.SIGN_OF_LIFE, clock.instant().truncatedTo(ChronoUnit.MILLIS))));
+		Update change = new Update().set(RunDocument.STARTED_AT, startedAt);
+		// A saved run that only gets its end: after a crash before this end, the next start must find the same downtime.
+		if (!openRuns.isASavedRun(id)) {
+			withASignOfLife(change, now(), openRuns.longestDowntimeOf(id));
+		}
+		return change(id, where(RunDocument.ID).is(id), RunState.RUNNING, with(nodes, change));
 	}
 
 	/** The change has the start too, because the write of the start possibly failed. */
 	boolean end(String id, RunState state, Instant startedAt, Instant endedAt, ChangedNodes nodes,
 			List<RunError> errors) {
-		return change(where(RunDocument.ID).is(id), state,
+		return change(id, where(RunDocument.ID).is(id), state,
 				with(nodes, ended(new Update(), endedAt, errors).set(RunDocument.STARTED_AT, startedAt)));
 	}
 
@@ -332,15 +350,42 @@ class RunRepository {
 	 * the read of its run record. A stop in the meantime stays.
 	 */
 	void keepCalculatedEnd(RunDocument stored, RunView calculated) {
-		Update change = ended(new Update(), calculated.endedAt(), calculated.errors())
-			.set(RunDocument.STATE, calculated.state().text())
-			.unset(RunDocument.SENDER_ID);
 		documents.update(RunDocument.class,
 				where(RunDocument.ID).is(stored.id())
 					.and(RunDocument.STATE).is(stored.state())
 					.orOperator(endedAt(clock.instant()), withoutAnOpenState(isText(RunDocument.RESERVED_WORKFLOW)),
 							withoutAnOpenState(reservesAPlace())),
-				calculated.nodes() == null ? change : with(new ChangedNodes(calculated.nodes(), true), change));
+				endOf(calculated));
+	}
+
+	/** Refused when a stop or an end came after the read of the run record, because each of them changes the end. */
+	boolean keepEndWithoutSavedData(RunDocument stored, RunView end) {
+		Criteria unchanged = where(RunDocument.ID).is(stored.id()).and(RunDocument.STATE).is(stored.state());
+		if (stored.stop() == null) {
+			unchanged = unchanged.and(RunDocument.STOP).is(null);
+		}
+		return documents.update(RunDocument.class, unchanged, endOf(end)) > 0;
+	}
+
+	/** A run with a later turn belongs to the running core, not to an earlier start of it. */
+	List<String> findOpenRunsOfThisProcess(Instant turnedUntil) {
+		return valuesOf(RunDocument.ID,
+				where(RunDocument.PROCESS_ID).is(processId.value())
+					.and(RunDocument.TURN_AT).lte(turnedUntil)
+					.and(RunDocument.STATE).in(RunState.WAITING.text(), RunState.RUNNING.text()))
+			.toList();
+	}
+
+	/** Also a run whose end only the time gives so far. */
+	boolean hasAnOpenRun() {
+		return exists(new Criteria().orOperator(afterTheTurn(RunState.WAITING), afterTheTurn(RunState.RUNNING)));
+	}
+
+	private static Update endOf(RunView view) {
+		Update change = ended(new Update(), view.endedAt(), view.errors())
+			.set(RunDocument.STATE, view.state().text())
+			.unset(RunDocument.SENDER_ID);
+		return view.nodes() == null ? change : with(new ChangedNodes(view.nodes(), true), change);
 	}
 
 	Set<String> findStopped(Set<String> ids) {
@@ -348,15 +393,17 @@ class RunRepository {
 			.collect(Collectors.toUnmodifiableSet());
 	}
 
-	private boolean change(Criteria run, RunState to, Update change) {
-		return documents.update(RunDocument.class, run.orOperator(to.before().stream().map(this::openWith).toList()),
+	/** The engine gives a saved run of this process its end also after the longest downtime. */
+	private boolean change(String id, Criteria run, RunState to, Update change) {
+		Function<RunState, Criteria> open = openRuns.isASavedRun(id) ? RunRepository::afterTheTurn : this::openWith;
+		return documents.update(RunDocument.class, run.orOperator(to.before().stream().map(open).toList()),
 				change.set(RunDocument.STATE, to.text())) > 0;
 	}
 
 	/**
-	 * Each write after the turn needs this condition, also one without a state; only the write of a calculated end has
-	 * the opposite one. Else it changes an end, or a run that a read already shows as failed because its process is
-	 * lost, and the next run of the same workflow is possibly open then.
+	 * Each write after the turn needs this condition, also one without a state, except a write that gives the end of a
+	 * lost run. Else it changes an end, or a run that a read already shows as ended because its process is lost, and the
+	 * next run of the same workflow is possibly open then.
 	 */
 	private Criteria openWith(RunState state) {
 		return afterTheTurn(state).andOperator(SignOfLife.isNotLost(clock.instant()));
@@ -365,6 +412,17 @@ class RunRepository {
 	private static Criteria afterTheTurn(RunState state) {
 		Criteria stored = where(RunDocument.STATE).is(state.text());
 		return state == RunState.WAITING ? stored.and(RunDocument.TURN_AT).ne(null) : stored;
+	}
+
+	/** Each sign of life moves the end of the longest downtime, whose length stays the one of the turn. */
+	private static Update withASignOfLife(Update change, Instant at, Optional<Duration> longestDowntime) {
+		longestDowntime.ifPresent(downtime -> change.set(RunDocument.LONGEST_DOWNTIME_END, at.plus(downtime)));
+		return change.set(RunDocument.SIGN_OF_LIFE, at);
+	}
+
+	/** In the precision of the database, so that a later read gives the same time. */
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
 	}
 
 	/** The end and the reservations change in 1 write, so that no reservation stays without its run after a crash. */

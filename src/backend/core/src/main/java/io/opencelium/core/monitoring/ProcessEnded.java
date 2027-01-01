@@ -15,6 +15,9 @@ final class ProcessEnded {
 
 	static final RunError OF_THE_FULL_RUN = new RunError(CODE, "The process of OpenCelium ended during the run.");
 
+	static final RunError DOWNTIME_TOO_LONG = new RunError("downtime-too-long",
+			"The process of the run was away for longer than the longest downtime, so the run did not continue.");
+
 	private ProcessEnded() {
 	}
 

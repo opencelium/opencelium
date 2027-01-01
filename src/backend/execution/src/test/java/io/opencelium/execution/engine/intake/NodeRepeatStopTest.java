@@ -212,7 +212,7 @@ class NodeRepeatStopTest {
 				new RunPreparation(action, Optional.empty()),
 				new RunExecution(action, EVALUATION_THREADS,
 						CalculationFixture.calculation(),
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				work -> {
 					workOfTheRun.set(work);
 					return Thread.ofVirtual().unstarted(() -> {

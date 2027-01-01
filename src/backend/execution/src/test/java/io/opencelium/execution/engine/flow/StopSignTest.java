@@ -170,7 +170,7 @@ class StopSignTest {
 	void endGivesRunTooLongAsTheReasonWhenTheLongestRunTimePreventedOnlyTheNextRequestOfANode() {
 		Instant start = Instant.parse("2030-01-02T02:00:00Z");
 		MovedClock clock = new MovedClock(start);
-		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(60)));
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(60), Duration.ZERO));
 		clock.moveTo(start.plusSeconds(59));
 		boolean preventedBeforeTheEnd = stop.ofTheRequests().preventsTheNextRequest();
 		clock.moveTo(start.plusSeconds(60));

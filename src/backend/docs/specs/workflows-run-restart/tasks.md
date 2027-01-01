@@ -15,19 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRR-01 for an open LOOP, WRR-02 for `retry`, `continue` and `split`, WRR-09 for the calculated values. **Status:** done
 
 ## Task 4: feat(core): fail a run after its longest downtime
-- **Criteria:** WRR-04, WRR-05, WRR-06 for another core instance
-- **Read:** plan: Modules and packages, Interfaces and contracts (the files in the data directory, the answer of core, the run record, the used run time, the settings), Test strategy, decision 1; engine document: 3, 10, 14; architecture: 3.4, 4.1, 6.4, decisions 12, 24, 74, 82
-- **Function:** An admin sets the longest downtime, and an open run waits this long for its process or for the database. A run that the engine did not accept before the end of its process gets `process-ended`. The PR corrects architecture sections 3.4, 4.1 and 6.4, and these specs: workflows-run and workflows-run-limits.
-- **Tests:** `ProcessIdTest`, `LongestRunTimeTest`, `RunSignOfLifeTest`, `RunServiceCalculatedEndTest`, `StartedRunTest` (unit); `RunDowntimeIntegrationTest`, `RunDowntimeInstancesTest`, `RunDatabaseLossTest`, `RunProcessEndedIntegrationTest`, `TenantLimitCloudTest`, `RunLimitSettingsIntegrationTest` (full application)
-- **Hand test:**
-  1. Set `runs.max-downtime-hours` to 1. Start a LOOP that needs 15 minutes.
-  2. Stop MongoDB for 10 minutes during the run, and start it again.
-  3. Start the workflow again, kill the process of core, and start core after 10 minutes.
-  4. Do step 3 again, but start core after 65 minutes.
-  5. Runs 1 and 2 complete. Run 3 shows `downtime-too-long`, and the server gets no request of it after the start.
-- **Size:** approximately 500 lines. The start of core, the other core instances and the stop procedure use 1 limit, so a split leaves 2 different limits.
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** WRR-04, WRR-05, WRR-06 for another core instance. **Status:** done
 
 ## Task 5: feat(execution): fail a run that cannot continue
 - **Criteria:** WRR-07, WRR-08

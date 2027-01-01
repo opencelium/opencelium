@@ -33,7 +33,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A locked or deleted sender fails the run with `sender-locked`, because a lock must stop a stolen account. In the cloud mode, core knows no lock.
 - After the delete of a workflow, its waiting runs do not start. At its turn, such a run fails with `workflow-not-found`, but a read gives 404 (assumption). The workflows-run-log spec gives the end of its run record.
 - An unexpected error at the turn fails the run with `internal-error` (workflows-run spec), because the start has no response for it (assumption).
-- Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the run fails with `process-ended`, at the time of the workflows-run spec.
+- Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the workflows-run-restart spec applies.
 - Each core instance makes only 2 job messages at the same time, because 1 can use much memory (assumption).
 
 **The places.** Each process that executes workflows has its own places: core in the monolith, or each worker. Thus 2 core instances with 20 places execute 40 runs. The places of a worker are an open decision of the engine document, with 20 as the default (assumption). With a broker connection in the settings, a run gets its turn immediately and fails with `transport-not-available` (workflows-run-start spec).
@@ -68,7 +68,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A change applies without a restart (assumption). A lower limit stops no open run and removes no waiting run.
 - Who changes them in the cloud mode is an open decision of the architecture document. Later, the Service Portal can change the tenant limit.
 
-**A restart.** The waiting runs keep their sequence and their latest start time. During a planned stop, core gives no turn.
+**A restart.** The open runs get their places first, also above the limit (workflows-run-restart spec). The waiting runs keep their sequence and their latest start time. During a planned stop, core gives no turn.
 
 **Accepted risks.**
 
@@ -79,9 +79,9 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - The places limit the number of runs, not their memory. A few large runs can use all memory of core.
 - A run with very many secrets can delay other turns for more than 1 minute.
 - Slow scripts can make the scripts of other runs wait (workflows-scripts-run spec). The limits only make this risk smaller.
-- After a crash of core, an open run counts in the limits and for the second start for 5 to 6 minutes more.
+- During a downtime of core, an open run counts in the limits and for the second start (workflows-run-restart spec).
 - A damaged run record can hold its workflow until an operator repairs the record. With `wait`, the next run waits, and with `skip`, each start gets 409. The application log names the run (assumption).
-- Clocks that differ by more than 1 minute, or a process that pauses for 5 minutes, can end an open run. The next run then starts too early, also with `wait`.
+- Clocks that differ by more than 4 minutes, or a process that pauses for 5 minutes, can end an open run with a stop. The next run then starts too early, also with `wait`.
 - A sender who lost `execute` keeps its waiting runs.
 - After a long wait, also with `wait`, a run fails with `start-too-late`.
 

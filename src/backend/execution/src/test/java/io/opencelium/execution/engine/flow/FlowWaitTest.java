@@ -75,7 +75,7 @@ class FlowWaitTest {
 	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeEndsWhileTheNextTryWaitsForAFreePlace()
 			throws Exception {
 		MovedClock clock = new MovedClock(START);
-		flow.stopSign().stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40)));
+		flow.stopSign().stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40), Duration.ZERO));
 		startWithoutAFreePlaceAfterTheWait(new WaitingNode("createCI_1", SHORT));
 		flow.awaitTheRest();
 

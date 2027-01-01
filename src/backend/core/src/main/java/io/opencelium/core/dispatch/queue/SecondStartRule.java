@@ -1,5 +1,6 @@
 package io.opencelium.core.dispatch.queue;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -8,9 +9,11 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.core.dispatch.shared.RunLimitSettings;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.TurnDecision;
 import io.opencelium.core.monitoring.WaitingRun;
+import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.WorkflowsForRuns;
 
 /**
@@ -26,10 +29,13 @@ final class SecondStartRule {
 
 	private final TenantLimit limit;
 
-	SecondStartRule(RunService runs, WorkflowsForRuns workflows, TenantLimit limit) {
+	private final SettingReader settings;
+
+	SecondStartRule(RunService runs, WorkflowsForRuns workflows, TenantLimit limit, SettingReader settings) {
 		this.runs = runs;
 		this.workflows = workflows;
 		this.limit = limit;
+		this.settings = settings;
 	}
 
 	Optional<WaitingRun> findNext(Set<WaitingRun> inTheirTurn) {
@@ -51,11 +57,18 @@ final class SecondStartRule {
 		return runs.countWaiting(1) > 0;
 	}
 
+	/** Without the entry of the tenant, a process that starts again does not find its open runs. */
+	boolean hasAnOpenRun() {
+		return runs.hasAnOpenRun();
+	}
+
 	TurnDecision giveTurn(WaitingRun run) {
 		boolean onlyOne = !workflows.findWithOnlyOneOpenRun(Set.of(run.workflowKey())).isEmpty();
 		OptionalInt mostOpenRuns = limit.mostOpenRuns();
-		return onlyOne || mostOpenRuns.isPresent() ? runs.giveTurnWithReservations(run, onlyOne, mostOpenRuns)
-				: TurnDecision.of(runs.giveTurn(run.run()));
+		Duration longestDowntime = Duration.ofHours(settings.integer(RunLimitSettings.MAX_DOWNTIME_HOURS));
+		return onlyOne || mostOpenRuns.isPresent()
+				? runs.giveTurnWithReservations(run, onlyOne, mostOpenRuns, longestDowntime)
+				: TurnDecision.of(runs.giveTurn(run.run(), longestDowntime));
 	}
 
 }

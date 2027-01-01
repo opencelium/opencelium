@@ -181,7 +181,7 @@ final class RunQueue implements SmartLifecycle {
 		}
 		Optional<WaitingRun> oldest = rule.findNext(inTheirTurn(tenant));
 		if (oldest.isEmpty()) {
-			if (!rule.hasAWaitingRun()) {
+			if (!rule.hasAWaitingRun() && !rule.hasAnOpenRun()) {
 				runQueues.remove(entry);
 			}
 			return false;
@@ -266,8 +266,8 @@ final class RunQueue implements SmartLifecycle {
 		signal.give();
 		try {
 			if (!freeTurns.tryAcquire(TURNS, LONGEST_WAIT_AT_THE_END.toSeconds(), TimeUnit.SECONDS)) {
-				log.warn("Core ends while a run is in its turn. If the engine did not get this run, it is failed some minutes"
-						+ " later.");
+				log.warn("Core ends while a run is in its turn. If the engine did not get this run, the next start of core"
+						+ " on this data directory ends it.");
 			}
 		}
 		catch (InterruptedException _) {

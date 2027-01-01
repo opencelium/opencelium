@@ -94,6 +94,19 @@ class SavedRunsTest {
 		}
 	}
 
+	/// A process with other keys does not open the saved job message. An operator can still correct its keys in this day.
+	@Test
+	void savedRunsGives1DayMoreWhenTheSavedJobMessageDoesNotOpen() {
+		engine.startUntilTheHeldRequest(aRun().jobMessage());
+
+		try (EngineWithAWorkingFile withOtherKeys = new EngineWithAWorkingFile(copyOf(dataDirectory))) {
+			withOtherKeys.clock().moveTo(Instant.parse("2030-01-09T12:00:00Z"));
+
+			assertEquals(List.of(Instant.parse("2030-01-10T12:00:00Z")),
+					withOtherKeys.savedRuns().stream().map(SavedRun::longestDowntimeEnd).toList());
+		}
+	}
+
 	@Test
 	void savedRunsGivesNoRunWhenTheRunRecordHadTheEndStateBeforeTheCrash() {
 		engine.startUntilTheHeldRequest(aRun().jobMessage());

@@ -1,11 +1,18 @@
 package io.opencelium.core.dispatch.restart;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bson.Document;
@@ -14,9 +21,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -26,8 +38,10 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.dispatch.queue.TenantsWithRuns;
 import io.opencelium.core.testsupport.CoreInstance;
 import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
@@ -51,6 +65,7 @@ import static org.awaitility.Awaitility.await;
 /// runs of another workflow have its turns.
 @MongoIntegrationTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class RunDowntimeIntegrationTest {
 
 	private static final Instant START = Instant.parse("2030-01-02T02:00:00Z");
@@ -173,6 +188,50 @@ class RunDowntimeIntegrationTest {
 		assertNoLaterRequest(2);
 	}
 
+	/// The engine does not open the damaged job message, so only the run record gives the end.
+	@Test
+	void startFailsTheRunWithDowntimeTooLongWhenTheEngineCannotReadItsSavedData() throws SQLException {
+		external.holdAnswersTo(OBJECTS);
+		String run = startUntilTheOpenRequestOf("createCI_1", WorkflowFixture.withASequence());
+		instance.crash();
+		external.holdNoLaterAnswerTo(OBJECTS);
+		damageTheSavedJobMessageOf(run);
+		CLOCK.set(START.plus(Duration.ofHours(24)).plusSeconds(1));
+
+		instance.start();
+
+		awaitNoSavedDataOf(run);
+		assertDowntimeTooLong(RunRequests.readAsTheDefaultAdmin(mvc, run), "createCI_1");
+		assertThat(StoredRuns.find(mongo, run)).as("the stored run record").containsEntry("state", "failed");
+		assertNoLaterRequest(2);
+	}
+
+	/// With `wait`, the next run of the workflow starts only when core wrote the end of the run.
+	@Test
+	void theNextRunStartsAfterTheLongestDowntimeWhenAnOperatorRepairedTheRunRecordAfterTheStart(CapturedOutput output) {
+		ObjectNode workflow = WorkflowFixture.withASequence();
+		workflow.putObject("settings").put("secondStart", "wait");
+		external.holdAnswersTo(OBJECTS);
+		String run = startUntilTheOpenRequestOf("createCI_1", workflow);
+		instance.crash();
+		external.holdNoLaterAnswerTo(OBJECTS);
+		Document stored = StoredRuns.find(mongo, run);
+		StoredRuns.damageTheTimes(mongo, run);
+		CLOCK.set(START.plus(Duration.ofHours(1)));
+		instance.start();
+		await("the log line about the damaged run record").atMost(LONGEST_WAIT)
+			.until(() -> output.getOut()
+				.contains("The run record of the run " + run + " is damaged, so core does not continue the run."));
+		mongo.getCollection(StoredRuns.COLLECTION).replaceOne(new Document("_id", run), stored);
+
+		CLOCK.set(START.plus(Duration.ofHours(24)).plusSeconds(1));
+		String next = RunRequests.runOf(RunRequests.start(instance.mvc(),
+				LoginRequests.sessionJwtOfTheDefaultAdmin(instance.mvc()), stored.getString("workflowKey")));
+
+		assertThat(RunRequests.awaitTheEnd(mvc, next)).as("the next run").containsEntry("state", "completed");
+		assertDowntimeTooLong(RunRequests.readAsTheDefaultAdmin(mvc, run), "createCI_1");
+	}
+
 	@Test
 	void startContinuesTheRunWhenItsDowntimeIsShorterThan24Hours() {
 		external.holdAnswersTo(TICKETS);
@@ -259,6 +318,23 @@ class RunDowntimeIntegrationTest {
 		assertCompletes(run, 1);
 	}
 
+	/// The database connection is closed then, and the next process ends these runs.
+	@Test
+	void endWritesNoErrorAboutTheOpenRunsWhenCoreStillLooksForThem(CapturedOutput output) throws InterruptedException {
+		assertThat(instance.end()).as("the end of the first process").succeedsWithin(CoreInstance.LONGEST_END);
+		CompletableFuture<Thread> search = new CompletableFuture<>();
+		CountDownLatch coreEnded = new CountDownLatch(1);
+		instance.start(() -> {
+		}, holdTheSearchForTheOpenRuns(search, coreEnded));
+		assertThat(search).as("the search").succeedsWithin(LONGEST_WAIT);
+
+		assertThat(instance.end()).as("the end of core").succeedsWithin(CoreInstance.LONGEST_END);
+		coreEnded.countDown();
+
+		assertThat(search.join().join(LONGEST_WAIT)).as("the end of the search").isTrue();
+		assertThat(output).doesNotContain("Core could not end the open runs");
+	}
+
 	/// The run record gets the state of the node later than the external system gets the request.
 	private String startUntilTheOpenRequestOf(String node, ObjectNode workflow) {
 		String run = RunRequests.makeAndStart(instance.mvc(), workflow, external);
@@ -268,6 +344,42 @@ class RunDowntimeIntegrationTest {
 				.containsEntry("state", "running"));
 		awaitRequestsTo(node.equals("getTickets_1") ? TICKETS : OBJECTS, 1);
 		return run;
+	}
+
+	private static BeanPostProcessor holdTheSearchForTheOpenRuns(CompletableFuture<Thread> search,
+			CountDownLatch letGo) {
+		return new BeanPostProcessor() {
+			@Override
+			public Object postProcessAfterInitialization(Object bean, String name) {
+				if (bean instanceof TenantsWithRuns tenants) {
+					TenantsWithRuns spy = Mockito.spy(tenants);
+					Mockito.doAnswer(call -> {
+						search.complete(Thread.currentThread());
+						letGo.await();
+						return call.callRealMethod();
+					}).when(spy).find();
+					return spy;
+				}
+				return bean;
+			}
+		};
+	}
+
+	private void damageTheSavedJobMessageOf(String run) throws SQLException {
+		Path workingFile = DataDirectoryFiles.below(instance.files())
+			.stream()
+			.filter(file -> file.endsWith("runs.db"))
+			.findFirst()
+			.orElseThrow();
+		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + workingFile);
+				Statement overwrite = connection.createStatement();
+				PreparedStatement change = connection
+					.prepareStatement("UPDATE run SET job_message = zeroblob(16) WHERE id = ?")) {
+			// Else this change leaves a copy of the run ID in the file, and the delete of core cannot remove it.
+			overwrite.execute("PRAGMA secure_delete = ON");
+			change.setString(1, run);
+			assertThat(change.executeUpdate()).as("the damaged job messages").isEqualTo(1);
+		}
 	}
 
 	private static void awaitRequestsTo(String path, int number) {
