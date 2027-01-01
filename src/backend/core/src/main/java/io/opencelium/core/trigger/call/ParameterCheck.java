@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
@@ -17,6 +16,7 @@ import io.opencelium.core.trigger.shared.FieldProblem;
 import io.opencelium.core.trigger.webhook.ExpectedParameter;
 import io.opencelium.core.trigger.webhook.ParameterPlace;
 import io.opencelium.core.trigger.webhook.ParameterType;
+import io.opencelium.core.workflow.JsonNumbers;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.JsonType;
@@ -25,10 +25,6 @@ import io.opencelium.execution.path.ReceivedResponse;
 
 @Service
 class ParameterCheck {
-
-	/// The number classes of Java also read texts that are no JSON, for example `+5`, `05` and digits that are not ASCII.
-	private static final Pattern JSON_NUMBER = Pattern
-		.compile("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?");
 
 	private static final Set<String> JSON_BOOLEANS = Set.of("true", "false");
 
@@ -107,7 +103,7 @@ class ParameterCheck {
 	private static boolean agrees(String text, ParameterType type) {
 		return switch (type) {
 			case TEXT -> true;
-			case NUMBER -> JSON_NUMBER.matcher(text).matches();
+			case NUMBER -> JsonNumbers.isNumber(text);
 			case BOOLEAN -> JSON_BOOLEANS.contains(text);
 			case OBJECT, ARRAY -> false;
 		};

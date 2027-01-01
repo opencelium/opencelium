@@ -147,7 +147,7 @@ class LoopReferenceTest {
 			.containsEntry("root", "{#tickets_read_1.rs.body.$[{#loop_1.index}].name}")
 			.containsEntry("all", "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].items[*].id}")
 			.containsEntry("team", "{#global.teams.$.list[{#loop_2.index}]}");
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/if_1/condition");
+		assertThat(converted.stopScripts()).isEmpty();
 	}
 
 	/// The old engine takes the first LOOP with the letter, from the outer LOOP to the inner one.
@@ -229,7 +229,7 @@ class LoopReferenceTest {
 					notes("1_1", "{ \"id\": \"#9EC798.(response).body.$.id\" }")));
 
 		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("id", "{#tickets_close_1.rs.body.$.id?}");
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/if_1/condition");
+		assertThat(converted.stopScripts()).isEmpty();
 	}
 
 	@ParameterizedTest(name = "{0}")

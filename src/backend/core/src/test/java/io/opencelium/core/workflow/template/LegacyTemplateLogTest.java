@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -180,6 +181,29 @@ class LegacyTemplateLogTest {
 			.isEqualTo("{#tickets_read_1.rs.body.$." + marker + "}");
 		LoginRequests.assertProblem(refused, HttpStatus.BAD_REQUEST, "incomplete-old-template");
 		assertThat(refused).bodyText().as("the refusal with the step").contains(marker);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
+	/// The second condition has no rule, and a save refuses the third one. Each of the 2 gets a stop script.
+	@Test
+	void uploadShowsNoTextOfAConditionInTheLogWhenCoreConvertsItOrPutsAStopScriptInItsPlace(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String reference = "{%#FFCFB5.(response).body.$." + marker + "%}";
+
+		MvcTestResult upload = upload(owner,
+				OldTemplateFiles.withSteps(theRead(),
+						OldTemplateFiles.condition("1", reference + " AllowList '" + marker + "%,new'"),
+						OldTemplateFiles.condition("2", reference + " > current_date('" + marker + "')"),
+						OldTemplateFiles.condition("3", reference + " RegExp '(?=" + marker + ")'")));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		assertThat(upload).bodyJson().extractingPath("$.draft.nodes.if_1.condition")
+			.as("the condition in the response")
+			.isEqualTo("(<reference> like '<marker>*') || (<reference> like 'new')"
+				.replace("<reference>", "{#tickets_read_1.rs.body.$." + marker + "}")
+				.replace("<marker>", marker));
+		List<String> codes = JsonPath.read(LoginRequests.bodyOf(upload), "$.draft.nodes[*].condition.$oc_script.code");
+		assertThat(codes).as("the stop scripts in the response").hasSize(2).allMatch(code -> code.contains(marker));
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
 	}
 

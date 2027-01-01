@@ -10,6 +10,7 @@ The converter gets the rules for 3 more parts: the conditions, the other LOOPs a
 | `core.workflow.legacy` | The reader of an old condition, the writer of its expression, the LOOPs, the scripts |
 | `core.workflow.rules` | The place of a stop script in an IF, in a LOOP, and in place of a converted script |
 | `core.workflow.template` | The results of the script engine for 1 upload, and the description of the endpoint |
+| `core.workflow`, `core.trigger.call` | 1 check of the form of a JSON number for the converter and for the webhook parameters |
 
 The converter stays in `core`, because only the upload uses it, and no worker reads a template file. `execution` gets no change: it reads only the new language. The 2 deployment shapes have no difference, because a run gets a normal workflow.
 

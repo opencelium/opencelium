@@ -56,6 +56,8 @@ final class ContentConversion {
 
 	private final Set<String> nodesAfterAStopScript = new HashSet<>();
 
+	private final Map<String, String> oldConditions = new HashMap<>();
+
 	private final Aliases aliases = new Aliases();
 
 	private final ResultSize size = new ResultSize();
@@ -92,6 +94,11 @@ final class ContentConversion {
 
 	Map<String, Map<String, Object>> nodes() {
 		return nodes;
+	}
+
+	/// The old text of the converted condition of the IF node, for its stop script. Null for each other node.
+	@Nullable String oldConditionOf(String alias) {
+		return oldConditions.get(alias);
 	}
 
 	/// 1 warning for each stop script and each removed part of the nodes that stay. The stop scripts come first, so
@@ -183,12 +190,25 @@ final class ContentConversion {
 
 	private String condition(OldStep step, List<Object> order) {
 		String alias = aliases.claim(NodeType.IF.text());
-		block(alias, NodeType.IF, CONDITION, StopScript.field("a condition", step.fields().get("expression")));
+		// Before the IF is entered: its condition is read outside its branches.
+		block(alias, NodeType.IF, CONDITION, conditionOf(step, alias));
 		Map<String, Object> entry = entryOf(alias);
 		entry.put(THEN, orderInside(step, alias));
 		entry.put(ELSE, List.of());
 		order.add(entry);
 		return alias;
+	}
+
+	private Object conditionOf(OldStep step, String alias) {
+		Object old = step.fields().get("expression");
+		if (old instanceof String text) {
+			String expression = ConditionWriter.expressionOf(text, new ReferenceConversion(scopes, size));
+			if (expression != null) {
+				oldConditions.put(alias, text);
+				return expression;
+			}
+		}
+		return StopScript.field("a condition", old);
 	}
 
 	private String loop(OldStep step, List<Object> order) {

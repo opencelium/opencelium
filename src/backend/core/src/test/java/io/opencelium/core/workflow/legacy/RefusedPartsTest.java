@@ -203,6 +203,36 @@ class RefusedPartsTest {
 		assertThat(withAnError).as("the parts of the request with another value").isEmpty();
 	}
 
+	/// RE2 knows no `(?=`, and a number of an expression has 34 digits or less.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "<state> RegExp \"<other>\"", "<state> Matches <other>", "<state> Like \"<other>_\"",
+			"<state> DenyList \"new,*<other>\"", "<state> RegExp '(?=o)open'", "<state> RegExp '[a-'",
+			"<state> = 'open' || <state> RegExp '(?=o)open'", "<count> = '" + NUMBER_OF_35_DIGITS + "'" })
+	void convertGivesAStopScriptWithTheOldTextWhenASaveRefusesTheConvertedCondition(String old) {
+		ConvertedCondition.assertIsAStopScriptWithTheOldText(old);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("conditionsAboveALimit")
+	void convertGivesAStopScriptWithTheOldTextWhenTheConditionIsAboveALimitOfAnExpression(String limit, String below,
+			String above) {
+		assertThat(ConvertedCondition.expressionOf(below)).as("the expression below the limit").isNotBlank();
+		ConvertedCondition.assertIsAStopScriptWithTheOldText(above);
+	}
+
+	static Stream<Arguments> conditionsAboveALimit() {
+		String inParentheses = "<state> = 'open'";
+		return Stream.of(
+				arguments("10,000 characters", "<note> = '" + "x".repeat(9_900) + "'",
+						"<note> = '" + "x".repeat(10_001) + "'"),
+				arguments("1,000 characters of a pattern", "<note> RegExp '" + "x".repeat(1_000) + "'",
+						"<note> RegExp '" + "x".repeat(1_001) + "'"),
+				arguments("50 levels", "(".repeat(50) + inParentheses + ")".repeat(50),
+						"(".repeat(51) + inParentheses + ")".repeat(51)),
+				arguments("500 characters of a path", "{%#FFCFB5.(response).body.$." + "a".repeat(450) + "%} NotNull",
+						"{%#FFCFB5.(response).body.$." + "a".repeat(495) + "%} NotNull"));
+	}
+
 	@Test
 	void convertGivesAStopScriptForEachPartWhenASaveRefusesMoreThan100Parts() {
 		ConvertedTemplate converted = ConvertedTemplate

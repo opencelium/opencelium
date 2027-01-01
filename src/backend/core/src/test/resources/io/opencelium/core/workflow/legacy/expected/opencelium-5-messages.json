@@ -40,11 +40,7 @@
       },
       "if_1": {
         "type": "if",
-        "condition": {
-          "$oc_script": {
-            "code": "// #E6A8D7.(response).body.$.active = true\nthrow new Error('Not converted: a condition. Replace this script.');"
-          }
-        }
+        "condition": "{#objects_read_1.rs.body.$.active} in [true, 'true']"
       },
       "objects_change_1": {
         "type": "operation",

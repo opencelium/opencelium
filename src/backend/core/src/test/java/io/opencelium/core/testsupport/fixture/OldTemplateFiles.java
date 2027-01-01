@@ -90,10 +90,13 @@ public final class OldTemplateFiles {
 	}
 
 	public static ObjectNode condition(String index) {
+		return condition(index, "{%#FFCFB5.(response).body.$.state%} = 'open'");
+	}
+
+	public static ObjectNode condition(String index, String expression) {
 		return object("""
-				{ "index": "%s", "type": "if", "dataAggregator": 0,
-				  "expression": "#FFCFB5.(response).body.$.state = 'open'" }
-				""".formatted(index));
+				{ "index": "%s", "type": "if", "dataAggregator": 0 }
+				""".formatted(index)).put("expression", expression);
 	}
 
 	public static ObjectNode loop(String index) {

@@ -196,12 +196,14 @@ class WorkflowTemplateController {
 					+ " without the field format. Core makes a template file from it in memory, examines that file with the"
 					+ " rules above, and does not keep the old file. The paths of the errors are paths in that template"
 					+ " file. The operation nodes and request nodes have the header, the query and the body of the old"
-					+ " request. A step or a value without an equal part in a workflow becomes a stop script: a script that"
-					+ " stops a run with an error. Each part that a save refuses also becomes a stop script, for example a"
-					+ " typed credential in the header Authorization. Where a field accepts no script, a script node with"
-					+ " the stop script stands before the node. The response has the conversion warnings first: stop-script"
-					+ " for each stop script, and part-removed for each part that core removed. Core does not keep them. A"
-					+ " sender that was deleted after its login gets the answer to a request without a valid token.",
+					+ " request. The condition of an old IF becomes an expression in the field condition of the IF node. A"
+					+ " step, a value or a condition without an equal part in a workflow becomes a stop script: a script"
+					+ " that stops a run with an error. The stop script of a condition has the old condition in a comment."
+					+ " Each part that a save refuses also becomes a stop script, for example a typed credential in the"
+					+ " header Authorization. Where a field accepts no script, a script node with the stop script stands"
+					+ " before the node. The response has the conversion warnings first: stop-script for each stop script,"
+					+ " and part-removed for each part that core removed. Core does not keep them. A sender that was"
+					+ " deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The template file or the old template file, at most " + TemplateFileRules.MAX_BYTES
 							+ " bytes.",

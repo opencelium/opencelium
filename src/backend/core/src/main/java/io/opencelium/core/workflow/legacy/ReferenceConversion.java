@@ -63,6 +63,19 @@ final class ReferenceConversion {
 		return copied == 0 ? escaped(text) : converted.append(escaped(text.substring(copied))).toString();
 	}
 
+	/// The expression of 1 reference of a condition. Without `typed`, a webhook value has no function of its type.
+	@Nullable String expressionOf(OldReference reference, boolean typed) {
+		return switch (reference.form()) {
+			case WRAPPED_COLOR -> byColor(reference, false);
+			case VARIABLE -> ofAGlobalVariable(reference.inner());
+			case WEBHOOK -> {
+				String value = webhookValueOf(reference, typed);
+				yield value == null ? null : "(" + value + ")";
+			}
+			case COLOR -> null;
+		};
+	}
+
 	/// An expression is always the full value. So only a text that is 1 webhook value has one.
 	@Nullable Map<String, Object> webhookExpressionOf(String text) {
 		String expression = expressionOfAWebhookValue(text, false);
@@ -91,11 +104,16 @@ final class ReferenceConversion {
 			return null;
 		}
 		OldReference first = references.next();
-		if (first.form() != OldReference.Form.WEBHOOK || first.start() != 0 || first.end() != text.length()) {
+		if (first.form() != OldReference.Form.WEBHOOK || first.start() != 0 || first.end() != text.length()
+				|| asAList && typeFunctionOf(first) != null) {
 			return null;
 		}
-		int colon = first.inner().indexOf(':');
-		String name = colon < 0 ? first.inner() : first.inner().substring(0, colon);
+		return webhookValueOf(first, true);
+	}
+
+	/// Null when the name has no path.
+	private @Nullable String webhookValueOf(OldReference reference, boolean typed) {
+		String name = reference.name();
 		String path = name.startsWith("[") ? null : OldPath.converted("." + name, this::indexOfTheLetter);
 		if (path == null) {
 			return null;
@@ -105,17 +123,17 @@ final class ReferenceConversion {
 		if (name.indexOf('.') < 0 && name.indexOf('[') < 0) {
 			value = value + " orElse {#webhook.query.$" + path + "}";
 		}
-		String type = colon < 0 ? "" : first.inner().substring(colon + 1);
-		String function = switch (type) {
+		String function = typed ? typeFunctionOf(reference) : null;
+		return function == null ? value : function + "(" + value + ")";
+	}
+
+	private static @Nullable String typeFunctionOf(OldReference reference) {
+		return switch (reference.type()) {
 			case "string" -> "text";
 			case "number", "integer" -> "number";
 			case "boolean" -> "boolean";
 			default -> null;
 		};
-		if (function == null) {
-			return value;
-		}
-		return asAList ? null : function + "(" + value + ")";
 	}
 
 	private static boolean hasOnlyCorrectReferences(String expression) {
