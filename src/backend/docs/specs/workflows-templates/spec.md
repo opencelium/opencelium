@@ -78,7 +78,7 @@ The workflow template holds no workflow key, no connector key, no connector name
 
 A template file has no place for a warning. Thus a direct download with a `possible-credential` warning gets 400 with the code `possible-credential` and the `warnings`. With `"acceptWarnings": true` in the body, core gives the template file. The errors of the content come first.
 
-**The upload.** It takes 1 template file as the JSON body. `format`, `name`, `connectors` and `draft` are necessary. A template file with another `format`, or without it, gets 400 with the code `unknown-template-format`.
+**The upload.** It takes 1 template file as the JSON body. `format`, `name`, `connectors` and `draft` are necessary. A template file with another `format`, or without it, gets 400 with the code `unknown-template-format`. The exception is a template file of an earlier OpenCelium version (workflows-templates-legacy-format spec).
 
 **The errors of the content.** The make, the direct download and the upload examine `draft` with the rules for a save of a workflow. They refuse incorrect content, also from a stored workflow that breaks a later rule. Core does not examine a rule that needs a connector or a global variable. These can be different at each use, so only the use examines them. These cases are also errors:
 
