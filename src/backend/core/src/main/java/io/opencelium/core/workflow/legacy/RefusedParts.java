@@ -54,7 +54,8 @@ final class RefusedParts {
 		for (StopScriptPlace place : places) {
 			Map<String, Object> node = content.nodes().get(place.alias());
 			switch (place.kind()) {
-				case VALUE -> replace(node, place.steps(), StopScript.field(CAUSE, null));
+				case VALUE -> replace(node, place.steps(),
+						StopScript.field(CAUSE, content.oldConditionOf(place.alias())));
 				case BEFORE_NODE -> {
 					stopBefore(place.alias(), scriptsBefore);
 					remove(node, place.steps());

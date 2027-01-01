@@ -168,7 +168,8 @@ class ConditionConversionTest {
 	/// The old engine gives a result for the type `OBJ` and for a typed list, but they have no rule.
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{token} = 'open'", "<state> = {token}", "<state> IsTypeOf 'OBJ'",
-			"<state> IsTypeOf OBJ", "<state> AllowList ['open', 'new']", "#{%5f2c0a1b2c3d4e5f60718293%} = 'open'",
+			"<state> IsTypeOf OBJ", "<state> AllowList ['open', 'new']", "<state> AllowList ','",
+			"#{%5f2c0a1b2c3d4e5f60718293%} = 'open'",
 			"{%#00AA11.(response).body.$.state%} = 'open'", "{%#FFCFB5.(response).fail.message%} NotNull",
 			"{%#FFCFB5.(response).body.$.result[i].id%} = 5", "<state> Like \"%{%#00AA11.(response).body.$.state%}%\"",
 			"<state> = 'open' || ${ticket id:string} = 'open'" })
@@ -180,6 +181,7 @@ class ConditionConversionTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "<tags[*]> Contains <vips[*]>", "<tags[]> Contains <vips[]>",
 			"<tags[*]> NotContains <vips[]>", "<items[*].id> NotContains <vips[*]>",
+			"${ids:array} Contains <vips[*]>",
 			"<tags[*]> ContainsSubStr <vips[*]>", "<tags[]> NotContainsSubStr <vips[]>",
 			"<state> ContainsSubStr <vips[*]>", "<state> NotContainsSubStr <vips[]>",
 			"<state> = 'open' || <tags[*]> Contains <vips[*]>" })

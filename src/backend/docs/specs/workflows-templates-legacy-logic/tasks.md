@@ -8,19 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 After each task, a part that only a later task converts has a stop script. Thus no task gives a workflow that sends an incorrect value. Each task also changes the sample files and the expected files of its parts.
 
 ## Task 1: feat(core): convert the conditions of an old template file
-- **Criteria:** WTG-01, WTG-02, WTG-03
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the place of a stop script, the old text, the endpoint), Test strategy, Risks, decision 3; architecture: 3.4, 6.8, decisions 6, 61, 68, 71
-- **Function:** An IF of an old template file has its condition as an expression, and a run goes into the correct branch. A condition that a save refuses has a stop script with the old text. Until task 3, a condition on the element of a `forin` or `SplitString` LOOP has a stop script.
-- **Tests:** `OldConditionTest`, `ConditionConversionTest`, `ConditionResultTest` with the recorded results of OpenCelium 5.3.1, `RefusedPartsTest`, `StopScriptTest`, `ConversionSizeTest`, `SampleTemplateFilesTest` (unit); `LegacyTemplateRunIntegrationTest`, `LegacyTemplateLogTest` (full application)
-- **Hand test:**
-  1. Upload each of your own old template files. Count the warnings `stop-script` with a path to `condition`.
-  2. Compare 5 conditions with their old texts, 1 of them with `AllowList`.
-  3. Make a workflow from a file with a condition and without a script.
-  4. Start it 2 times, with data for each result of the condition.
-  5. Only a condition without a rule has a stop script. Each run goes into the correct branch.
-- **Size:** approximately 600 lines. The plan names 1 seam, the reader and the writer of a condition, and the reader alone has no use.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WTG-01, WTG-02, WTG-03. **Status:** done
 
 ## Task 2: feat(core): convert the scripts of an old template file
 - **Criteria:** WTG-06, WTG-07, WTG-08.1

@@ -50,8 +50,9 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		return NodeRules.typeOf(node).flatMap(type -> switch (type) {
 			case OPERATION, REQUEST ->
 				Optional.of(inARequestNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size())));
+			case IF -> inAnIfNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()));
 			// A script node is a stop script already, and a block must keep its steps.
-			case SCRIPT, IF, LOOP, PARALLEL -> Optional.empty();
+			case SCRIPT, LOOP, PARALLEL -> Optional.empty();
 		});
 	}
 
@@ -59,6 +60,13 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 	@Override
 	public String toString() {
 		return "StopScriptPlace[kind=" + kind + "]";
+	}
+
+	/// Only the condition accepts a script. An error in a stop script there has no place.
+	private static Optional<StopScriptPlace> inAnIfNode(JsonPart node, String alias, List<String> below) {
+		boolean accepts = below.equals(List.of(NodeRules.CONDITION))
+				&& !ScriptRules.isScript(node.at(NodeRules.CONDITION));
+		return accepts ? Optional.of(new StopScriptPlace(Kind.VALUE, alias, below)) : Optional.empty();
 	}
 
 	private static StopScriptPlace inARequestNode(JsonPart node, String alias, List<String> below) {

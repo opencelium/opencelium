@@ -16,7 +16,7 @@ old:       {%#FFCFB5.(response).body.$.[i].name%} AllowList 'WEB%,DB%'
 converted: ({#getHosts_1.rs.body.$[{#loop_1.index}].name} like 'WEB*') || ({#getHosts_1.rs.body.$[{#loop_1.index}].name} like 'DB*')
 ```
 
-In the table, `a` is a reference or a typed value, and `list` is a reference with `[*]` or `[]`.
+In the table, `a` is a reference or a typed value. A `list` is a reference with `[*]` or `[]`, or a webhook value with the type `array`.
 
 | Old condition | Converted condition |
 |---|---|
@@ -33,7 +33,7 @@ In the table, `a` is a reference or a typed value, and `list` is a reference wit
 | `a Like 'x%'` | `a like 'x*'` |
 | `a AllowList 'x%,y'` | `(a like 'x*') \|\| (a like 'y')`. A comma or a line feed divides the list. |
 | `a RegExp 'x'`, `a Matches 'x'` | `a matches 'x'` |
-| `a IsTypeOf 'NUM'` | `type(a) in ['number', 'null']`. `STR` gives `'text'`, `BOOL` gives `'boolean'`, and `ARR` gives `'list'`. |
+| `a IsTypeOf 'NUM'`, `a IsTypeOf NUM` | `type(a) in ['number', 'null']`. `STR` gives `'text'`, `BOOL` gives `'boolean'`, and `ARR` gives `'list'`. |
 
 - `NotContains`, `NotContainsSubStr`, `PropertyNotExists`, `NotLike` and `DenyList` give the opposite, with `!`.
 - The converter adds parentheses where the new language needs them, for example after `!`. It also adds them where the 2 languages have a different sequence of the operators.
@@ -46,7 +46,9 @@ These conditions get a stop script as the full `condition`:
 
 1. A condition with a date function, for example `current_date()`, or with a typed date after `<`, `<=`, `>` or `>=`. An expression has no dates.
 2. A converted condition that a save refuses, for example with a reference in a pattern of `matches`.
-3. A condition with a placeholder, with an unknown operator, or with an incorrect form.
+3. A condition with a placeholder outside quotes, with an unknown operator, or with an incorrect form.
+4. `Contains` with a list on the 2 sides, or `ContainsSubStr` with a list on the right side (assumption). The same applies to the opposite operators. The old engine stops the run at 2 lists.
+5. `AllowList` or `DenyList` with only a reference as its patterns (assumption). The converter cannot divide a value into patterns.
 
 **The other LOOPs.**
 
@@ -92,14 +94,20 @@ These scripts get a stop script:
 - The script engine uses the strict mode. Thus old code that writes a variable without a declaration stops the run (assumption). No sample file has such code.
 - `RESULT_VAR` with `undefined`, `NaN` or an infinite number stops the run (workflows-scripts-run spec).
 - The old engine uses the time zone of its computer for a `Date`. The script engine uses the time zone of the workflow (workflows-scripts-run spec).
-- A comparison of 2 references compares 2 texts as texts, also `'5.0'` and `'5'`. A text and `true`, `false` or `null` are different values. The old engine compares numbers, and then texts.
-- `IsNull` of the old engine also accepts the text `null`. `!exists` does not.
-- Some rare forms have another meaning in the new language, for example the number `'+5'` or the pattern `[a-z&&[^b]]` of `RegExp`.
-- Without `[*]`, the converter does not know that a value is a list. Then `ContainsSubStr` finds only a full element.
+- A comparison of 2 references compares 2 texts as texts, also `'5.0'` and `'5'`. A text and `true`, `false` or `null` are different values. The old engine compares numbers, and then texts. It compares the elements of a list as texts. It compares a full list or an object as its JSON text, also with the text `[]`. There, the sequence of the fields is important (assumption).
+- `IsNull` of the old engine also accepts the text `null`, and `IsEmpty` the text `[]`. `!exists` and `empty` do not.
+- Some rare forms have another meaning in the new language, for example the number `'+5'` or the pattern `[a-z&&[^b]]` of `RegExp`. A number with more than 17 digits is not rounded.
+- Without `[*]`, the converter does not know that a value is a list. Then `ContainsSubStr` finds only a full element, and a text before `Contains` with such a list stops the run.
+- The old engine reads `true` and `false` as texts at the operators for patterns and parts of a text. In the new language, the run stops there (assumption).
+- `AllowList` and `DenyList` compare the elements of a list. The old engine compares the JSON text of the list (assumption).
+- `list ContainsSubStr a` can give `true` for an empty text, a space or `|` in `a`, because `join` adds ` | ` (assumption).
+- `Like` ignores the capital letters of all languages, and the old engine only those from `A` to `Z` (assumption).
+- A webhook value `null` stops the run in a comparison. The old engine gives a result for `=` and `!=` (assumption).
+- A reference in `'`, and a webhook value or a global variable in a text, get their value. The old engine keeps the text (assumption).
 - A `null` in a text with references or in a `forin` LOOP stops the run, because `concat` and `entries` accept no `null`.
 - A `forin` LOOP over a list stops the run, because `entries` accepts only an object.
 - `<`, `<=`, `>` and `>=` compare only numbers. When 2 references give dates, the run stops at that condition.
-- A value of a reference in a pattern of `Like` can hold `%`, `_` or `*`. Then `like` can give another result than the old engine.
+- A value of a reference in a pattern can hold `%`, `_`, `*` or a comma. Then `like` can give another result than the old engine.
 - A typed credential in old code stays in the code, as in the old template file. Core does not find it.
 
 ## Acceptance criteria

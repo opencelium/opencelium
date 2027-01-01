@@ -29,7 +29,7 @@ final class NodeRules {
 
 	static final String OPERATION = "operation";
 
-	private static final String CONDITION = "condition";
+	static final String CONDITION = "condition";
 
 	private static final String ITEMS = "items";
 

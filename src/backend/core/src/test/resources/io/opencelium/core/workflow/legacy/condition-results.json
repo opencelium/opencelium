@@ -616,6 +616,36 @@
       ]
     },
     {
+      "old": "<state> Contains ${ids:array}",
+      "converted": "<state> in ({#webhook.body.$.ids} orElse {#webhook.query.$.ids})",
+      "true": [ { "state": "vip", "ids": [ "new", "vip", "old" ] } ],
+      "false": [ { "state": "vi", "ids": [ "new", "vip", "old" ] }, { "state": "vip", "ids": [] } ]
+    },
+    {
+      "old": "<state> NotContains ${ids:array}",
+      "converted": "<state> !in ({#webhook.body.$.ids} orElse {#webhook.query.$.ids})",
+      "true": [ { "state": "vi", "ids": [ "new", "vip", "old" ] } ],
+      "false": [ { "state": "vip", "ids": [ "new", "vip", "old" ] } ]
+    },
+    {
+      "old": "${ids:array} ContainsSubStr 'vip'",
+      "converted": "join(compact(({#webhook.body.$.ids} orElse {#webhook.query.$.ids})), ' | ') contains 'vip'",
+      "true": [ { "ids": [ "new", "my vips" ] } ],
+      "false": [ { "ids": [ "new", "old" ] }, { "ids": [] } ]
+    },
+    {
+      "old": "<state> = '{token}'",
+      "converted": "<state> == '{token}'",
+      "true": [ { "state": "{token}" } ],
+      "false": [ { "state": "open" } ]
+    },
+    {
+      "old": "<name> AllowList ''",
+      "converted": "<name> like ''",
+      "true": [ { "name": "" } ],
+      "false": [ { "name": "a" } ]
+    },
+    {
       "old": "${ids:array} IsEmpty",
       "converted": "({#webhook.body.$.ids} orElse {#webhook.query.$.ids}) empty",
       "true": [ { "ids": [] } ],
@@ -818,6 +848,14 @@
       "converted": "<a> matches '[a-z&&[^b]]'",
       "results": [
         { "values": { "a": "c" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "Without `[*]`, the converter does not know that the value on the right side is a list.",
+      "old": "<a> Contains <b>",
+      "converted": "<a> contains <b>",
+      "results": [
+        { "values": { "a": "vip", "b": [ "new", "vip", "old" ] }, "oldResult": true, "newResult": "error" }
       ]
     },
     {

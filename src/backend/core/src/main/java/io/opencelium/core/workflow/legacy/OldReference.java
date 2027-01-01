@@ -18,6 +18,8 @@ record OldReference(Form form, int start, int end, String inner) {
 
 	private static final char COLOR_START = '#';
 
+	private static final char TYPE_START = ':';
+
 	private static final String RESPONSE = ".(response)";
 
 	private static final String REQUEST = ".(request)";
@@ -27,6 +29,9 @@ record OldReference(Form form, int start, int end, String inner) {
 	private static final char BRACKET_CLOSE = ']';
 
 	private static final String PATH_PUNCTUATION = ".*" + OldPath.NAME_PUNCTUATION;
+
+	/// In a condition, the old engine reads no reference without braces.
+	private static final Form[] IN_BRACES = { Form.WRAPPED_COLOR, Form.VARIABLE, Form.WEBHOOK };
 
 	enum Found {
 
@@ -72,7 +77,19 @@ record OldReference(Form form, int start, int end, String inner) {
 
 	/// Gives the references from left to right, 1 at a time. An opening without its closing is plain text.
 	static Iterable<OldReference> readText(String text) {
-		return () -> new Reader(text);
+		return () -> new Reader(text, Form.values());
+	}
+
+	/// As `readText`, but only the references in braces.
+	static Iterable<OldReference> readBraced(String text) {
+		return () -> new Reader(text, IN_BRACES);
+	}
+
+	/// The reference in braces that starts at `position`, or null.
+	static @Nullable OldReference inBracesAt(String text, int position) {
+		Reader reader = new Reader(text, IN_BRACES);
+		reader.position = position;
+		return reader.referenceAtThePosition();
 	}
 
 	static Found foundIn(String text) {
@@ -114,6 +131,14 @@ record OldReference(Form form, int start, int end, String inner) {
 		return new Color(inner.substring(0, dot), ofResponse, inner.substring(dot + side.length()));
 	}
 
+	String name() {
+		return inner.substring(0, endOfTheName());
+	}
+
+	String type() {
+		return inner.substring(Math.min(endOfTheName() + 1, inner.length()));
+	}
+
 	/// Without the inner text, which can be a credential.
 	@Override
 	public String toString() {
@@ -125,6 +150,11 @@ record OldReference(Form form, int start, int end, String inner) {
 			case COLOR, WRAPPED_COLOR -> byColor() instanceof Color color && isPath(color.data());
 			case VARIABLE, WEBHOOK -> isPath(inner);
 		};
+	}
+
+	private int endOfTheName() {
+		int colon = inner.indexOf(TYPE_START);
+		return colon < 0 ? inner.length() : colon;
 	}
 
 	/// The position of the point before the side of the reference that starts at `start`, or -1.
@@ -166,20 +196,21 @@ record OldReference(Form form, int start, int end, String inner) {
 
 	private static final class Reader implements Iterator<OldReference> {
 
-		private static final Form[] FORMS = Form.values();
-
 		private final String text;
+
+		private final Form[] forms;
 
 		/// The next closing of each form, or -1 after the last one. Without it, each opening without a closing would
 		/// search to the end of the text.
-		private final int[] closings = new int[FORMS.length];
+		private final int[] closings = new int[Form.values().length];
 
 		private int position;
 
 		private @Nullable OldReference next;
 
-		Reader(String text) {
+		Reader(String text, Form[] forms) {
 			this.text = text;
+			this.forms = forms;
 		}
 
 		@Override
@@ -202,14 +233,22 @@ record OldReference(Form form, int start, int end, String inner) {
 
 		private @Nullable OldReference find() {
 			while (position < text.length()) {
-				for (Form form : FORMS) {
-					OldReference found = referenceAtThePosition(form);
-					if (found != null) {
-						position = found.end;
-						return found;
-					}
+				OldReference found = referenceAtThePosition();
+				if (found != null) {
+					position = found.end;
+					return found;
 				}
 				position++;
+			}
+			return null;
+		}
+
+		private @Nullable OldReference referenceAtThePosition() {
+			for (Form form : forms) {
+				OldReference found = referenceAtThePosition(form);
+				if (found != null) {
+					return found;
+				}
 			}
 			return null;
 		}
