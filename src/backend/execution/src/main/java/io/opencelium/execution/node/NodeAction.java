@@ -93,7 +93,15 @@ public final class NodeAction {
 	 */
 	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values, ElementValues elements,
 			Optional<ScriptRunner> scripts) {
-		return NodeFill.of(node, round, values, elements, calculation, scripts);
+		CalculatedValues calculated = openRequests == null ? null
+				: CalculatedValues.of(node, () -> openRequests.calculatedValuesOf(node.alias(), round));
+		NodeFillResult filled = NodeFill.of(node, round, values, elements, calculation, scripts, calculated);
+		if (calculated != null && filled instanceof FilledNode complete) {
+			calculated.newText()
+				.ifPresent(text -> openRequests.calculated(node.alias(), round, text,
+						complete instanceof FilledDividedNode divided ? divided.parts().size() : null));
+		}
+		return filled;
 	}
 
 	/**
@@ -102,8 +110,11 @@ public final class NodeAction {
 	 */
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait,
 			RequestTurn turn, RequestResults results) {
-		OpenRequest open = new OpenRequest(openRequests, node.alias(), node.round());
-		NodeTries tries = new NodeTries(node.retry(), stop, open.beforeEachRepeat(wait), clock);
+		NodeProgress earlier = openRequests == null ? NodeProgress.NONE
+				: openRequests.progressOf(node.alias(), node.round());
+		OpenRequest open = new OpenRequest(openRequests, node.alias(), node.round(),
+				node.isDivided() ? null : node.filledRequest());
+		NodeTries tries = new NodeTries(node, stop, wait, clock, open, earlier);
 		return tries.withTheRepeats(switch (node) {
 			case FilledRequestNode requestNode ->
 				tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop, open));
@@ -111,21 +122,19 @@ public final class NodeAction {
 				tries.ofARequest(afterATry -> sendUnwrittenNode(unwritten, secrets, stop, open, afterATry));
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode,
 					executionOf(operationNode, kept, secrets, turn), stop, tries, open);
-			case FilledDividedNode divided ->
-				sendDividedNode(divided, kept, secrets, stop, turn, tries, results, open);
+			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, turn, tries,
+					new DividedRequests(divided, stop, results, earlier.requests(),
+							(requests, number) -> open.requestOfAListEnded(number, requests, tries.repeats())),
+					open);
 		});
 	}
 
 	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
-			RequestTurn turn, NodeTries tries, RequestResults results, OpenRequest open) {
-		DividedRequests requests = new DividedRequests(node, stop, results);
+			RequestTurn turn, NodeTries tries, DividedRequests requests, OpenRequest open) {
 		return switch (node.node()) {
 			case UnwrittenRequestNode unwritten -> requests.send((body, wentOut) -> {
 				UnwrittenRequestNode part = unwritten.withBody(body);
-				NodeResult result = tries
-					.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, open, wentOut || afterATry));
-				open.keepTheMark();
-				return result;
+				return tries.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, open, wentOut || afterATry));
 			});
 			case FilledOperationNode operation -> {
 				OperationExecution execution = executionOf(operation, kept, secrets, turn);
@@ -135,7 +144,6 @@ public final class NodeAction {
 							open);
 					NodeResult result = tries
 						.ofARequest(afterATry -> send(part, request, execution, stop, wentOut || afterATry));
-					open.keepTheMark();
 					// The repeat after the status code 401 applies to each request of its own.
 					execution.stepValues().nextPage();
 					return result;
@@ -189,7 +197,10 @@ public final class NodeAction {
 			RequestEnd end = tries.ofAPage(afterATry -> send(node, request, execution, stop, afterAPage || afterATry));
 			switch (end) {
 				case RequestEnd.Ended(NodeResult.FailedRequest failed, _, _) -> {
-					return failed.withTheEarlierRequests(request.lastStatusCode(), afterAPage);
+					// Without a response in this process, only the failure of the earlier one has the status code.
+					Integer statusCode = request.lastStatusCode() == null ? failed.lastStatusCode()
+							: request.lastStatusCode();
+					return failed.withTheEarlierRequests(statusCode, afterAPage);
 				}
 				case RequestEnd.Ended(NodeResult result, _, _) -> {
 					return result;

@@ -49,7 +49,7 @@ public final class SavedValueCipher {
 		}
 	}
 
-	/// Binds a ciphertext to its run and its step, so that it decrypts in no other place.
+	/// Binds a ciphertext to its run and its step, but not to its column of the file.
 	private byte[] associatedData(long step) {
 		return ("opencelium-saved-value:" + run + ":" + step).getBytes(StandardCharsets.UTF_8);
 	}

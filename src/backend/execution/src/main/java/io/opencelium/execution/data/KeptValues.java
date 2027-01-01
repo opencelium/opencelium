@@ -155,6 +155,34 @@ final class KeptValues {
 		return kept;
 	}
 
+	/** The results that the run keeps from 1 request of a divided list, before the node gives their number. */
+	synchronized List<KeptValue> keptOfARequest(String alias, List<Integer> rounds, int request) {
+		if (closed) {
+			return List.of();
+		}
+		List<Integer> levels = withTheRequest(rounds, request);
+		List<KeptValue> kept = new ArrayList<>();
+		plan.resultsOfARequest(alias).keySet().forEach(key -> {
+			NodeRead read = plan.readOf(key);
+			List<Integer> selected = selectedRounds(read, levels);
+			KeptResult result = resultsOf(read, alias, levels).at(selected);
+			if (result != null) {
+				kept.add(new KeptValue(key, read.commonLoops(), selected, result));
+			}
+		});
+		return kept;
+	}
+
+	/** The form in which {@link #restore} takes them, for results that the run does not keep. */
+	synchronized List<KeptValue> asKept(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
+		List<KeptValue> kept = new ArrayList<>(results.size());
+		results.forEach((key, result) -> {
+			NodeRead read = plan.readOf(key);
+			kept.add(new KeptValue(key, read.commonLoops(), selectedRounds(read, rounds), result));
+		});
+		return kept;
+	}
+
 	/** Empty after the close, as the start of the LOOP then keeps no element. */
 	synchronized Optional<List<PathValue>> elementsOfTheList(String loop, List<Integer> rounds) {
 		return closed ? Optional.empty() : Optional.of(roundOf(loop, rounds).elementsOf(loop));

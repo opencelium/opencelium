@@ -270,6 +270,74 @@ class FlowContinuationTest {
 		}
 	}
 
+	/// 2 tries remain, but the run is in the stop procedure.
+	@Test
+	void theRunFailsWithBothErrorsAndSendsNoNextTryWhenANodeFailedBesideAnOpenPostWithARepeatBeforeTheCrash() {
+		engine.externalSystem().stubFor(get(urlPathEqualTo("/teams")).willReturn(notFound()));
+		engine.startUntilTheHeldRequest(aFailingNodeBeside("""
+				{ "type": "request", "method": "POST", "url": "%s/held",
+				  "retry": { "maxAttempts": 3, "delaySeconds": 1 } }""".formatted(engine.url())));
+		engine.awaitTheStep("node-ended getTeam_1 failed 404");
+
+		try (EngineWithAWorkingFile next = afterACrash()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "getTeam_1 /draft/nodes/getTeam_1 status-code",
+					"getCI_1 /draft/nodes/getCI_1 request-lost");
+			assertEquals(List.of(), next.requests());
+		}
+	}
+
+	/// The error of the node with `onError` does not stop the run, so it is no reason of the failed run.
+	@Test
+	void theRunFailsWithOnlyTheErrorOfTheOtherNodeAndSendsNothingWhenAPostWithAContinueWasOpenBesideIt() {
+		engine.externalSystem().stubFor(get(urlPathEqualTo("/teams")).willReturn(notFound()));
+		engine.startUntilTheHeldRequest(aFailingNodeBeside(aPostWithAContinue()));
+		engine.awaitTheStep("node-ended getTeam_1 failed 404");
+
+		try (EngineWithAWorkingFile next = afterACrash()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "getTeam_1 /draft/nodes/getTeam_1 status-code");
+			assertErrors(end.acceptedErrors(), "getCI_1 /draft/nodes/getCI_1 request-lost");
+			assertEquals(List.of("node-ended getCI_1 failed null"),
+					next.reports().steps().stream().filter(step -> step.startsWith("node-ended getCI_1 ")).toList());
+			assertEquals(List.of(), next.requests());
+		}
+	}
+
+	/// `getUser_1` is the next entry of the branch. The other branch has an open `GET`, which goes out again.
+	@Test
+	void theNextEntryOfTheBranchStartsWhenItsPostWithAContinueWasOpenBesideAnOpenGet() {
+		StopPoint otherBranch = new StopPoint();
+		engine.duringTheRequestTo("/teams", otherBranch);
+		engine.startUntilTheHeldRequest(WorkflowFixture
+			.withOrder(new Parallel("parallel_1",
+					List.of(List.of(new Step("getCI_1"), new Step("getUser_1")), List.of(new Step("getTeam_1")))),
+					new Step("sendReport_1"))
+			.withNode("getCI_1", aPostWithAContinue())
+			.withNode("getUser_1", getOf("/users"))
+			.withNode("getTeam_1", getOf("/teams"))
+			.withNode("sendReport_1", getWith("/reports", "ids", "{#getUser_1.rs.body.$.id}-{#getTeam_1.rs.body.$.id}"))
+			.jobMessage());
+		otherBranch.awaitTheThread();
+
+		try (EngineWithAWorkingFile next = afterACrash()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.COMPLETED, end.state());
+			assertEquals(List.of(), end.errors());
+			assertErrors(end.acceptedErrors(), "getCI_1 /draft/nodes/getCI_1 request-lost");
+			assertEquals(List.of("GET /reports?ids=42-43", "GET /teams", "GET /users"),
+					next.requests().stream().sorted().toList());
+		}
+		finally {
+			otherBranch.letItGoOn();
+		}
+	}
+
 	private static List<String> statesWithoutTheReport(EngineWithAWorkingFile process) {
 		return process.reports()
 			.steps()
@@ -287,6 +355,11 @@ class FlowContinuationTest {
 			.withNode("getTeam_1", getOf("/teams"))
 			.withNode("sendReport_1", getOf("/reports"))
 			.jobMessage();
+	}
+
+	private String aPostWithAContinue() {
+		return """
+				{ "type": "request", "method": "POST", "url": "%s/held", "onError": "continue" }""".formatted(engine.url());
 	}
 
 	private void answer(String path, String body) {

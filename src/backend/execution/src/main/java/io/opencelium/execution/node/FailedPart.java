@@ -2,7 +2,7 @@ package io.opencelium.execution.node;
 
 import org.jspecify.annotations.Nullable;
 
-/// 1 failed request of a node with `split`. `request` and `element` count from 0.
+/// 1 failed request. `request` and `element` count from 0, and only a node with `split` gives them a meaning.
 ///
 /// @param element `null` for a failure that no single element caused
 /// @param step    `null` for a failure of the request itself, and not of an authentication step

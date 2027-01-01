@@ -92,11 +92,6 @@ public final class StopSign {
 		requests.set();
 	}
 
-	/** For a run that this process cannot continue, because an earlier one ended during it. */
-	public static ReportedError errorOfAnEndedProcess() {
-		return new ReportedError(null, null, "process-ended", null, "The process of OpenCelium ended during the run.");
-	}
-
 	public void stopAfter(LongestRunTime time) {
 		longestRunTime = time;
 	}

@@ -84,11 +84,12 @@ The names are assumptions (assumption). The run record has no entry for each rou
 | `not-started` | The LOOP did not start. | The node has no execution. |
 | `running` | The engine calculates the list, or a round is open. | The node has an execution, and a LOOP around it is open. |
 | `done` | Each round came to the end of `body`, or the LOOP has 0 rounds. | Each execution is done. |
-| `failed` | The list has an error, or the process ended. | 1 execution or more failed. |
+| `failed` | The list has an error, or the run got `process-ended` during the LOOP. | 1 execution or more failed. |
 | `stopped` | The stop procedure ended the LOOP before its list, or before each round came to the end of `body`. | No execution failed, and 1 or more stopped. |
 
 - The last 3 states of a node in a LOOP apply after the end of each LOOP around it. This also applies to a LOOP in a LOOP.
-- After the end of the process, the open LOOP and each node with a running execution get `failed` and 1 error `process-ended`, without `round`. These executions count as failed (assumption). Each other node gets the state of its executions.
+- After a planned stop or a crash, an open LOOP continues with its open rounds (workflows-run-restart spec).
+- If the run does not continue, the open LOOP and each node with a running execution get `failed` and 1 error `process-ended`, without `round`. These executions count as failed (assumption). Each other node gets the state of its executions.
 - `errors` has 100 errors or less (workflows-run spec). `executions` also counts each failed execution above this limit.
 - Each OpenCelium user with `view` on the workflow sees these numbers and `round`. The run record holds no value of an element.
 
@@ -143,7 +144,7 @@ The names are assumptions (assumption). The run record has no entry for each rou
 - **WLO-08** Given an open LOOP, when an OpenCelium user reads the run, then the response must show its number of rounds.
   1. Each node in the LOOP shows its number of executions.
   2. No response and no application log line holds an element.
-  3. After a crash, the LOOP shows `failed`.
+  3. If the run does not continue after a crash, the LOOP shows `failed`.
 
 ## Out of scope
 - 1 request with many elements of a list, and the division of a list into more than 1 request (workflows-run-split spec). There, the rounds of a LOOP can be the source list of an element form.

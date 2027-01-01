@@ -9,6 +9,11 @@ import org.jspecify.annotations.Nullable;
 record FilledDividedNode(DivisibleNode node, DividedList list, List<DividedList.Part> parts) implements FilledNode {
 
 	@Override
+	public boolean isDivided() {
+		return true;
+	}
+
+	@Override
 	public String alias() {
 		return node.alias();
 	}

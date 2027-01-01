@@ -48,6 +48,12 @@ final class SavedResult {
 		return withTheResult(rounds.size(), List.of(loop, rounds), new EachElement(elements));
 	}
 
+	/// The elements that {@link #ofTheList} wrote.
+	static List<PathValue> elementsOf(SavedText saved) {
+		List<?> value = (List<?>) RunJson.valueOfAnOwnText(saved.text());
+		return elementsOfTheForm((List<?>) value.get(1));
+	}
+
 	/// The value that {@link #of} wrote. `parts` keeps a part of a body as the run does.
 	static KeptValue valueOf(SavedText saved, Function<PathValue.JsonText, KeptBody> parts) {
 		List<?> value = (List<?>) RunJson.valueOfAnOwnText(saved.text());
@@ -66,12 +72,15 @@ final class SavedResult {
 				PathValue.JsonText text = new PathValue.JsonText((String) form.get(1));
 				yield new DefinitePart(text, parts.apply(text));
 			}
-			case ELEMENTS -> new EachElement(
-					((List<?>) form.get(1)).stream().map(element -> valueOfTheForm((List<?>) element)).toList());
+			case ELEMENTS -> new EachElement(elementsOfTheForm(form));
 			case NONE -> new None(MissingReason.valueOf((String) form.get(1)));
 			case SECRET_PART -> new SecretPart();
 			case JSON, NO_PLACE, NO_RESULT, NOT_READABLE, ABOVE_LIMIT -> new Single(valueOfTheForm(form));
 		};
+	}
+
+	private static List<PathValue> elementsOfTheForm(List<?> form) {
+		return ((List<?>) form.get(1)).stream().map(element -> valueOfTheForm((List<?>) element)).toList();
 	}
 
 	private static PathValue valueOfTheForm(List<?> form) {

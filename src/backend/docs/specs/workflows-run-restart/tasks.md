@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRR-01, WRR-02, WRR-03, WRR-06. **Status:** done
 
 ## Task 3: feat(execution): continue a run inside a loop, a split or a retry
-- **Criteria:** WRR-01 for an open LOOP, WRR-02 for `retry`, `continue` and `split`, WRR-09 for the calculated values
-- **Read:** plan: Interfaces and contracts (the steps of an open request, the reports), Test strategy (the skip, the logs), decisions 3, 4; engine document: 4, 5, 6, 8, 14; architecture: 3.3, decisions 39, 69, 72, 74, 76
-- **Function:** A run continues in the middle of a LOOP, of a divided list and of the tries of a node. The PR corrects these specs: workflows-run-loop and workflows-run-retry.
-- **Tests:** `FlowLoopContinuationTest`, `FlowContinuationTest`, `ExecutionDataContinuationTest`, `NodeRepeatContinuationTest`, `NodeSplitContinuationTest`, `OpenRequestTest`, `WorkingFileBytesTest` (unit); `RunLoopRestartIntegrationTest`, `RunLostRequestIntegrationTest`, `RunKilledProcessTest` (full application)
-- **Hand test:**
-  1. Start `oc-app.jar` in a virtual machine, and a test server that counts the requests on the host.
-  2. Start a LOOP of 1,000 rounds with a `POST` and `retry`, and then a node with `split`.
-  3. Kill the process of the virtual machine in the LOOP and in the divided list. Start it again each time.
-  4. Remove `retry`, set `onError` to `continue`, and do step 3 again.
-  5. The 2 runs complete. The server gets each element 1 time, except the elements of an open request.
-- **Size:** approximately 450 lines. A LOOP and a node with `split` or `retry` use the same saved steps, and the tests are the same.
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WRR-01 for an open LOOP, WRR-02 for `retry`, `continue` and `split`, WRR-09 for the calculated values. **Status:** done
 
 ## Task 4: feat(core): fail a run after its longest downtime
 - **Criteria:** WRR-04, WRR-05, WRR-06 for another core instance

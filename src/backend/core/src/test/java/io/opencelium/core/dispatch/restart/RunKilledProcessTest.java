@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterAll;
@@ -40,11 +41,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.singleErrorOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-/// The host kills the process of core during 2 runs. Only a real process shows what is on the disk at this moment. The process
+/// The host kills the process of core during 3 runs. Only a real process shows what is on the disk at this moment. The process
 /// of the test class gives no turn, so the killed process takes the runs from the database that both share.
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -87,10 +89,12 @@ class RunKilledProcessTest {
 	}
 
 	@BeforeEach
-	void holdTheSecondNodeOfEachRun() {
-		external.server().stubFor(any(anyUrl()).willReturn(okJson("{ \"id\": 4711, \"title\": \"Printer\" }")));
+	void holdTheSecondNodeOfEachRunAndTheSecondRoundOfTheLoop() {
+		external.server().stubFor(any(anyUrl()).willReturn(okJson("""
+				{ "id": 4711, "title": "Printer", "result": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] }""")));
 		external.holdAnswersTo("/cis");
 		external.holdAnswersTo("/objects");
+		external.holdAnswersTo("/objects/2");
 	}
 
 	@AfterEach
@@ -101,15 +105,18 @@ class RunKilledProcessTest {
 		external.release();
 	}
 
+	/// The `POST` of the LOOP has a repeat, so the next process sends it again with the values from the disk.
 	@Test
-	void theNextProcessCompletesTheRunWithTheOpenGetAndFailsTheRunWithTheOpenPostWhenTheHostKillsTheProcess()
+	void theNextProcessCompletesTheRunsWithTheOpenGetAndTheOpenLoopAndFailsTheRunWithTheOpenPostWhenTheHostKillsIt()
 			throws InterruptedException {
 		Path files = CoreStartup.dataDirectoryOfAnotherInstance(dataDir);
 		process = startCoreIn(files);
 		String withAGet = RunRequests.makeAndStart(mvc, withAGetAsTheSecondNode(), external);
 		String withAPost = RunRequests.makeAndStart(mvc, withAPostAsTheSecondNode(), external);
 		awaitTheRequests(1, "/cis");
+		String withALoop = RunRequests.makeAndStart(mvc, withAPostInALoop(), external);
 		awaitTheRequests(1, "/objects");
+		awaitTheRequests(1, "/objects/2");
 
 		kill();
 		external.release();
@@ -123,12 +130,29 @@ class RunKilledProcessTest {
 		assertThat(singleErrorOf(RunRequests.awaitTheEnd(mvc, withAPost))).as("the error of the run with the open POST")
 			.containsEntry("code", "request-lost")
 			.containsEntry("alias", "createCI_1");
+		Map<String, Object> ofTheLoop = RunRequests.awaitTheEnd(mvc, withALoop);
+		assertThat(ofTheLoop).as("the run with the open LOOP")
+			.containsEntry("state", "completed")
+			.containsEntry("errors", List.of())
+			.containsEntry("restarts", 1);
+		assertThat(nodesOf(ofTheLoop).get("loop_1")).as("the LOOP")
+			.containsEntry("rounds", Map.of("total", 3, "ended", 3));
+		assertThat(nodesOf(ofTheLoop).get("createCI_1")).as("the node in the LOOP").containsEntry("repeats", 1);
 		await().during(Duration.ofSeconds(2))
 			.atMost(LONGEST_WAIT)
 			.untilAsserted(() -> assertThat(List.of("/tickets", "/cis", "/messages", "/objects", "/reports"))
 				.extracting(external::numberOfRequestsTo)
 				.as("the requests of the 2 processes to /tickets, /cis, /messages, /objects and /reports")
-				.containsExactly(2, 2, 1, 1, 0));
+				.containsExactly(3, 2, 1, 1, 0));
+		assertThat(List.of("/objects/1", "/objects/2", "/objects/3", "/closed", "/summaries"))
+			.extracting(external::numberOfRequestsTo)
+			.as("the requests of the LOOP to /objects/1, /objects/2, /objects/3 and /closed, and the one after it")
+			.containsExactly(1, 2, 1, 3, 1);
+		external.server()
+			.verify(2, postRequestedFor(urlPathEqualTo("/objects/2")).withRequestBody(equalToJson("{ \"round\": 1 }")));
+		external.server()
+			.verify(1, postRequestedFor(urlPathEqualTo("/summaries"))
+				.withRequestBody(equalToJson("{ \"cis\": [ 4711, 4711, 4711 ] }")));
 		external.server()
 			.verify(1, postRequestedFor(urlPathEqualTo("/messages"))
 				.withRequestBody(equalToJson("{ \"text\": \"Printer 4711\" }")));
@@ -149,6 +173,16 @@ class RunKilledProcessTest {
 	private static ObjectNode withAPostAsTheSecondNode() {
 		ObjectNode workflow = WorkflowFixture.withASequence();
 		workflow.withObject("/draft/nodes/notify_1").put("url", "https://api.example.com/reports");
+		return workflow;
+	}
+
+	private static ObjectNode withAPostInALoop() {
+		ObjectNode workflow = WorkflowFixture.withALoop();
+		ObjectNode createCI = workflow.withObject("/draft/nodes/createCI_1");
+		createCI.withObject("/retry").put("maxAttempts", 3).put("delaySeconds", 1);
+		createCI.withObject("/request/body").remove("title");
+		workflow.withObject("/draft/nodes/notify_1").put("url", "https://api.example.com/closed");
+		workflow.withObject("/draft/nodes/sendReport_1").put("url", "https://api.example.com/summaries");
 		return workflow;
 	}
 

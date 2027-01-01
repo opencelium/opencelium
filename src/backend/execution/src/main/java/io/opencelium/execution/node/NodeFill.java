@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -34,6 +35,9 @@ final class NodeFill {
 
 	private final NodeTexts texts;
 
+	/** {@code null} for a node that keeps no calculated value. */
+	private @Nullable CalculatedValues calculated;
+
 	private NodeFill(String alias, String path, List<Integer> round, NodeFields fields, RunFill run) {
 		this.fields = fields;
 		this.run = run;
@@ -42,24 +46,31 @@ final class NodeFill {
 	}
 
 	private static NodeFill beforeTheSend(PreparedNode node, NodeFields fields, CalculationLimits limits,
-			List<Integer> round, RunValues values, Calculation calculation, Optional<ScriptRunner> scripts) {
-		return new NodeFill(node.alias(), node.path(), round, fields, new RunFill(node.alias(), values, calculation,
-				limits, Set.of(), scripts.map(runner -> new FieldScripts(runner, calculation, limits))));
+			List<Integer> round, RunValues values, Calculation calculation, Optional<ScriptRunner> scripts,
+			@Nullable CalculatedValues calculated) {
+		NodeFill fill = new NodeFill(node.alias(), node.path(), round, fields, new RunFill(node.alias(), values,
+				calculation, limits, Set.of(), scripts.map(runner -> new FieldScripts(runner, calculation, limits))));
+		if (calculated != null) {
+			calculated.giveTo(fill.run);
+			fill.calculated = calculated;
+		}
+		return fill;
 	}
 
+	/** {@code calculated} is {@code null} for a node that keeps no calculated value. */
 	static NodeFillResult of(PreparedNode node, List<Integer> round, RunValues values, ElementValues elements,
-			Calculation calculation, Optional<ScriptRunner> scripts) {
+			Calculation calculation, Optional<ScriptRunner> scripts, @Nullable CalculatedValues calculated) {
 		return switch (node) {
 			case PreparedRequestNode fixed -> new FilledRequestNode(fixed.alias(), fixed.path(), round, fixed.request(),
 					fixed.filledRequest(), fixed.limits(), fixed.hasOwnTimeLimit(), fixed.retry());
 			case OpenRequestNode open -> {
 				NodeFill fill = beforeTheSend(open, withoutTheList(open.fields(), open.split()), open.calculationLimits(),
-						round, values, calculation, scripts);
+						round, values, calculation, scripts, calculated);
 				yield fill.withTheErrorsOfTheScripts(() -> fill.requestNode(open, round, values, elements));
 			}
 			case PreparedOperationNode operation -> {
 				NodeFill fill = beforeTheSend(operation, withoutTheList(operation.fields(), operation.split()),
-						operation.calculationLimits(), round, values, calculation, scripts);
+						operation.calculationLimits(), round, values, calculation, scripts, calculated);
 				yield fill.withTheErrorsOfTheScripts(() -> fill.operationNode(operation, round, elements));
 			}
 		};
@@ -179,6 +190,12 @@ final class NodeFill {
 	 * element, and no later element calculates a field with an error again. {@code null} after an error.
 	 */
 	private @Nullable List<?> listOfTheElements(Object form, ElementValues elements) {
+		if (calculated != null) {
+			Optional<List<?>> earlier = calculated.elementsOf(form);
+			if (earlier.isPresent()) {
+				return earlier.get();
+			}
+		}
 		return switch (elements.views()) {
 			case ElementViews.OfEachElement(List<RunValues> views) -> listOfTheViews(form, views);
 			case ElementViews.WithoutAList(RunValues view, Predicate<WorkflowReference> unreadable) -> {
@@ -199,6 +216,7 @@ final class NodeFill {
 			NodeErrors ofTheElement = errors.ofTheElement(list.size());
 			NodeTexts ofItsValues = NodeTexts.ofAFill(fields.placeholders(), run.ofTheElementForm(element),
 					ofTheElement);
+			Map<OpenValue, Object> givenToTheElement = new IdentityHashMap<>();
 			list.add(JsonCopy.of(form, part -> {
 				if (!(part instanceof OpenValue open) || incorrect.contains(open)) {
 					return part;
@@ -207,8 +225,12 @@ final class NodeFill {
 				if (given == open) {
 					incorrect.add(open);
 				}
+				givenToTheElement.put(open, given);
 				return given;
 			}));
+			if (calculated != null) {
+				calculated.element(form, givenToTheElement);
+			}
 			errors.addAll(ofTheElement.list());
 			if (errors.areComplete()) {
 				break;

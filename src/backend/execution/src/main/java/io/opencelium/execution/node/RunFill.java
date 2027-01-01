@@ -2,6 +2,7 @@ package io.opencelium.execution.node;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,6 +65,22 @@ final class RunFill {
 
 	boolean canGive(Set<String> ofTheNode) {
 		return secretVariables.containsAll(ofTheNode);
+	}
+
+	/** For a value that an earlier process of the run calculated: no calculation gives it again. */
+	void give(OpenValue value, Object given) {
+		outcomes.put(value, new Outcome.Given(given));
+	}
+
+	/** Each value that it gave for {@code values}, by their number in the list. */
+	Map<Integer, Object> givenOf(List<OpenValue> values) {
+		Map<Integer, Object> given = new LinkedHashMap<>();
+		for (int number = 0; number < values.size(); number++) {
+			if (outcomes.get(values.get(number)) instanceof Outcome.Given(Object value)) {
+				given.put(number, value);
+			}
+		}
+		return given;
 	}
 
 	Outcome outcomeOf(OpenValue value, long maxCharacters, NodeErrors errors) {

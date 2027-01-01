@@ -1,14 +1,11 @@
 package io.opencelium.execution.node;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.HashMap;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
-
-import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,13 +19,12 @@ import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import io.opencelium.common.invoker.Pagination;
-import io.opencelium.common.transport.CiphertextPlace;
-import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry.Step;
-import io.opencelium.execution.secrets.RunSecretCipher;
+import io.opencelium.execution.engine.SavedRunAnswer.Continue;
+import io.opencelium.execution.engine.SavedRunAnswer.End;
 import io.opencelium.execution.testsupport.fixture.EngineWithAWorkingFile;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -60,6 +56,8 @@ class OpenRequestTest {
 
 	private static final Pagination BY_PAGE = new Pagination("page", "page", null, null, null, "body.$.items", null,
 			null);
+
+	private static final String RETRY = "\"retry\": { \"maxAttempts\": 3, \"delaySeconds\": 1 }";
 
 	private static final String PASSWORD = "Password-" + UUID.randomUUID();
 
@@ -103,21 +101,100 @@ class OpenRequestTest {
 		}
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "\"retry\": { \"maxAttempts\": 3, \"delaySeconds\": 5 }", "\"onError\": \"continue\"" })
-	void theRunFailsWithRequestLostAndSendsNothingWhenAPostWithARepeatOrAContinueWasOpenAtTheCrash(String field) {
-		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
-			.withNode("createCI_1", """
-					{ "type": "request", "method": "POST", "url": "%s/held", %s }""".formatted(engine.url(), field))
-			.withNode("sendReport_1", NodeFixture.getOf(engine.url() + "/reports"))
-			.jobMessage());
+	@Test
+	void theNextEntryStartsAndTheNodeShowsFailedWhenAPostWithAContinueWasOpenAtTheCrash() {
+		engine.startUntilTheHeldRequest(aPostWith("\"onError\": \"continue\""));
 
 		try (EngineWithAWorkingFile next = theNextProcess()) {
 			RunEndReport end = next.continueToTheEnd();
 
-			assertEquals(RunEndState.FAILED, end.state());
-			assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
-			assertEquals(List.of(), next.requests());
+			assertEquals(RunEndState.COMPLETED, end.state());
+			assertEquals(List.of(), end.errors());
+			assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			String message = end.acceptedErrors().getFirst().message();
+			assertTrue(message.contains("external system") && message.contains("possibly"), message);
+			assertEquals(List.of("run-started createCI_1 sendReport_1", "node-started createCI_1",
+					"node-ended createCI_1 failed null", "node-started sendReport_1", "node-ended sendReport_1 done 200"),
+					next.reports().steps());
+			assertEquals(List.of("GET /reports"), next.requests());
+		}
+	}
+
+	/// The second process ended the node with the lost request, and it crashed during the next one.
+	@Test
+	void theNodeKeepsItsErrorAndItsEndTimeAndItsValuesWhenTheProcessCrashesAgainAfterTheLostRequestOfAContinue() {
+		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "%s/held", "onError": "continue",
+					  "request": { "body": { "title": "Printer" } } }""".formatted(engine.url()))
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "GET", "url": "%s/reports",
+					  "request": { "query": { "title": "{#createCI_1.rq.body.$.title}", "failed": "{#createCI_1.failed}" } } }"""
+				.formatted(engine.url()))
+			.jobMessage());
+
+		try (EngineWithAWorkingFile third = engine.nextProcess(crashOfTheSecondProcessDuringTheReport())) {
+			third.clock().moveTo(Instant.parse("2030-01-02T02:10:00Z"));
+			RunEndReport end = third.continueToTheEnd();
+
+			assertEquals(RunEndState.COMPLETED, end.state());
+			assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			assertEquals(List.of("GET /reports?title=Printer&failed=true"), third.requests());
+			assertEquals(List.of("node-ended createCI_1 2030-01-02T02:01:00Z"),
+					third.reports().times().stream().filter(time -> time.startsWith("node-ended createCI_1")).toList());
+		}
+	}
+
+	@Test
+	void theStoppedRunHasTheLostRequestWhenTheProcessCrashesAgainAfterTheLostRequestOfAContinue() {
+		engine.startUntilTheHeldRequest(aPostWith("\"onError\": \"continue\""));
+
+		try (EngineWithAWorkingFile third = engine.nextProcess(crashOfTheSecondProcessDuringTheReport())) {
+			third.answerEachSavedRun(new End(RunEndState.STOPPED, List.of()));
+			RunEndReport end = third.awaitTheEnd();
+
+			assertEquals(RunEndState.STOPPED, end.state());
+			assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			assertEquals(List.of("run-started createCI_1 sendReport_1", "node-started createCI_1",
+					"node-ended createCI_1 failed null", "node-started sendReport_1"), third.reports().steps());
+		}
+	}
+
+	/// The second process failed the run at the restore, and it crashed before core confirmed the end.
+	@Test
+	void theFailedRunKeepsTheEndTimeOfTheLostRequestWhenTheProcessCrashesAgainBeforeTheConfirmation() {
+		engine.startUntilTheHeldRequest(aPostWith("\"onError\": \"stop\""));
+		Path files = WorkingFileCopy.of(dataDirectory, copies).directory();
+
+		try (EngineWithAWorkingFile second = engine.nextProcess(files)) {
+			second.clock().moveTo(Instant.parse("2030-01-02T02:01:00Z"));
+			second.continueToTheEnd();
+			try (EngineWithAWorkingFile third = engine.nextProcess(WorkingFileCopy.of(files, copies).directory())) {
+				third.clock().moveTo(Instant.parse("2030-01-02T02:10:00Z"));
+				RunEndReport end = third.continueToTheEnd();
+
+				assertEquals(RunEndState.FAILED, end.state());
+				assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+				assertEquals(List.of(), third.requests());
+				assertEquals(List.of("node-ended createCI_1 2030-01-02T02:01:00Z"), third.reports()
+					.times()
+					.stream()
+					.filter(time -> time.startsWith("node-ended createCI_1"))
+					.toList());
+			}
+		}
+	}
+
+	/// With both fields, `onError` applies only after the last try.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { RETRY, RETRY + ", \"onError\": \"continue\"" })
+	void theNodeSendsItsRequestAgainWhenAPostWithARepeatWasOpenAtTheCrash(String fields) {
+		engine.startUntilTheHeldRequest(aPostWith(fields));
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertEquals(new RunEndReport(RUN, RunEndState.COMPLETED, List.of(), List.of()), next.continueToTheEnd());
+			assertEquals(1, next.reports().endOf("createCI_1").repeats(), "the repeats");
+			assertEquals(List.of("POST /held", "GET /reports"), next.requests());
 		}
 	}
 
@@ -212,7 +289,7 @@ class OpenRequestTest {
 		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("getCI_1"))
 			.withNode("getTickets_1", NodeFixture.operationOf("GET", "{url}/tickets", withTheToken))
 			.withNode("getCI_1", NodeFixture.operationOf("GET", "{url}/held", withTheToken))
-			.withConnector("tickets", withThePassword(connector))
+			.withConnector("tickets", engine.withThePassword(connector, PASSWORD))
 			.withOperation("getTickets_1", connector.operation())
 			.withOperation("getCI_1", connector.operation())
 			.jobMessage());
@@ -266,6 +343,27 @@ class OpenRequestTest {
 		}
 	}
 
+	/// The later node has no list, because the first page is only a part of it.
+	@Test
+	void theNextEntryStartsWithoutTheFirstPageWhenTheSecondPageOfAPostWithAContinueWasOpenAtTheCrash() {
+		StopPoint secondPage = startTheListUntilItsPage(2, "POST", "\"onError\": \"continue\",",
+				"{ \"items\": \"{#getItems_1.rs.body.$.items?}\" }");
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.COMPLETED, end.state());
+			assertErrors(end.acceptedErrors(), "getItems_1 /draft/nodes/getItems_1 request-lost");
+			assertEquals(List.of("POST /reports"), next.requests());
+			engine.externalSystem()
+				.verify(1, postRequestedFor(urlPathEqualTo("/reports"))
+					.withRequestBody(equalToJson("{ \"items\": null }")));
+		}
+		finally {
+			secondPage.letItGoOn();
+		}
+	}
+
 	/// The external system answers the open request in the 30 seconds for which the process waits.
 	private void stopAsPlannedDuring(StopPoint openRequest) throws Exception {
 		RunningCall<Object> stopping = engine.startThePlannedStop().untilItWaitsOrEnds();
@@ -287,7 +385,7 @@ class OpenRequestTest {
 			.withNode("sendReport_1", """
 					{ "type": "request", "method": "GET", "url": "%s/reports",
 					  "request": { "query": { "id": "{#createCI_1.rs.body.$.id}" } } }""".formatted(engine.url()))
-			.withConnector("tickets", withThePassword(aConnector(engine.url())))
+			.withConnector("tickets", engine.withThePassword(aConnector(engine.url()), PASSWORD))
 			.withOperation("createCI_1", aConnector(engine.url()).operation())
 			.jobMessage());
 		login.awaitTheThread();
@@ -316,7 +414,7 @@ class OpenRequestTest {
 		engine.start(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("createCI_1"))
 			.withNode("getTickets_1", NodeFixture.operationOf("GET", "{url}/tickets", withTheToken))
 			.withNode("createCI_1", NodeFixture.operationOf("POST", "{url}/objects", withTheToken))
-			.withConnector("tickets", withThePassword(connector))
+			.withConnector("tickets", engine.withThePassword(connector, PASSWORD))
 			.withOperation("getTickets_1", connector.operation())
 			.withOperation("createCI_1", connector.operation())
 			.jobMessage());
@@ -336,6 +434,10 @@ class OpenRequestTest {
 
 	/// The first page has 2 elements, the second one has 1, and the third one is empty.
 	private StopPoint startTheListUntilItsPage(int number, String method) {
+		return startTheListUntilItsPage(number, method, "", "\"{#getItems_1.rs.body.$.items}\"");
+	}
+
+	private StopPoint startTheListUntilItsPage(int number, String method, String fields, String report) {
 		Map<String, String> pages = Map.of("1", "[ 1, 2 ]", "2", "[ 3 ]", "3", "[]");
 		pages.forEach((page, items) -> engine.externalSystem()
 			.stubFor(any(urlPathEqualTo("/items")).withQueryParam("page", equalTo(page))
@@ -348,12 +450,12 @@ class OpenRequestTest {
 		});
 		NodeConnectorFixture connector = aConnector(engine.url()).withPagination(BY_PAGE);
 		engine.start(WorkflowFixture.withOrder(new Step("getItems_1"), new Step("sendReport_1"))
-			.withNode("getItems_1", NodeFixture.operationOf(method, "{url}/items", """
-					"request": { "query": { "page": 1 } }"""))
+			.withNode("getItems_1", NodeFixture.operationOf(method, "{url}/items", fields + """
+					 "request": { "query": { "page": 1 } }"""))
 			.withNode("sendReport_1", """
 					{ "type": "request", "method": "POST", "url": "%s/reports",
-					  "request": { "body": "{#getItems_1.rs.body.$.items}" } }""".formatted(engine.url()))
-			.withConnector("tickets", withThePassword(connector))
+					  "request": { "body": %s } }""".formatted(engine.url(), report))
+			.withConnector("tickets", engine.withThePassword(connector, PASSWORD))
 			.withOperation("getItems_1", connector.operation())
 			.jobMessage());
 		openPage.awaitTheThread();
@@ -371,6 +473,14 @@ class OpenRequestTest {
 		assertEquals(1, reports.size(), "the reports with each element 1 time");
 	}
 
+	private JobMessage aPostWith(String fields) {
+		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "%s/held", %s }""".formatted(engine.url(), fields))
+			.withNode("sendReport_1", NodeFixture.getOf(engine.url() + "/reports"))
+			.jobMessage();
+	}
+
 	private JobMessage twoNodes(String method, String path) {
 		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
 			.withNode("createCI_1", """
@@ -379,14 +489,23 @@ class OpenRequestTest {
 			.jobMessage();
 	}
 
-	private ConnectorData withThePassword(NodeConnectorFixture fixture) {
-		ConnectorData connector = fixture.data();
-		Map<String, String> secrets = new HashMap<>();
-		secrets.put("password", RunSecretCipher.encrypt(new SecretKeySpec(engine.runKey(), "AES"), RUN,
-				CiphertextPlace.ofItem("tickets", "password"), PASSWORD.getBytes(StandardCharsets.UTF_8)));
-		return new ConnectorData(connector.config(), connector.authentication(), connector.publicValues(),
-				connector.acceptedAddresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
-				connector.proxy(), connector.limits(), connector.refusalRules(), secrets);
+	/// Gives the files of this crash, which comes 1 minute after the start of the first process.
+	private Path crashOfTheSecondProcessDuringTheReport() {
+		Path files = WorkingFileCopy.of(dataDirectory, copies).directory();
+		StopPoint report = new StopPoint();
+		try (EngineWithAWorkingFile second = engine.nextProcess(files)) {
+			second.duringTheRequestTo("/reports", report);
+			second.clock().moveTo(Instant.parse("2030-01-02T02:01:00Z"));
+			second.answerEachSavedRun(new Continue());
+			report.awaitTheThread();
+			Path ofTheCrash = WorkingFileCopy.of(files, copies).directory();
+			report.letItGoOn();
+			second.awaitTheEnd();
+			return ofTheCrash;
+		}
+		finally {
+			report.letItGoOn();
+		}
 	}
 
 	private EngineWithAWorkingFile theNextProcess() {

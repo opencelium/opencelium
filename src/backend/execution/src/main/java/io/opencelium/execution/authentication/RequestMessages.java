@@ -103,10 +103,11 @@ public final class RequestMessages {
 	}
 
 	/** For a request that was open when the process ended, and that is not safe to send again. */
-	public static String ofALostRequest(String alias) {
-		return cut("The process of OpenCelium ended while a request " + ofTheNode(alias)
+	public static String ofALostRequest(String alias, int tries) {
+		String message = cut("The process of OpenCelium ended while a request " + ofTheNode(alias)
 				+ " was open. The external system possibly did the work. Examine the external system before you start the"
 				+ " workflow again.");
+		return tries > 1 ? withTheTries(message, tries) : message;
 	}
 
 	public static String ofUnreadableResponse(String alias) {

@@ -38,6 +38,7 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 | `no-connection` or `timeout` | Yes |
 | `status-code` with 408, 429, 500, 502, 503 or 504 | Yes |
 | `status-code` of a refusal in an `operation` node, with each status code (connectors-limits spec) | Yes |
+| `request-lost`: the process ended during the request (workflows-run-restart spec) | Yes |
 | Each other reason of the workflows-request spec, for example the status code 404, an error condition or `tls` | No, because the same request fails again |
 
 - A repeat has the same values as the first try. The engine calculates no expression and no script again. Thus an external system can find a second request by an ID in a header.
@@ -67,6 +68,7 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 ```
 
 - `repeats` counts the repeats of all pages, and in a LOOP the ones of all executions that ended. For a divided list, it counts the repeats of all requests. The automatic repeat after 401 does not count.
+- A next try after `request-lost` is a repeat. A `GET` request that goes out again after a crash is no new try (workflows-run-restart spec).
 - The node gets the field at the end of an execution. A node without a repeat does not have it.
 
 No message, run record or application log line holds the value of `Retry-After`, because a header is a value of the external system.

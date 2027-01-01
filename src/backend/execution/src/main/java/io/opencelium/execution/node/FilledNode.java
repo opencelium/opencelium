@@ -9,6 +9,10 @@ public sealed interface FilledNode extends NodeFillResult
 
 	String alias();
 
+	default boolean isDivided() {
+		return false;
+	}
+
 	String path();
 
 	List<Integer> round();

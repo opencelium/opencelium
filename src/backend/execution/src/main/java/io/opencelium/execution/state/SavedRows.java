@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -74,11 +75,20 @@ final class SavedRows {
 				String alias = row.getString("alias");
 				List<Round> rounds = roundsOf(row.getString("rounds"));
 				steps.add(new SavedStep(number, alias, rounds, time(row, "started_at"), integer(row, "loop_rounds"),
-						row.getInt("open_request") == 1, endOf(row, run, alias, rounds),
+						row.getInt("open_request") == 1, progressOf(row), endOf(row, run, alias, rounds),
 						values.getOrDefault(number, List.of())));
 			}
 			return steps;
 		}
+	}
+
+	private static SavedProgress progressOf(ResultSet row) throws SQLException {
+		Integer waitLength = integer(row, "wait_length");
+		SavedTries tries = new SavedTries(row.getInt("tries"), row.getInt("repeats"), time(row, "wait_end"),
+				waitLength == null ? null : Duration.ofMillis(waitLength), row.getBytes("last_error"),
+				integer(row, "last_status_code"));
+		return new SavedProgress(row.getBytes("calculated"), integer(row, "requests"), row.getInt("done"),
+				row.getInt("failed"), row.getInt("login_failed") == 1, row.getBytes("request_errors"), tries);
 	}
 
 	private static @Nullable SavedEnd endOf(ResultSet row, String run, String alias, List<Round> rounds)

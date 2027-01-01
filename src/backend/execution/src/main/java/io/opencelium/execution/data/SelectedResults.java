@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.function.ToIntFunction;
 import java.util.stream.IntStream;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.data.KeptResult.DefinitePart;
 import io.opencelium.execution.data.KeptResult.EachElement;
 import io.opencelium.execution.data.KeptResult.EachRound;
@@ -60,7 +62,7 @@ final class SelectedResults {
 		results = Map.of();
 	}
 
-	private static void close(KeptResult result) {
+	static void close(KeptResult result) {
 		if (result instanceof DefinitePart(_, KeptBody body)) {
 			body.close();
 		}
@@ -158,6 +160,11 @@ final class SelectedResults {
 		List<Integer> rounds = new ArrayList<>(around);
 		rounds.add(round);
 		return rounds;
+	}
+
+	/** {@code null} when the run keeps none in these rounds. */
+	@Nullable KeptResult at(List<Integer> rounds) {
+		return results.get(rounds);
 	}
 
 	void addTextsTo(Set<String> texts) {

@@ -15,6 +15,8 @@ import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 /**
  * Records the reports of the engine. A report of a run can come on another thread than the one of the test. A test can let
  * the report of a start fail, as in an application without sufficient memory for it. The 2 branches of a Parallel can
@@ -27,6 +29,8 @@ public final class RecordedReports implements RunReports {
 	private final List<String> steps = new CopyOnWriteArrayList<>();
 
 	private final List<String> times = new CopyOnWriteArrayList<>();
+
+	private final List<NodeEndReport> nodeEnds = new CopyOnWriteArrayList<>();
 
 	private final Set<String> runsOfTheSteps = ConcurrentHashMap.newKeySet();
 
@@ -93,6 +97,7 @@ public final class RecordedReports implements RunReports {
 
 	@Override
 	public void nodeEnded(NodeEndReport end) {
+		nodeEnds.add(end);
 		addStep(end.run(), "node-ended " + end.alias() + " " + end.state().name().toLowerCase(Locale.ROOT) + " "
 				+ end.statusCode()
 				+ (end.branch() == null ? "" : " " + end.branch().name().toLowerCase(Locale.ROOT))
@@ -140,6 +145,13 @@ public final class RecordedReports implements RunReports {
 	/** For example {@code node-ended createCI_1 2030-01-02T02:00:00Z}. */
 	public List<String> times() {
 		return List.copyOf(times);
+	}
+
+	/** The end of the only execution of the node. */
+	public NodeEndReport endOf(String alias) {
+		List<NodeEndReport> ends = nodeEnds.stream().filter(end -> end.alias().equals(alias)).toList();
+		assertEquals(1, ends.size(), "the reports of the end of " + alias);
+		return ends.getFirst();
 	}
 
 	/** @return the run ID of each run that a line of {@link #steps()} is about */
