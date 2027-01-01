@@ -88,11 +88,12 @@ class WorkflowTemplateController {
 	@PostMapping(PATH)
 	@Operation(summary = "Make a workflow template",
 			description = "Makes a workflow template from the draft of a workflow, on which the OpenCelium user needs the"
-					+ " access level view. The user is the owner of the workflow template, and only the owner and the tenant"
-					+ " admin have access to it. Each connector key of the draft becomes the name of a place, and the place"
-					+ " keeps the invoker name of its connector when the user has the access level view on the connector and"
-					+ " on the invoker. The workflow template keeps no setting, no connector key, no value of a connector, no"
-					+ " schedule, no webhook and no ACL entry. It keeps the names of the global variables in the references"
+					+ " access level view. The user is the owner of the workflow template. Until a share, only the owner and"
+					+ " the tenant admin have access to it. Each connector key of the draft becomes the name of a place, and"
+					+ " the place keeps the invoker name of its connector when the user has the access level view on the"
+					+ " connector and on the invoker. The workflow template keeps no setting, no connector key, no value of a"
+					+ " connector, no schedule, no webhook and no ACL entry. It keeps the names of the global variables in the"
+					+ " references"
 					+ " of the nodes. Core examines the draft with the rules of a save that need no connector and no global"
 					+ " variable, also for a stored workflow. The response has a warning for each name of a credential with a"
 					+ " typed value. The workflow stays as it is, and each make gives another workflow"
@@ -184,9 +185,9 @@ class WorkflowTemplateController {
 	@PostMapping(PATH + "/upload")
 	@Operation(summary = "Upload a template file",
 			description = "Makes a workflow template from a template file, which is the body. The user is the owner of the"
-					+ " workflow template, and only the owner and the tenant admin have access to it. Core examines the"
-					+ " field format first. Then it examines the other fields, and the draft with the rules of a save that"
-					+ " need no connector and no global variable. A connector of a node must be a place of the field"
+					+ " workflow template. Until a share, only the owner and the tenant admin have access to it. Core"
+					+ " examines the field format first. Then it examines the other fields, and the draft with the rules of a"
+					+ " save that need no connector and no global variable. A connector of a node must be a place of the field"
 					+ " connectors, and each place needs a node. A refused request keeps nothing. The response has a warning"
 					+ " for each name of a credential with a typed value. Core adds no number to a name in use. A sender"
 					+ " that was deleted after its login gets the answer to a request without a valid token.",
@@ -229,10 +230,10 @@ class WorkflowTemplateController {
 	@InUserLine
 	@GetMapping(PATH + "/{key}/file")
 	@Operation(summary = "Download the template file of a workflow template",
-			description = "Gives the template file of a workflow template to its owner and to the tenant admin, as an"
-					+ " attachment. The file name is the name of the workflow template with the extension .json, and each"
-					+ " character \\ / : * ? \" < > | and a dot at the start of the name become _. The file holds each typed"
-					+ " value of the nodes, also a typed credential.")
+			description = "Gives the template file of a workflow template, on which the OpenCelium user needs the access"
+					+ " level view, as an attachment. The file name is the name of the workflow template with the extension"
+					+ " .json, and each character \\ / : * ? \" < > | and a dot at the start of the name become _. The file"
+					+ " holds each typed value of the nodes, also a typed credential.")
 	@ApiResponse(responseCode = "200", description = "The template file, with the header Content-Disposition.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(type = "string",
 					format = "binary", description = TEMPLATE_FILE_DESCRIPTION)))
@@ -259,11 +260,11 @@ class WorkflowTemplateController {
 	@PostMapping(PATH + "/{key}/workflows")
 	@Operation(summary = "Make a workflow from a workflow template",
 			description = "Makes a new workflow from the content of a workflow template, on which the OpenCelium user needs"
-					+ " the access level view. Only the owner and the tenant admin have it. The user is the owner of the new"
-					+ " workflow, and each node with a place gets the connector of the body for this place. First core"
-					+ " examines the field connectors, and its errors come alone. Then it examines the other fields of the"
-					+ " body, and then the new workflow with each rule of the make of a workflow. The response is the same as"
-					+ " for that make. A new workflow has no choice in its settings, so the defaults apply. The workflow"
+					+ " the access level view. The user is the owner of the new workflow, and each node with a place gets the"
+					+ " connector of the body for this place. First core examines the field connectors, and its errors come"
+					+ " alone. Then it examines the other fields of the body, and then the new workflow with each rule of the"
+					+ " make of a workflow. The response is the same as for that make. A new workflow has no choice in its"
+					+ " settings, so the defaults apply. The workflow"
 					+ " template stays as it is, and each use gives another workflow. A sender that was deleted after its"
 					+ " login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -308,10 +309,10 @@ class WorkflowTemplateController {
 	@InUserLine
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a workflow template",
-			description = "Gives the read form of the workflow template to its owner and to the tenant admin, with a"
-					+ " warning for each name of a credential with a typed value. A later change or delete of"
-					+ " the workflow does not change it. The header ETag is the revision number of the workflow template, for"
-					+ " example \"1\".")
+			description = "Gives the read form of the workflow template, on which the OpenCelium user needs the access"
+					+ " level view, with the access level of the user in the field access and a warning for each name of a"
+					+ " credential with a typed value. A later change or delete of the workflow does not change it. The header"
+					+ " ETag is the revision number of the workflow template, for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow template. The header ETag is its"
 			+ " revision number.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -339,10 +340,12 @@ class WorkflowTemplateController {
 	@GetMapping(PATH)
 	@Operation(summary = "List the workflow templates",
 			description = "A JSON array without pages, in the order of the names of the workflow templates, not"
-					+ " case-sensitive: 1 entry for each workflow template that the OpenCelium user owns. The tenant admin"
-					+ " gets only its own ones, and the query parameter all=true gives it each workflow template of the"
-					+ " tenant. Workflow templates with names that differ only in upper case and lower case are in the order"
-					+ " of the usernames of their owners. An entry has no part of the draft.")
+					+ " case-sensitive: 1 entry for each workflow template that the OpenCelium user owns, and for each"
+					+ " workflow template with an ACL entry for the user or for each OpenCelium user. The tenant admin gets"
+					+ " only the workflow templates that it owns or that are shared with it, and the query parameter all=true"
+					+ " gives it each workflow template of the tenant. Workflow templates with names that differ only in upper"
+					+ " case and lower case are in the order of the usernames of their owners. An entry has the access level"
+					+ " of the OpenCelium user in the field access and no part of the draft.")
 	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
 			description = "With the value true: the list of each workflow template of the tenant, in the same form. Only"
 					+ " for the permission rule tenant admin, and another OpenCelium user gets 403 with the error"
@@ -371,7 +374,7 @@ class WorkflowTemplateController {
 	@Operation(summary = "Change a workflow template",
 			description = "Changes the name, the description or the 2 of a workflow template. A field that is not in the"
 					+ " body stays as it is, and the description null removes it. A body without a field also gives the next"
-					+ " revision number. The content does not change. Only the owner and the tenant admin have access to a"
+					+ " revision number. The content does not change. The OpenCelium user needs the access level edit on the"
 					+ " workflow template. Core examines the access first, then the header If-Match, then the body. The"
 					+ " response is the read form of the changed workflow template, with the next revision number in the"
 					+ " header ETag. Core keeps the full change or nothing." + ApiDocs.DELETED_SENDER,
@@ -435,7 +438,7 @@ class WorkflowTemplateController {
 
 	@DeleteMapping(PATH + "/{key}")
 	@Operation(summary = "Delete a workflow template",
-			description = "Deletes 1 workflow template. Only the owner and the tenant admin have access to it. The"
+			description = "Deletes 1 workflow template. The OpenCelium user needs the access level delete on it. The"
 					+ " workflows stay as they are. The request has no header If-Match. The owner can use the name again"
 					+ " after the delete." + ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The workflow template is deleted.")
@@ -445,26 +448,29 @@ class WorkflowTemplateController {
 			+ " the OpenCelium user has no access to it.")
 	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The template key.") @PathVariable String key) {
-		return templates.delete(principal, List.of(key)).isEmpty() ? ResponseEntity.noContent().build()
+		return templates.delete(principal, key) ? ResponseEntity.noContent().build()
 				: WorkflowError.TEMPLATE_NOT_FOUND.response();
 	}
 
 	@PostMapping(PATH + "/delete")
 	@Operation(summary = "Delete a list of workflow templates",
-			description = "Deletes each workflow template of the list, or none: an unknown template key, or one without"
-					+ " access, deletes nothing. Only the owner and the tenant admin have access to a workflow template. The"
+			description = "Deletes each workflow template of the list, or none: an unknown template key, one without access"
+					+ " or one with an access level below delete deletes nothing. The status code 404 comes before 403. The"
 					+ " workflows stay as they are. The request has no header If-Match. A workflow template that another"
 					+ " request deletes at the same time is not an error." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow templates to delete, at most " + MAX_DELETE_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = TemplateDeleteForm.class))))
-	@ApiResponse(responseCode = "204", description = "Each workflow template of the list is deleted.")
+	@ApiResponse(responseCode = "204", description = "Each workflow template of the list is deleted. A workflow"
+			+ " template whose access level drops below delete during the request stays as it is, and core deletes the"
+			+ " others.")
 	@ApiResponse(responseCode = "400", description = "invalid-delete-request: the body is not {\"keys\": [...]} with 1"
 			+ " to " + WorkflowBody.MAX_TEMPLATE_DELETE_KEYS + " template keys. invalid-workflow-body: the body is not exactly 1"
 			+ " JSON object, or " + WorkflowError.READER_REFUSAL_TEXT)
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on a workflow template of the list." + ApiDocs.INACTIVE_SENDER)
+			+ " delete on a workflow template of the list. The field keys names these template keys."
+			+ ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "workflow-template-not-found: no workflow template has a key of the"
 			+ " list, or the OpenCelium user has no access to it. The field keys names these template keys.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + MAX_DELETE_BYTES
@@ -486,7 +492,7 @@ class WorkflowTemplateController {
 	}
 
 	private ResponseEntity<?> deleteAll(UserPrincipal principal, List<String> keys) {
-		List<String> withoutAccess = templates.delete(principal, keys);
+		List<String> withoutAccess = templates.deleteMany(principal, keys);
 		return withoutAccess.isEmpty() ? ResponseEntity.noContent().build()
 				: WorkflowError.TEMPLATE_NOT_FOUND.responseWithKeys(withoutAccess);
 	}

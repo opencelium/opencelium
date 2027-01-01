@@ -17,6 +17,7 @@ import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -46,8 +47,17 @@ class WorkflowTemplateRepository implements MovableResources {
 
 	/// Each access level matches: the caller must examine the level that it needs.
 	Optional<WorkflowTemplateDocument> findWithAccessByKey(String userId, String key) {
-		return documents.findOne(WorkflowTemplateDocument.class, new Criteria()
-			.andOperator(where(WorkflowTemplateDocument.ID).is(key), access.accessCondition(userId)));
+		return documents.findOne(WorkflowTemplateDocument.class, withAccess(userId, key));
+	}
+
+	/// Without the draft, so that a damaged one does not stop a delete or a share. Each access level matches.
+	Optional<StoredAcl> findStoredAclWithAccessByKey(String userId, String key) {
+		return documents
+			.findFields(WorkflowTemplateDocument.class, withAccess(userId, key), Sort.unsorted(),
+					StoredAclMapping.fields())
+			.stream()
+			.findFirst()
+			.map(StoredAcl::of);
 	}
 
 	/// Without the drafts, so that a damaged one does not stop a delete. Each access level matches.
@@ -79,10 +89,18 @@ class WorkflowTemplateRepository implements MovableResources {
 				change) > 0;
 	}
 
-	void deleteWithAccessByKeys(String userId, Collection<String> keys) {
-		documents.delete(WorkflowTemplateDocument.class,
+	long deleteWithAccessByKeys(String userId, Collection<String> keys) {
+		return documents.delete(WorkflowTemplateDocument.class,
 				new Criteria().andOperator(where(WorkflowTemplateDocument.ID).in(keys),
 						access.accessCondition(userId, AccessLevel.DELETE)));
+	}
+
+	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
+		return documents.update(WorkflowTemplateDocument.class,
+				new Criteria().andOperator(where(WorkflowTemplateDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.ADMIN),
+						where(WorkflowTemplateDocument.ACL).is(expected)),
+				new Update().set(WorkflowTemplateDocument.ACL, entries)) > 0;
 	}
 
 	List<TemplateSummary> findListedSummaries(String userId) {
@@ -149,6 +167,10 @@ class WorkflowTemplateRepository implements MovableResources {
 		documents.update(WorkflowTemplateDocument.class,
 				where(WorkflowTemplateDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
 				new Update().pull(WorkflowTemplateDocument.ACL, StoredAclForm.userEntry(userId)));
+	}
+
+	private Criteria withAccess(String userId, String key) {
+		return new Criteria().andOperator(where(WorkflowTemplateDocument.ID).is(key), access.accessCondition(userId));
 	}
 
 	private static Criteria ownedBy(String ownerId, String key) {

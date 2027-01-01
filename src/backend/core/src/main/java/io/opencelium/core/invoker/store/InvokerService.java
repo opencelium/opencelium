@@ -6,7 +6,6 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -56,9 +55,6 @@ import io.opencelium.core.user.UsernameLookup;
  */
 @Service
 public final class InvokerService implements SharedResource {
-
-	private static final Set<AccessLevel> SHARE_LEVELS = EnumSet.of(AccessLevel.VIEW, AccessLevel.EDIT,
-			AccessLevel.DELETE, AccessLevel.ADMIN);
 
 	private static final int KEY_BYTES = 16;
 
@@ -218,7 +214,7 @@ public final class InvokerService implements SharedResource {
 
 	@Override
 	public Set<AccessLevel> levels() {
-		return EnumSet.copyOf(SHARE_LEVELS);
+		return LEVELS_WITHOUT_EXECUTE;
 	}
 
 	@Override

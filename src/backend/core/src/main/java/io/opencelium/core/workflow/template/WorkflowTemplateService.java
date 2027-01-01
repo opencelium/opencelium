@@ -12,6 +12,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -20,8 +21,11 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.connector.nodes.UsableConnectors;
+import io.opencelium.core.share.SharedResource;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.PlaceConnectors;
@@ -42,7 +46,7 @@ import io.opencelium.core.workflow.store.WorkflowService;
 import io.opencelium.execution.script.ScriptEngine;
 
 @Service
-class WorkflowTemplateService {
+class WorkflowTemplateService implements SharedResource {
 
 	private static final long FIRST_REVISION = 1;
 
@@ -102,7 +106,7 @@ class WorkflowTemplateService {
 
 	Optional<TemplateView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader, key, AccessLevel.VIEW)
-			.map(template -> viewOf(template, usernameOf(template.owner())));
+			.map(template -> viewOf(reader, template, usernameOf(template.owner())));
 	}
 
 	/// Empty for an unknown template key and without access.
@@ -111,11 +115,11 @@ class WorkflowTemplateService {
 	}
 
 	List<TemplateListItem> list(UserPrincipal reader) {
-		return itemsOf(templates.findListedSummaries(reader.userId()));
+		return itemsOf(reader, templates.findListedSummaries(reader.userId()));
 	}
 
 	List<TemplateListItem> listAll(UserPrincipal reader) {
-		return itemsOf(templates.findSummariesWithAccess(reader.userId()));
+		return itemsOf(reader, templates.findSummariesWithAccess(reader.userId()));
 	}
 
 	/// The access comes first: a sender without access must learn nothing about the workflow template. The revision
@@ -137,19 +141,58 @@ class WorkflowTemplateService {
 		};
 	}
 
-	/// The keys that are unknown or without access. With such a key, core deletes nothing.
-	List<String> delete(UserPrincipal sender, Collection<String> keys) {
+	/// False for an unknown template key and without access.
+	boolean delete(UserPrincipal sender, String key) {
+		Optional<StoredAcl> stored = findStoredAclWithLevel(sender, key, AccessLevel.DELETE);
+		if (stored.isEmpty()) {
+			return false;
+		}
+		access.requireActiveSender(sender.userId(), stored.get().rule());
+		boolean deleted = templates.deleteWithAccessByKeys(sender.userId(), List.of(key)) > 0;
+		if (!deleted) {
+			// Throws when the access level of the sender dropped below delete after the first read.
+			findStoredAclWithLevel(sender, key, AccessLevel.DELETE);
+		}
+		return deleted;
+	}
+
+	/// The keys that are unknown or without access. With such a key, or with an access level below delete, core deletes
+	/// nothing.
+	List<String> deleteMany(UserPrincipal sender, Collection<String> keys) {
 		Map<String, AccessRule> rules = templates.findRulesWithAccessByKeys(sender.userId(), keys);
-		List<String> withoutAccess = keys.stream()
-			.filter(key -> !rules.containsKey(key)
-					|| access.require(sender.userId(), rules.get(key), AccessLevel.DELETE).isEmpty())
-			.toList();
+		List<String> withoutAccess = keys.stream().filter(key -> !rules.containsKey(key)).toList();
 		if (!withoutAccess.isEmpty()) {
 			return withoutAccess;
+		}
+		List<String> tooLow = keys.stream()
+			.filter(key -> !access.levelOf(sender.userId(), rules.get(key)).orElseThrow().contains(AccessLevel.DELETE))
+			.toList();
+		if (!tooLow.isEmpty()) {
+			throw new ResourceAccessDeniedException(tooLow);
 		}
 		access.requireActiveSenderForOwners(sender.userId(), rules.values().stream().map(AccessRule::owner).toList());
 		templates.deleteWithAccessByKeys(sender.userId(), keys);
 		return List.of();
+	}
+
+	@Override
+	public Optional<StoredAcl> readAcl(UserPrincipal sender, String key) {
+		return findStoredAclWithLevel(sender, key, AccessLevel.ADMIN);
+	}
+
+	@Override
+	public boolean replaceAcl(UserPrincipal sender, String key, List<Document> expected, List<Document> entries) {
+		return templates.replaceAcl(sender.userId(), key, expected, entries);
+	}
+
+	@Override
+	public Set<AccessLevel> levels() {
+		return LEVELS_WITHOUT_EXECUTE;
+	}
+
+	@Override
+	public String noun() {
+		return "workflow template";
 	}
 
 	private TemplateExamination examine(UserPrincipal sender, WorkflowBody body, CheckResult fields) {
@@ -203,6 +246,11 @@ class WorkflowTemplateService {
 			.filter(template -> access.require(user.userId(), template.rule(), needed).isPresent());
 	}
 
+	private Optional<StoredAcl> findStoredAclWithLevel(UserPrincipal user, String key, AccessLevel needed) {
+		return templates.findStoredAclWithAccessByKey(user.userId(), key)
+			.filter(stored -> access.require(user.userId(), stored.rule(), needed).isPresent());
+	}
+
 	private OptionalLong revisionForChange(UserPrincipal sender, String key) {
 		Optional<WorkflowTemplateDocument> stored = findWithLevel(sender, key, AccessLevel.EDIT);
 		stored.ifPresent(found -> access.requireActiveSender(sender.userId(), found.rule()));
@@ -242,18 +290,21 @@ class WorkflowTemplateService {
 		catch (DuplicateKeyException inUse) {
 			return new TemplateChangeResult.Refused(WorkflowError.TEMPLATE_NAME_IN_USE);
 		}
-		return new TemplateChangeResult.Changed(viewOf(changed, usernameOf(changed.owner())));
+		return new TemplateChangeResult.Changed(viewOf(sender, changed, usernameOf(changed.owner())));
 	}
 
-	private List<TemplateListItem> itemsOf(List<TemplateSummary> summaries) {
+	private List<TemplateListItem> itemsOf(UserPrincipal reader, List<TemplateSummary> summaries) {
 		Map<String, String> usernames = users
-			.usernamesOf(summaries.stream().map(TemplateSummary::owner).collect(Collectors.toSet()));
+			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
 		return summaries.stream()
 			.sorted(Comparator.comparing(TemplateSummary::nameKey)
-				.thenComparing(summary -> usernames.get(summary.owner()), Comparator.nullsLast(Comparator.naturalOrder()))
+				.thenComparing(summary -> usernames.get(summary.rule().owner()),
+						Comparator.nullsLast(Comparator.naturalOrder()))
 				.thenComparing(TemplateSummary::key))
-			.map(summary -> new TemplateListItem(summary.key(), summary.name(), summary.description(),
-					usernames.get(summary.owner()), summary.invokersByPlace()))
+			.flatMap(summary -> access.levelOf(reader.userId(), summary.rule())
+				.map(level -> new TemplateListItem(summary.key(), summary.name(), summary.description(),
+						usernames.get(summary.rule().owner()), level, summary.invokersByPlace()))
+				.stream())
 			.toList();
 	}
 
@@ -312,17 +363,18 @@ class WorkflowTemplateService {
 		catch (DuplicateKeyException inUse) {
 			return new TemplateMakeResult.NameInUse();
 		}
-		return new TemplateMakeResult.Made(viewOf(template, username));
+		return new TemplateMakeResult.Made(viewOf(owner, template, username));
 	}
 
 	private static TemplateFile fileOf(WorkflowTemplateDocument template) {
 		return new TemplateFile(template.name(), template.description(), template.content());
 	}
 
-	private static TemplateView viewOf(WorkflowTemplateDocument template, @Nullable String owner) {
+	private TemplateView viewOf(UserPrincipal user, WorkflowTemplateDocument template, @Nullable String owner) {
 		TemplateContent content = template.content();
 		List<CheckResponse.Entry> warnings = TypedCredentialRules.warningsOf(content.draft()).toResponse().warnings();
-		return new TemplateView(template.id(), template.name(), template.description(), owner, content,
+		AccessLevel level = access.levelOf(user.userId(), template.rule()).orElseThrow();
+		return new TemplateView(template.id(), template.name(), template.description(), owner, level, content,
 				template.globalVariables(), warnings, template.revision());
 	}
 
