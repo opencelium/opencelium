@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,14 +31,19 @@ import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -48,6 +54,9 @@ class OldTemplateConversionTest {
 	private static final String PART_REMOVED = "part-removed";
 
 	private static final String MARKER = "Marker4711";
+
+	/// The color of the method of a field binding.
+	private static final String TARGET = "#9EC798";
 
 	private static final List<String> VALUES_OF_EACH_JSON_TYPE = List.of("null", "true", "5", "-1.5", "\"text\"", "[]",
 			"{}", "[ [ 5 ], null, \"text\" ]", "{ \"name\": { \"text\": [] } }");
@@ -107,31 +116,14 @@ class OldTemplateConversionTest {
 	}
 
 	@Test
-	void convertPutsAStopScriptBeforeEachNodeWithARequestWhenTheFileHasAMethodAndAnHttpRequest() {
-		ObjectNode method = method("0", "tickets.read");
-		((ObjectNode) method.at("/request/header")).put("Authorization", "Basic " + MARKER);
-		((ObjectNode) method.at("/request/body/fields")).put("password", MARKER);
-
-		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method, httpRequest("1", "notify")));
-
-		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf)
-			.containsExactly("script_1", "tickets_read_1", "script_2", "notify_1");
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1", "/draft/nodes/script_2");
-		assertThat(converted.node("tickets_read_1")).doesNotContainKey("request");
-		assertThat(converted.node("notify_1")).doesNotContainKey("request");
-		assertThat(converted.body().fields().toString()).doesNotContain(MARKER);
-	}
-
-	@Test
 	void convertGives1WarningForEachStopScriptWhenTheFileHasEachKindOfPartWithoutAnEqualPart() {
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(
 				method("0", "tickets.read").put("jump", MARKER).put("label", MARKER),
 				condition("1").put("expression", MARKER), webhook("1_0", MARKER), loop("2").put("expression", MARKER),
 				httpRequest("2_0", "notify")).put("description", MARKER));
 
-		// The IF, the LOOP, the jump, the webhook and the script before each of the 2 nodes with a request.
-		assertThat(converted.stopScripts()).hasSize(6);
-		assertThat(converted.warnings()).extracting(CheckResponse.Entry::code).hasSize(6).containsOnly(STOP_SCRIPT);
+		assertThat(converted.stopScripts()).as("the IF, the LOOP, the jump and the webhook").hasSize(4);
+		assertThat(converted.warnings()).extracting(CheckResponse.Entry::code).hasSize(4).containsOnly(STOP_SCRIPT);
 		converted.stopScripts()
 			.keySet()
 			.forEach(pointer -> assertThat(converted.warnings()).as("the warning of %s", pointer)
@@ -215,24 +207,87 @@ class OldTemplateConversionTest {
 					tuple("script-service-missing", "script_1"));
 	}
 
-	@Test
-	void convertTakesNoCodeFromTheFileWhenAnOldBodyHasTheKeyOfAScript() {
-		ObjectNode method = method("0", "tickets.read");
-		((ObjectNode) method.at("/request/body/fields")).putObject("title")
-			.putObject("$oc_script")
-			.put("code", "return '" + MARKER + "';");
-
+	/// A save accepts each of these codes and the expression, so no error of a save shows their place.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("requestsWithCode")
+	void convertTakesNoCodeFromTheFileWhenAValueOfTheRequestHasTheKeyOfAScriptOrOfAnExpression(String place,
+			ObjectNode method, String pointer) {
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
 
-		assertThat(converted.stopScripts()).hasSize(1);
-		assertThat(converted.body().fields().toString()).doesNotContain(MARKER);
+		assertThat(converted.stopScripts()).containsOnlyKeys(pointer);
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	static Stream<Arguments> requestsWithCode() {
+		String script = "{ \"$oc_script\": { \"code\": \"return '" + MARKER + "';\" } }";
+		String expression = "{ \"$oc_expr\": \"'" + MARKER + "'\" }";
+		ObjectNode withAScriptAsTheUrl = method("0", "tickets.read");
+		((ObjectNode) withAScriptAsTheUrl.get("request")).set("endpoint", JSON.readTree(script));
+		String node = "/draft/nodes/tickets_read_1";
+		return Stream.of(
+				arguments("a script in a field of the body",
+						withFields(method("0", "tickets.read"), "{ \"title\": " + script + " }"),
+						node + "/request/body/title"),
+				arguments("a script as the full body", withFields(method("0", "tickets.read"), script),
+						node + "/request/body"),
+				arguments("a script in a header",
+						withHeader(method("0", "tickets.read"), "{ \"X-Title\": " + script + " }"),
+						node + "/request/header/X-Title"),
+				arguments("a script as the URL", withAScriptAsTheUrl, node + "/url"),
+				arguments("an expression in a field of the body",
+						withFields(method("0", "tickets.read"), "{ \"title\": " + expression + " }"),
+						node + "/request/body/title"));
+	}
+
+	/// The error names no step, because the binding names none.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "[ { \"color\": \"#0000AA\", \"type\": \"request\", \"field\": \"body.$.limit\" } ]",
+			"[ { \"color\": null, \"type\": \"request\", \"field\": \"body.$.limit\" } ]", "[]", "null" })
+	void convertRefusesTheFileWithoutAnIndexWhenAFieldBindingNamesNoKnownMethod(String to) {
+		ObjectNode binding = fieldBinding("#0000AA", "body.$.limit");
+		binding.set("to", JSON.readTree(to));
+
+		assertThat(convert(withFieldBindings(OldTemplateFiles.correct(), binding)))
+			.isEqualTo(new OldTemplateResult.InvalidOldTemplate(null));
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("placesOfTheCorrectFile")
-	void convertGivesAResultWhenAPartOfTheFileHasAnotherJsonType(String place) {
+	@MethodSource("bindingsWithoutAFieldOfTheBody")
+	void convertRefusesTheFileAndNamesTheIndexOfTheMethodWhenAFieldBindingNamesNoFieldOfItsBody(String rule,
+			ObjectNode method, ObjectNode binding) {
+		ObjectNode file = withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), method);
+
+		assertThat(convert(withFieldBindings(file, binding)))
+			.isEqualTo(new OldTemplateResult.InvalidOldTemplate("1"));
+	}
+
+	static Stream<Arguments> bindingsWithoutAFieldOfTheBody() {
+		ObjectNode withoutABody = aTarget();
+		((ObjectNode) withoutABody.get("request")).putNull("body");
+		ObjectNode ofAResponse = fieldBinding(TARGET, "body.$.title");
+		((ObjectNode) ofAResponse.at("/to/0")).put("type", "response");
+		return Stream.of(arguments("an unknown name", aTarget(), fieldBinding(TARGET, "body.$.other")),
+				arguments("an unknown name in an object", aTarget(), fieldBinding(TARGET, "body.$.params.other")),
+				arguments("an element after the end of the list", aTarget(),
+						fieldBinding(TARGET, "body.$.items[5].id")),
+				arguments("no body", withoutABody, fieldBinding(TARGET, "body.$.title")),
+				arguments("a body without fields", withFields(aTarget(), "null"),
+						fieldBinding(TARGET, "body.$.title")),
+				arguments("a header", aTarget(), fieldBinding(TARGET, "header.$.Accept")),
+				arguments("a field of the response", aTarget(), ofAResponse));
+	}
+
+	private static ObjectNode aTarget() {
+		return withFields(method("1", "tickets.make").put("color", TARGET), """
+				{ "title": "New", "params": { "sort": "id" }, "items": [ { "id": 5 } ] }""");
+	}
+
+	/// Also the file without a field binding: an incorrect part of the target can refuse the other file too early.
+	@ParameterizedTest(name = "{1}, with a field binding: {0}")
+	@MethodSource("placesOfTheCorrectFiles")
+	void convertGivesAResultWhenAPartOfTheFileHasAnotherJsonType(boolean withAFieldBinding, String place) {
 		for (String value : VALUES_OF_EACH_JSON_TYPE) {
-			ObjectNode file = OldTemplateFiles.correct();
+			ObjectNode file = withAFieldBinding ? correctWithAFieldBinding() : OldTemplateFiles.correct();
 			replace(file, place, JSON.readTree(value));
 
 			assertThatCode(() -> {
@@ -243,10 +298,20 @@ class OldTemplateConversionTest {
 		}
 	}
 
-	static Stream<String> placesOfTheCorrectFile() {
+	static Stream<Arguments> placesOfTheCorrectFiles() {
 		List<String> places = new ArrayList<>();
 		addPlaces(OldTemplateFiles.correct(), "", places);
-		return places.stream();
+		List<String> placesWithAFieldBinding = new ArrayList<>();
+		addPlaces(correctWithAFieldBinding(), "", placesWithAFieldBinding);
+		return Stream.concat(places.stream().map(place -> arguments(false, place)),
+				placesWithAFieldBinding.stream().map(place -> arguments(true, place)));
+	}
+
+	private static ObjectNode correctWithAFieldBinding() {
+		ObjectNode file = OldTemplateFiles.correct();
+		((ObjectNode) file.at("/connection/fromConnector/methods/0")).put("color", "#FFCFB5");
+		((ObjectNode) file.at("/connection/fromConnector/methods/1")).put("color", TARGET);
+		return withFieldBindings(file, fieldBinding(TARGET, "body.$.limit"));
 	}
 
 	/// A log line can show the text of a record.

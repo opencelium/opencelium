@@ -23,7 +23,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
   5. The password is in no part. A stop script stands before the node. Step 4 shows `part-removed`.
 - **Size:** approximately 650 lines. Without the repair of the refused parts, 1 typed credential refuses the full file.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): convert the references of an old template file
 - **Criteria:** WTL-07

@@ -6,7 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import org.assertj.core.groups.Tuple;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fake.FakeScriptEngine;
@@ -18,6 +21,7 @@ import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) {
 
@@ -25,6 +29,10 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		.of(FakeScriptEngine.thatGives(new ScriptCheck.Correct()));
 
 	static ConvertedTemplate of(ObjectNode oldFile) {
+		return of(oldFile.toString());
+	}
+
+	static ConvertedTemplate of(String oldFile) {
 		OldTemplateResult result = OldTemplateConverter.convert(bodyOf(oldFile));
 		assertThat(result).as("the result of the conversion").isInstanceOf(OldTemplateResult.Converted.class);
 		OldTemplateResult.Converted converted = (OldTemplateResult.Converted) result;
@@ -36,7 +44,11 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 	}
 
 	static WorkflowBody bodyOf(ObjectNode file) {
-		return WorkflowBody.parse(file.toString().getBytes(StandardCharsets.UTF_8)).orElseThrow();
+		return bodyOf(file.toString());
+	}
+
+	static WorkflowBody bodyOf(String file) {
+		return WorkflowBody.parse(file.getBytes(StandardCharsets.UTF_8)).orElseThrow();
 	}
 
 	Map<String, Object> connectors() {
@@ -52,6 +64,11 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		return objectOf(nodes().get(alias));
 	}
 
+	Map<String, Object> requestOf(String alias) {
+		assertThat(node(alias)).as("the node %s", alias).containsKey("request");
+		return objectOf(node(alias).get("request"));
+	}
+
 	List<String> aliasesOf(String nodeType) {
 		return nodes().keySet().stream().filter(alias -> nodeType.equals(typeOf(alias))).toList();
 	}
@@ -64,19 +81,32 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		return withoutScripts(order());
 	}
 
+	/// The code of each script by its JSON Pointer. Each script must be a stop script.
 	Map<String, String> stopScripts() {
 		Map<String, String> codes = new LinkedHashMap<>();
-		nodes().keySet().forEach(alias -> {
+		nodes().forEach((alias, node) -> {
 			String pointer = "/draft/nodes/" + alias;
-			switch (typeOf(alias)) {
-				case "script" -> codes.put(pointer, (String) node(alias).get("code"));
-				case "if" -> codes.put(pointer + "/condition", codeIn(node(alias).get("condition")));
-				case "loop" -> codes.put(pointer + "/items", codeIn(node(alias).get("items")));
-				default -> {
-				}
+			if ("script".equals(typeOf(alias))) {
+				codes.put(pointer, codeOf(node));
+			}
+			else {
+				addScripts(pointer, node, codes);
 			}
 		});
+		assertThat(codes.values()).as("the codes of the scripts")
+			.allSatisfy(code -> assertThat(code).contains("throw new Error('Not converted: "));
 		return codes;
+	}
+
+	List<Tuple> warningTuples() {
+		return warnings.stream().map(warning -> tuple(warning.alias(), warning.path(), warning.code())).toList();
+	}
+
+	/// Each text that the upload gives to a person or to the database: the converted file and the warnings.
+	String eachText() {
+		return body.fields() + warnings.stream()
+			.map(warning -> warning.alias() + " " + warning.path() + " " + warning.message())
+			.collect(Collectors.joining(" ", " ", ""));
 	}
 
 	static String aliasOf(Object entry) {
@@ -110,8 +140,20 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		return kept;
 	}
 
-	private static String codeIn(Object field) {
-		return (String) objectOf(objectOf(field).get("$oc_script")).get("code");
+	private static void addScripts(String pointer, Object value, Map<String, String> codes) {
+		switch (value) {
+			case Map<?, ?> script when script.containsKey("$oc_script") ->
+				codes.put(pointer, codeOf(script.get("$oc_script")));
+			case Map<?, ?> object -> object.forEach((key, child) -> addScripts(pointer + "/" + key, child, codes));
+			case List<?> list ->
+				IntStream.range(0, list.size()).forEach(i -> addScripts(pointer + "/" + i, list.get(i), codes));
+			case null, default -> {
+			}
+		}
+	}
+
+	private static String codeOf(Object script) {
+		return (String) objectOf(script).get("code");
 	}
 
 }

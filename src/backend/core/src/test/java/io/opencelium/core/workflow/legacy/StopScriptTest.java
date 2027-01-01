@@ -25,9 +25,13 @@ import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -64,14 +68,52 @@ class StopScriptTest {
 	private static final QuickJsScriptEngine ENGINE = new QuickJsScriptEngine();
 
 	@Test
-	void eachStopScriptIsCorrectAndStopsWithAnErrorWhenTheFileHasEachKindOfStep() {
+	void eachStopScriptIsCorrectAndStopsWithAnErrorWhenTheFileHasEachKindOfStepAndOfRefusedPart() {
+		ObjectNode withATypedCredential = withHeader(method("2_0", "tickets.make"),
+				"{ \"Authorization\": \"Basic " + MARKER + "\" }");
+		ObjectNode withAnXmlBody = method("5", "objects.read");
+		((ObjectNode) withAnXmlBody.at("/request/body")).put("format", "xml");
+		ObjectNode withAReferenceAndARefusedKey = withFields(method("6", "objects.make"), """
+				{ "id": "#00AA11.(response).body.$.id", "params": { "$oc_note": "a" } }""");
 		ObjectNode file = withSteps(method("0", "tickets.read").put("jump", "1"), condition("1"),
-				webhook("1_0", "start.billing"), loop("2"), method("2_0", "tickets.make"),
-				method("3", "files.copy").put("methodType", "FTP"), condition("4").put("type", "switch"));
+				webhook("1_0", "start.billing"), loop("2"), withATypedCredential,
+				method("3", "files.copy").put("methodType", "FTP"), condition("4").put("type", "switch"),
+				withAnXmlBody, withAReferenceAndARefusedKey);
 
 		ConvertedTemplate converted = ConvertedTemplate.of(file);
 
-		assertThat(converted.stopScripts()).hasSize(8).allSatisfy((_, code) -> assertStopsWithAnError(code));
+		assertThat(converted.stopScripts()).hasSize(10)
+			.containsKeys("/draft/nodes/objects_read_1/request/body", "/draft/nodes/objects_make_1/request/body/id",
+					"/draft/nodes/objects_make_1/request/body/params")
+			.allSatisfy((_, code) -> assertStopsWithAnError(code));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\n", "\r", "\u2028", "\u2029" })
+	void aStopScriptStopsWhenTheReferenceInAValueHasAnEndOfALine(String lineEnd) {
+		ObjectNode method = method("0", "tickets.read");
+		((ObjectNode) method.at("/request/body/fields")).put("title",
+				"#00AA11.(response).body.$['a" + lineEnd + "return 5;//']");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/tickets_read_1/request/body/title")
+			.allSatisfy((_, code) -> assertStopsWithAnError(code));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\n", "\r\n", "\u2028" })
+	void aStopScriptHoldsEachLineOfTheScriptOfAFieldBindingAndStopsWhenItHasMoreThan1(String lineEnd) {
+		ObjectNode method = method("0", "tickets.read").put("color", "#9EC798");
+		ObjectNode binding = fieldBinding("#9EC798", "body.$.limit", "RESULT_VAR = VAR_0;" + lineEnd + "return 5;");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withSteps(method), binding));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/tickets_read_1/request/body/limit")
+			.allSatisfy((_, code) -> {
+				assertThat(code).contains("// RESULT_VAR = VAR_0;", "// return 5;");
+				assertStopsWithAnError(code);
+			});
 	}
 
 	/// Each old text would end the run of the script without an error when its second line is no comment.
