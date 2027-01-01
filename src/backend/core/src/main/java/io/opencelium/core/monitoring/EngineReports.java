@@ -13,10 +13,12 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.CurrentRounds;
@@ -77,14 +79,16 @@ final class EngineReports implements RunReports {
 	}
 
 	@Override
-	public void runStarted(String run, List<String> nodes) {
+	public void runStarted(String run, List<String> nodes, @Nullable Instant at) {
 		Optional<TenantId> tenant = openRuns.start(run);
 		if (tenant.isEmpty()) {
 			log.warn("The engine started the run " + run + ", but this process does not know it, or not any more. Its run"
 					+ " record does not show the start and the end.");
 			return;
 		}
-		StartedRun started = new StartedRun(run, now(), nodes);
+		StartedRun started = new StartedRun(run, timeOf(at), nodes);
+		// A run that continues started long ago. Without this, the watch stops it at once as cut off.
+		started.keepUpToDate(now());
 		startedRuns.put(run, started);
 		addWrites(run, tenant.get(), () -> {
 			started.writeAt(now());
@@ -93,16 +97,16 @@ final class EngineReports implements RunReports {
 	}
 
 	@Override
-	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
+	public void nodeStarted(String run, String alias, CurrentRounds rounds, @Nullable Instant at) {
 		StartedRun started = startedRuns.get(run);
 		if (started == null) {
 			return;
 		}
 		if (rounds.outermostLoop() == null) {
-			started.nodeStarted(alias, now());
+			started.nodeStarted(alias, timeOf(at));
 		}
 		else {
-			started.executionStarted(alias, rounds.outermostLoop(), now());
+			started.executionStarted(alias, rounds.outermostLoop(), timeOf(at));
 		}
 	}
 
@@ -123,7 +127,7 @@ final class EngineReports implements RunReports {
 	}
 
 	@Override
-	public void nodeEnded(NodeEndReport end) {
+	public void nodeEnded(NodeEndReport end, @Nullable Instant at) {
 		StartedRun started = startedRuns.get(end.run());
 		if (started == null) {
 			return;
@@ -131,11 +135,11 @@ final class EngineReports implements RunReports {
 		String outermostLoop = end.rounds().outermostLoop();
 		if (outermostLoop == null) {
 			started.nodeEnded(end.alias(), stateOf(end.state()), end.statusCode(), end.branch(), end.repeats(),
-					end.requests(), now());
+					end.requests(), timeOf(at));
 		}
 		else {
 			started.executionEnded(end.alias(), outermostLoop, stateOf(end.state()), end.repeats(), end.requests(),
-					now());
+					timeOf(at));
 		}
 	}
 
@@ -149,7 +153,7 @@ final class EngineReports implements RunReports {
 
 	@Override
 	public void runEnded(RunEndReport end) {
-		Instant endedAt = now();
+		Instant endedAt = openRuns.givenEndOf(end.run()).orElseGet(this::now);
 		List<RunError> errors = errorsOf(end.errors());
 		RunState state = switch (end.state()) {
 			case COMPLETED -> RunState.COMPLETED;
@@ -176,8 +180,21 @@ final class EngineReports implements RunReports {
 	}
 
 	Map<TenantId, Set<String>> runsWithOpenWrites() {
+		return openWritesOf(_ -> true);
+	}
+
+	/** A started run stays in {@link #startedRuns} until its end. */
+	Map<TenantId, Set<String>> runsWithAnUnwrittenEnd() {
+		return openWritesOf(run -> !startedRuns.containsKey(run));
+	}
+
+	private Map<TenantId, Set<String>> openWritesOf(Predicate<String> runs) {
 		Map<TenantId, Set<String>> byTenant = new HashMap<>();
-		openWrites.forEach((run, writes) -> byTenant.computeIfAbsent(writes.tenant(), _ -> new HashSet<>()).add(run));
+		openWrites.forEach((run, writes) -> {
+			if (runs.test(run)) {
+				byTenant.computeIfAbsent(writes.tenant(), _ -> new HashSet<>()).add(run);
+			}
+		});
 		return byTenant;
 	}
 
@@ -218,6 +235,10 @@ final class EngineReports implements RunReports {
 
 	Instant now() {
 		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
+	}
+
+	private Instant timeOf(@Nullable Instant at) {
+		return at == null ? now() : at;
 	}
 
 }

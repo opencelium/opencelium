@@ -153,6 +153,12 @@ public final class RunJson {
 		}
 	}
 
+	/** Only for a text that the engine wrote itself, so without a limit. The read lets other runs work. */
+	public static Object valueOfAnOwnText(String text) {
+		return valueOf(new TextWithPauses(text), _ -> {
+		});
+	}
+
 	/** Without a limit, so only for a text with {@value EvaluationGuard#LONG_TEXT} characters or less. */
 	static Object valueOf(String text) {
 		return valueOf(new StringReader(text), _ -> {

@@ -35,6 +35,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		String endedAt,
 		@Schema(description = "The first stop of the run by an OpenCelium user; null for a run without a stop. A run that"
 				+ " ended before the stop prevented something has another state than stopped.") Stop stop,
+		@Schema(description = "How many times the run continued after the end of the process of core: 0 for a run that"
+				+ " did not continue. A run continues at the next start of core on the same data directory.")
+		int restarts,
 		@Schema(description = "Each node of the workflow version of the run, by its alias; null until the engine"
 				+ " reports the result of its examination of the workflow. During the run, the change of a node shows 2 seconds"
 				+ " later or earlier, and later than this only when the database does not accept the write.")
@@ -48,7 +51,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	public static RunResponse of(RunView run) {
 		return new RunResponse(run.run(), Workflow.of(run.workflow()), Starter.of(run.startedBy()),
 				run.requestedAt().toString(), run.startBefore().toString(), run.state().text(), textOf(run.startedAt()),
-				textOf(run.endedAt()), Stop.of(run.stop()), Node.of(run.nodes()),
+				textOf(run.endedAt()), Stop.of(run.stop()), run.restarts(), Node.of(run.nodes()),
 				run.errors().stream().map(Reason::of).toList());
 	}
 
@@ -244,7 +247,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " script-not-supported (the workflow has a script, and the installation has no script engine),"
 			+ " database-lost (core could"
 			+ " not write the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended"
-			+ " between the turn and the end of the run;"
+			+ " between the turn and the end of the run, and the run did not continue, for example because a loop was"
+			+ " open;"
 			+ " this code is also for each node that was open, and the external system possibly got a request of it),"
 			+ " run-too-long (the run did not end in its longest run time; the message has the limit), incorrect-value (the"
 			+ " Java of the engine does not know the time zone of a workflow with a script; the reason has the path of this"
@@ -278,6 +282,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " the response is outside 2XX), timeout (the full response did not come in the time limit), no-connection"
 			+ " (the engine cannot connect to the host), tls (the TLS connection failed), proxy (the engine cannot connect to"
 			+ " the proxy, or the proxy refuses the request) or too-large (the response is above the size limit of the run);"
+			+ " request-lost (the process of core ended while a request of the node was open, and this request is not a"
+			+ " GET, so core does not send it again; the external system possibly did the work);"
 			+ " error-condition (an error condition of the invoker applies to the response, or a refusal rule of the"
 			+ " invoker applies to a response with a status code in 2XX) or no-value (the response to an"
 			+ " authentication step has no value for an item of the connector); too-many-pages (the list has more pages than"

@@ -12,6 +12,7 @@ import io.opencelium.common.transport.RunEndState;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 
 import static io.opencelium.execution.engine.ProcessStopReason.DATABASE_LOST;
+import static io.opencelium.execution.engine.ProcessStopReason.PROCESS_ENDED;
 import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode404;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +24,65 @@ class StopSignTest {
 			"The engine has a defect.");
 
 	private final StopSign stop = new StopSign();
+
+	/** The next process finds the stop of the user in the run record. An end now would hide the nodes that did not execute. */
+	@Test
+	void leavesTheRunOpenStaysTrueWhenAnotherReasonComesAfterTheEndOfTheFlow() {
+		stop.stopByProcess(PROCESS_ENDED);
+		stop.preventsTheNextEntry();
+		stop.end();
+
+		stop.stopByUser();
+		stop.stopByProcess(DATABASE_LOST);
+
+		assertTrue(stop.leavesTheRunOpen());
+	}
+
+	/** An end of the run now would show a node without an end, although its request did not go out. */
+	@Test
+	void leavesTheRunOpenGivesTrueWhenTheUserStopsTheRunAfterANodeGotNoEnd() {
+		stop.stopByProcess(PROCESS_ENDED);
+		boolean leftOpen = stop.leavesTheNodeOpen();
+
+		stop.stopByUser();
+		stop.end();
+
+		assertTrue(leftOpen, "the node gets no end");
+		assertTrue(stop.leavesTheRunOpen());
+	}
+
+	/** The next process reads this error from the working file, and it then ends the run as failed. */
+	@Test
+	void leavesTheRunOpenGivesTrueWhenANodeFailsAfterAnotherNodeGotNoEnd() {
+		stop.stopByProcess(PROCESS_ENDED);
+		stop.leavesTheNodeOpen();
+
+		stop.fail(List.of(statusCode404("notify_1")));
+		stop.end();
+
+		assertTrue(stop.leavesTheRunOpen());
+	}
+
+	/** The thread of a run that came to its end can still give the report, when the end of the process starts. */
+	@Test
+	void leavesTheRunOpenGivesFalseWhenTheProcessEndsAfterTheEndOfTheFlow() {
+		stop.end();
+
+		stop.stopByProcess(PROCESS_ENDED);
+		stop.preventsTheNextEntry();
+
+		assertFalse(stop.leavesTheRunOpen());
+	}
+
+	@Test
+	void leavesTheRunOpenStaysTrueWhenTheUserStopsARunThatTheEndOfTheProcessKeptFromItsStart() {
+		stop.stopByProcess(PROCESS_ENDED);
+		stop.endBeforeTheFlow(List.of());
+
+		stop.stopByUser();
+
+		assertTrue(stop.leavesTheRunOpen());
+	}
 
 	@Test
 	void endWithADefectGivesStoppedWithBothErrorsWhenTheStopPreventedAnEntry() {

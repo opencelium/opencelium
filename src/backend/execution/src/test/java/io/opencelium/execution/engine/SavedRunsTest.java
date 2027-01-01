@@ -93,10 +93,11 @@ class SavedRunsTest {
 	void savedRunsSendsNothingAndKeepsTheDataWhenCoreGivesNoAnswer() {
 		engine.startUntilTheHeldRequest(aRun().jobMessage());
 
-		try (EngineWithAWorkingFile waiting = afterACrash()) {
+		Path ofTheWaitingProcess = copyOf(dataDirectory);
+		try (EngineWithAWorkingFile waiting = engine.nextProcess(ofTheWaitingProcess)) {
 			waiting.savedRuns();
 
-			try (EngineWithAWorkingFile next = waiting.nextProcess(copyOf(copies))) {
+			try (EngineWithAWorkingFile next = waiting.nextProcess(copyOf(ofTheWaitingProcess))) {
 				assertEquals(Set.of(RUN + " acme"), textsOf(next.savedRuns()));
 			}
 			assertEquals(List.of(), waiting.requests(), "the requests without an answer of core");

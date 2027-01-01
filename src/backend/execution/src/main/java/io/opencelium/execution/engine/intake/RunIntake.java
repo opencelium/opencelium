@@ -3,6 +3,7 @@ package io.opencelium.execution.engine.intake;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,10 +11,12 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.ReportedError;
@@ -23,11 +26,15 @@ import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.engine.SavedRun;
 import io.opencelium.execution.engine.SavedRunAnswer;
+import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.secrets.RunKey;
+import io.opencelium.execution.secrets.SavedValueCipher;
+import io.opencelium.execution.state.SavedState;
+import io.opencelium.execution.state.StoredRun;
 import io.opencelium.execution.state.WorkingFile;
 
 public final class RunIntake {
@@ -67,7 +74,7 @@ public final class RunIntake {
 	public void start(byte[] jobMessage) {
 		// Before the key of the run is open, so that no missing memory for this object leaves the key open.
 		OpenRun open = new OpenRun(reports);
-		accept(jobMessage).ifPresent(accepted -> startThread(accepted, jobMessage, open));
+		accept(jobMessage).ifPresent(accepted -> startThread(accepted, jobMessage, open, Optional.empty()));
 	}
 
 	public void stop(String run) {
@@ -82,17 +89,22 @@ public final class RunIntake {
 		workingFile.deleteRun(run);
 	}
 
+	/** The runs that an earlier process saved. Each of them needs 1 {@link #answer}. */
 	public List<SavedRun> savedRuns() {
-		throw new UnsupportedOperationException();
+		return workingFile.savedRuns().stream().map(this::savedRunOf).toList();
 	}
 
 	public void answer(String run, SavedRunAnswer answer) {
-		throw new UnsupportedOperationException();
+		switch (answer) {
+			case SavedRunAnswer.Continue() -> continueTheSavedRun(run);
+			case SavedRunAnswer.End(RunEndState state, List<ReportedError> errors) -> endTheSavedRun(run, state, errors);
+			case SavedRunAnswer.Delete() -> workingFile.deleteRun(run);
+		}
 	}
 
 	/**
-	 * With {@link ProcessStopReason#PROCESS_ENDED}, the end of each of these runs must be reported before the return:
-	 * the application then writes the last states.
+	 * With {@link ProcessStopReason#PROCESS_ENDED}, each of these runs is over before the return: its end is reported,
+	 * or it stays open for the next process. The application then writes the last states.
 	 */
 	public void stopOpenRuns(Predicate<String> runs, ProcessStopReason reason) {
 		Instant limit = clock.instant().plus(LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS);
@@ -116,7 +128,68 @@ public final class RunIntake {
 		return withoutAnEnd;
 	}
 
-	private void startThread(OpenedJobMessage accepted, byte[] jobMessage, OpenRun open) {
+	private SavedRun savedRunOf(StoredRun stored) {
+		Instant lastSavedAt = stored.lastSavedAt() != null ? stored.lastSavedAt() : latestStartOf(stored.id());
+		return new SavedRun(stored.id(), TenantId.of(stored.tenant()), withThisContinuation(stored.restarts()),
+				lastSavedAt);
+	}
+
+	private static int withThisContinuation(int restarts) {
+		return restarts + 1;
+	}
+
+	/** Now, when the job message does not open: then the data stays for some minutes more. */
+	private Instant latestStartOf(String run) {
+		return jobMessages.open(workingFile.jobMessageOf(run)).map(opened -> {
+			try (RunKey _ = opened.key()) {
+				return opened.message().startBefore();
+			}
+		}).orElseGet(clock::instant);
+	}
+
+	private void continueTheSavedRun(String run) {
+		SavedState saved = savedStateOf(run);
+		// Before the key of the run is open, as in the start of a new run.
+		OpenRun open = new OpenRun(reports);
+		startThread(openedAgain(run, saved), saved.jobMessage(), open, Optional.of(saved));
+	}
+
+	/** Gives core the states of the run again and then its end. The data stays until core confirms the end. */
+	private void endTheSavedRun(String run, RunEndState state, List<ReportedError> reasons) {
+		SavedState saved = savedStateOf(run);
+		OpenedJobMessage opened = openedAgain(run, saved);
+		try (RunKey key = opened.key()) {
+			JobMessage message = opened.message();
+			List<String> aliases = List.copyOf(message.nodes().keySet());
+			List<ReportedError> errors = reasons;
+			List<ReportedError> acceptedErrors = List.of();
+			if (saved.startedAt() != null) {
+				SavedSteps steps = new SavedSteps(run, saved, new SavedValueCipher(run, key));
+				reports.runStarted(run, aliases, saved.startedAt());
+				steps.giveTheStates(message.order(), reports);
+				errors = Stream.concat(reasons.stream(), steps.failures().stream()).toList();
+				acceptedErrors = steps.acceptedErrors();
+			}
+			FlowEnd end = FlowEnd.limited(state, errors, acceptedErrors);
+			reports.runEnded(new RunEndReport(run, end.state(), end.errors(), end.acceptedErrors(),
+					saved.startedAt() == null ? aliases : List.of()));
+		}
+	}
+
+	private SavedState savedStateOf(String run) {
+		SavedState saved = workingFile.stateOf(run);
+		if (saved == null) {
+			throw new IllegalStateException("The working file does not have the run " + run + ".");
+		}
+		return saved;
+	}
+
+	private OpenedJobMessage openedAgain(String run, SavedState saved) {
+		return jobMessages.open(saved.jobMessage())
+			.orElseThrow(() -> new IllegalStateException("The saved job message of the run " + run + " does not open."));
+	}
+
+	private void startThread(OpenedJobMessage accepted, byte[] jobMessage, OpenRun open, Optional<SavedState> saved) {
 		String run = accepted.message().run();
 		try {
 			open.setKey(accepted.key());
@@ -124,8 +197,13 @@ public final class RunIntake {
 			// Before the write, so that a stop during the write reaches the run.
 			openRuns.put(run, open);
 			// Before the thread, so that the disk has the run before the run sends a request.
-			workingFile.saveRun(run, accepted.message().tenant().value(), jobMessage);
-			threads.newThread(() -> run(accepted, open)).start();
+			if (saved.isEmpty()) {
+				workingFile.saveRun(run, accepted.message().tenant().value(), jobMessage);
+			}
+			else {
+				workingFile.saveRestart(run, withThisContinuation(saved.get().restarts()));
+			}
+			threads.newThread(() -> run(accepted, open, saved)).start();
 		}
 		catch (RuntimeException | Error failure) {
 			// Without a thread, nothing does this later. The run gets no report here, because the caller gets the
@@ -133,7 +211,10 @@ public final class RunIntake {
 			accepted.key().close();
 			open.endWithoutAThread();
 			openRuns.remove(run, open);
-			deleteAfter(failure, run);
+			// A saved run keeps its data for the next start.
+			if (saved.isEmpty()) {
+				deleteAfter(failure, run);
+			}
 			throw failure;
 		}
 	}
@@ -148,10 +229,12 @@ public final class RunIntake {
 		}
 	}
 
-	private void run(OpenedJobMessage accepted, OpenRun open) {
+	private void run(OpenedJobMessage accepted, OpenRun open, Optional<SavedState> saved) {
 		String run = accepted.message().run();
 		try (RunKey _ = accepted.key()) {
-			executeOrEnd(accepted, open);
+			// A saved run whose flow did not start is as a new one, also for its latest start time.
+			saved.filter(state -> state.startedAt() != null)
+				.ifPresentOrElse(state -> continueTheFlow(accepted, open, state), () -> executeOrEnd(accepted, open));
 		}
 		catch (RuntimeException | Error failure) {
 			open.logTheFailure(run, failure);
@@ -160,6 +243,17 @@ public final class RunIntake {
 			open.endWithItsThread(run);
 			openRuns.remove(run, open);
 		}
+	}
+
+	private void continueTheFlow(OpenedJobMessage accepted, OpenRun open, SavedState saved) {
+		JobMessage message = accepted.message();
+		// First, so that core also gets an end when the engine cannot continue the run.
+		open.runStarted(message.run(), List.copyOf(message.nodes().keySet()), saved.startedAt());
+		Optional<ScriptRunner> scripts = preparation.scriptsOf(message, open.stopSign().ofTheRequests());
+		// Only so that the scripts are compiled again: the first start examined the workflow. At the time of that start,
+		// because the latest start time would end the examination now.
+		preparation.errorsOf(message, scripts, Clock.fixed(saved.startedAt(), ZoneOffset.UTC));
+		execution.execute(accepted, scripts, open.stopSign(), clock, open, threads, workingFile, Optional.of(saved));
 	}
 
 	private void executeOrEnd(OpenedJobMessage accepted, OpenRun open) {
@@ -184,7 +278,7 @@ public final class RunIntake {
 			open.endBeforeTheFlow(message.run(), List.of(LatestStart.TOO_LATE));
 		}
 		else if (mistakes.get().isEmpty()) {
-			execution.execute(accepted, scripts, open.stopSign(), clock, open, threads, workingFile);
+			execution.execute(accepted, scripts, open.stopSign(), clock, open, threads, workingFile, Optional.empty());
 		}
 		else {
 			open.endBeforeTheFlow(message.run(), mistakes.get());

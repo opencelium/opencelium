@@ -25,6 +25,8 @@ public final class RunStop {
 
 	private boolean preventedARequest;
 
+	private volatile boolean leavesItsNodesOpen;
+
 	public RunStop() {
 		this(() -> false);
 	}
@@ -32,6 +34,20 @@ public final class RunStop {
 	/** A look at the stop calls {@code over} with the lock of this object, so it must not wait for a lock. */
 	public RunStop(BooleanSupplier over) {
 		this.over = over;
+	}
+
+	/** The process ends, and the next one continues the run: a node that this stop ends has no result then. */
+	public void leaveItsNodesOpen() {
+		leavesItsNodesOpen = true;
+	}
+
+	/** Another reason stops the run, so its nodes end in this process. */
+	public void endTheRun() {
+		leavesItsNodesOpen = false;
+	}
+
+	public boolean leavesItsNodesOpen() {
+		return leavesItsNodesOpen;
 	}
 
 	public synchronized void set() {

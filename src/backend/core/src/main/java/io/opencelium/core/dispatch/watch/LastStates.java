@@ -3,6 +3,7 @@ package io.opencelium.core.dispatch.watch;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
@@ -22,7 +23,7 @@ final class LastStates {
 
 	private static final Log log = LogFactory.getLog(LastStates.class);
 
-	/** A run without its last state is failed some minutes later, so a longer wait does not help an operator. */
+	/** The next start on this data directory gives the states again, so a longer wait does not help an operator. */
 	private static final Duration LIMIT = Duration.ofSeconds(10);
 
 	private static final Duration TIME_BETWEEN_2_TRIES = Duration.ofMillis(50);
@@ -44,25 +45,37 @@ final class LastStates {
 		this.nanoTime = nanoTime;
 	}
 
-	/** The engine must have no open run at the call: such a run always needs a later write. */
+	/**
+	 * The engine must have stopped its runs before the call. A run that continues after the next start gets 1 write, and
+	 * nothing waits for more: it always needs a later one.
+	 */
 	void write() {
 		long start = nanoTime.getAsLong();
-		records.findUnwrittenRuns().keySet().forEach(tenant -> startTheWritesOf(tenant, start));
-		while (!records.findUnwrittenRuns().isEmpty() && isInTheLimit(start) && pause()) {
+		List<Thread> writers = records.findUnwrittenRuns()
+			.keySet()
+			.stream()
+			.map(tenant -> startTheWritesOf(tenant, start))
+			.flatMap(Optional::stream)
+			.toList();
+		while ((writers.stream().anyMatch(Thread::isAlive) || !records.findUnwrittenEnds().isEmpty())
+				&& isInTheLimit(start) && pause()) {
 			// The threads of the tenants write.
 		}
-		List<String> lost = records.findUnwrittenRuns().values().stream().flatMap(Collection::stream).sorted().toList();
+		List<String> lost = records.findUnwrittenEnds().values().stream().flatMap(Collection::stream).sorted().toList();
 		if (!lost.isEmpty()) {
 			logTheLost(lost);
 		}
 	}
 
-	private void startTheWritesOf(TenantId tenant, long start) {
+	private Optional<Thread> startTheWritesOf(TenantId tenant, long start) {
 		try {
-			threads.newThread(() -> writeForThe(tenant, start)).start();
+			Thread writer = threads.newThread(() -> writeForThe(tenant, start));
+			writer.start();
+			return Optional.of(writer);
 		}
 		catch (RuntimeException | Error noThread) {
 			logTheFailure(noThread);
+			return Optional.empty();
 		}
 	}
 
@@ -71,7 +84,7 @@ final class LastStates {
 			do {
 				tenantRunner.run(tenant, records::writeStates);
 			}
-			while (records.findUnwrittenRuns().containsKey(tenant) && isInTheLimit(start) && pause());
+			while (records.findUnwrittenEnds().containsKey(tenant) && isInTheLimit(start) && pause());
 		}
 		catch (RuntimeException | Error failure) {
 			logTheFailure(failure);
@@ -103,8 +116,9 @@ final class LastStates {
 		String named = runs.stream().limit(MOST_NAMED_RUNS).collect(Collectors.joining(", "));
 		int others = runs.size() - MOST_NAMED_RUNS;
 		log.warn("Core ends, and it did not write the last states of its runs, because the database did not do it in "
-				+ LIMIT.toSeconds() + " seconds. Core shows each of these runs as failed some minutes later. The run IDs: "
-				+ named + (others > 0 ? " and " + others + " others" : "") + ".");
+				+ LIMIT.toSeconds() + " seconds. The next start of core on this data directory gives them again. Without a"
+				+ " start in some minutes, core shows each of these runs as failed. The run IDs: " + named
+				+ (others > 0 ? " and " + others + " others" : "") + ".");
 	}
 
 }

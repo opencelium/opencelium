@@ -143,8 +143,7 @@ class NodeRepeatStopTest {
 
 		assertEquals(List.of(), reports.ended(), "the reports of an end");
 		// The next process executes the node again, so a result of it here would be wrong.
-		assertEquals(List.of("run-started createCI_1 notify_1", "node-started createCI_1"),
-				reports.steps().stream().filter(step -> !step.equals("node-ended createCI_1 stopped null")).toList());
+		assertEquals(List.of("run-started createCI_1 notify_1", "node-started createCI_1"), reports.steps());
 		assertEquals(1, numberOfRequests(), "the requests");
 	}
 

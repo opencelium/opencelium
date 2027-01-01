@@ -242,9 +242,14 @@ class RunRestartStopIntegrationTest {
 		assertNoLaterRequest(1);
 	}
 
+	/// The run record gets the state of the node later than the external system gets the request.
 	private String startUntilTheOpenRequest() {
 		String run = RunRequests.makeAndStart(instance.mvc(), WorkflowFixture.withASequence(), external);
 		awaitRequestsToTheTickets(1);
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(nodesOf(RunRequests.readAsTheDefaultAdmin(mvc, run)).get("getTickets_1"))
+				.as("the node with the open request")
+				.containsEntry("state", "running"));
 		return run;
 	}
 

@@ -54,6 +54,9 @@ public final class Flow {
 	/** Fair, so that no node waits until the end of all others. */
 	private final Semaphore openNodes = new Semaphore(MAX_OPEN_NODES, true);
 
+	/** Set before the walk, so that each thread of the walk sees it. */
+	private FinishedWork finished = FinishedWork.NONE;
+
 	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
 			RunReports reports, ThreadFactory threads, StopSign stop, ConnectorTurns turns) {
 		this.run = run;
@@ -64,6 +67,15 @@ public final class Flow {
 		this.threads = threads;
 		this.stop = stop;
 		this.turns = turns;
+	}
+
+	/** Only before {@link #walk}: the walk then skips these nodes, and the run has their errors. */
+	public void skip(FinishedWork earlier) {
+		finished = earlier;
+		if (!earlier.errors().isEmpty()) {
+			stop.fail(earlier.errors());
+		}
+		earlier.acceptedErrors().forEach(stop::addAcceptedError);
 	}
 
 	public FlowEnd walk(List<OrderEntry> order) {
@@ -89,14 +101,17 @@ public final class Flow {
 	private boolean execute(List<OrderEntry> entries, CurrentRounds rounds, Pauses pauses) {
 		boolean complete = true;
 		for (OrderEntry entry : entries) {
-			if (stop.preventsTheNextEntry()) {
+			NodeInRounds node = new NodeInRounds(entry.alias(), rounds.numbers());
+			boolean ended = finished.nodes().contains(node);
+			if (!ended && stop.preventsTheNextEntry()) {
 				return false;
 			}
 			complete &= switch (entry) {
-				case OrderEntry.Step _, OrderEntry.Script _ -> executeNode(entry.alias(), rounds);
-				case OrderEntry.If decision -> executeIf(decision, rounds, pauses);
-				case OrderEntry.Parallel parallel -> executeParallel(parallel, rounds, pauses);
-				case OrderEntry.Loop loop -> executeLoop(loop, rounds, pauses);
+				case OrderEntry.Step _, OrderEntry.Script _ -> ended || executeNode(entry.alias(), rounds);
+				case OrderEntry.If decision -> ended ? executeTheBranch(decision, node, rounds, pauses)
+						: executeIf(decision, rounds, pauses);
+				case OrderEntry.Parallel parallel -> executeParallel(parallel, ended, rounds, pauses);
+				case OrderEntry.Loop loop -> ended || executeLoop(loop, rounds, pauses);
 			};
 			pauses.letOtherRunsWork();
 		}
@@ -163,6 +178,13 @@ public final class Flow {
 		}
 	}
 
+	/** No branch for an IF that ended without a truth value. */
+	private boolean executeTheBranch(OrderEntry.If decision, NodeInRounds node, CurrentRounds rounds,
+			Pauses pauses) {
+		IfBranch branch = finished.branches().get(node);
+		return branch == null || execute(branch == IfBranch.THEN ? decision.then() : decision.otherwise(), rounds, pauses);
+	}
+
 	private boolean executeIf(OrderEntry.If decision, CurrentRounds rounds, Pauses pauses) {
 		Optional<List<OrderEntry>> branch = conditions.runsAScript(decision.alias())
 				? inAPlace(new NodePlace(openNodes, stop), () -> branchOf(decision, rounds), Optional.empty())
@@ -186,9 +208,12 @@ public final class Flow {
 		return Optional.empty();
 	}
 
-	private boolean executeParallel(OrderEntry.Parallel parallel, CurrentRounds rounds, Pauses pauses) {
-		reports.nodeStarted(run, parallel.alias(), rounds);
-		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, 0, null, rounds);
+	private boolean executeParallel(OrderEntry.Parallel parallel, boolean ended, CurrentRounds rounds,
+			Pauses pauses) {
+		if (!ended) {
+			reports.nodeStarted(run, parallel.alias(), rounds);
+			reportTheEnd(parallel.alias(), NodeEndState.DONE, null, 0, null, rounds);
+		}
 		List<Predicate<Pauses>> branches = new ArrayList<>(parallel.branches().size());
 		for (List<OrderEntry> entries : parallel.branches()) {
 			branches.add(ownPauses -> execute(entries, rounds, ownPauses));
@@ -237,7 +262,12 @@ public final class Flow {
 		}
 		boolean complete = executeRounds(loop, rounds.get(), around, pauses);
 		loops.ended(alias, around.numbers());
-		reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, 0, null, around);
+		if (complete) {
+			reportTheEnd(alias, NodeEndState.DONE, null, 0, null, around);
+		}
+		else {
+			reportTheStop(alias, null, 0, null, around);
+		}
 		return complete;
 	}
 
@@ -307,7 +337,14 @@ public final class Flow {
 	private void endWithoutAResult(String alias, Integer statusCode, int repeats, RequestCounts requests,
 			CurrentRounds rounds) {
 		stop.preventedTheResultOfANode();
-		reportTheEnd(alias, NodeEndState.STOPPED, statusCode, repeats, requests, rounds);
+		reportTheStop(alias, statusCode, repeats, requests, rounds);
+	}
+
+	private void reportTheStop(String alias, Integer statusCode, int repeats, RequestCounts requests,
+			CurrentRounds rounds) {
+		if (!stop.leavesTheNodeOpen()) {
+			reportTheEnd(alias, NodeEndState.STOPPED, statusCode, repeats, requests, rounds);
+		}
 	}
 
 	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, int repeats, RequestCounts requests,

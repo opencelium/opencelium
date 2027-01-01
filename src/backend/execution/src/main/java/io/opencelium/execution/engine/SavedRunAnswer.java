@@ -13,6 +13,10 @@ public sealed interface SavedRunAnswer {
 
 	record End(RunEndState state, List<ReportedError> errors) implements SavedRunAnswer {
 
+		public End {
+			errors = List.copyOf(errors);
+		}
+
 	}
 
 	record Delete() implements SavedRunAnswer {

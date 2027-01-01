@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -8,6 +9,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.tenant.TenantId;
@@ -22,11 +24,22 @@ final class OpenRuns {
 	private final Map<String, OpenRun> runs = new ConcurrentHashMap<>();
 
 	void add(String run, TenantId tenant) {
-		runs.put(run, new OpenRun(tenant, false));
+		add(run, tenant, null);
+	}
+
+	/** {@code givenEnd} is the time of the end of a run that gets no work in this process. */
+	void add(String run, TenantId tenant, @Nullable Instant givenEnd) {
+		runs.put(run, new OpenRun(tenant, false, givenEnd));
+	}
+
+	Optional<Instant> givenEndOf(String run) {
+		return Optional.ofNullable(runs.get(run)).map(OpenRun::givenEnd);
 	}
 
 	Optional<TenantId> start(String run) {
-		return Optional.ofNullable(runs.computeIfPresent(run, (_, waiting) -> new OpenRun(waiting.tenant(), true)))
+		return Optional
+			.ofNullable(runs.computeIfPresent(run,
+					(_, waiting) -> new OpenRun(waiting.tenant(), true, waiting.givenEnd())))
 			.map(OpenRun::tenant);
 	}
 
@@ -48,7 +61,7 @@ final class OpenRuns {
 		return Optional.ofNullable(runs.remove(run)).map(OpenRun::tenant);
 	}
 
-	private record OpenRun(TenantId tenant, boolean started) {
+	private record OpenRun(TenantId tenant, boolean started, @Nullable Instant givenEnd) {
 
 	}
 

@@ -1,6 +1,9 @@
 package io.opencelium.core.dispatch.queue;
 
+import java.time.Instant;
 import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
@@ -32,13 +35,13 @@ final class ReportsWithPlaces implements RunReports {
 	}
 
 	@Override
-	public void runStarted(String run, List<String> nodes) {
-		runRecords.runStarted(run, nodes);
+	public void runStarted(String run, List<String> nodes, @Nullable Instant at) {
+		runRecords.runStarted(run, nodes, at);
 	}
 
 	@Override
-	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
-		runRecords.nodeStarted(run, alias, rounds);
+	public void nodeStarted(String run, String alias, CurrentRounds rounds, @Nullable Instant at) {
+		runRecords.nodeStarted(run, alias, rounds, at);
 	}
 
 	@Override
@@ -52,8 +55,8 @@ final class ReportsWithPlaces implements RunReports {
 	}
 
 	@Override
-	public void nodeEnded(NodeEndReport end) {
-		runRecords.nodeEnded(end);
+	public void nodeEnded(NodeEndReport end, @Nullable Instant at) {
+		runRecords.nodeEnded(end, at);
 	}
 
 	@Override

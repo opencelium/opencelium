@@ -58,7 +58,7 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 
 **The result.** A correct try gives the usual result of the node. After the last try, the node has a failed request with the reason of that try, and `onError` applies (workflows-run-errors spec). A later node reads only the response of the last try. The message of the error has the number of tries.
 
-**The stop.** The stop procedure ends a wait immediately, and no next try starts. The node shows `failed` with the error of its last try, also when the next try waits for its connector or for a free place. The reason: without this error, nobody sees why the node waited.
+**The stop.** The stop procedure ends a wait immediately, and no next try starts. The node shows `failed` with the error of its last try, also when the next try waits for its connector or for a free place. The reason: without this error, nobody sees why the node waited. A planned stop of core also ends the wait, but the node gets no end state. The workflows-run-restart spec gives its continuation.
 
 **The run record.** A node in `nodes` has the field `repeats`, the number of its repeats:
 

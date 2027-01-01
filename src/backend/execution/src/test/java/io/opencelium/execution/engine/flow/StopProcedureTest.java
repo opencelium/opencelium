@@ -545,8 +545,7 @@ class StopProcedureTest {
 
 	/** The next process executes the node again, so a result of it here would be wrong. */
 	private void assertOnlyTheOpenNodeStartedAndHasNoResult(String alias) {
-		assertEquals(List.of("node-started " + alias),
-				flow.steps().stream().filter(step -> !step.equals("node-ended " + alias + " stopped null")).toList());
+		assertEquals(List.of("node-started " + alias), flow.steps());
 	}
 
 	private static <T> T aLateFault() {

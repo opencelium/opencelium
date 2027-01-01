@@ -242,7 +242,7 @@ final class RunQueue implements SmartLifecycle {
 
 	/**
 	 * Gives no turn yet: a later step of the start of core can fail, for example because its port is in use, and the
-	 * end of the process then ends each open run in it.
+	 * end of the process then stops each open run in it.
 	 */
 	@Override
 	public void start() {
@@ -257,7 +257,7 @@ final class RunQueue implements SmartLifecycle {
 	}
 
 	/**
-	 * Waits for the runs in their turn, so that the engine gets each of them before it ends its open runs. The wait has
+	 * Waits for the runs in their turn, so that the engine gets each of them before it stops its open runs. The wait has
 	 * a limit: a database without an answer must not hold the end of core.
 	 */
 	@Override
@@ -266,7 +266,8 @@ final class RunQueue implements SmartLifecycle {
 		signal.give();
 		try {
 			if (!freeTurns.tryAcquire(TURNS, LONGEST_WAIT_AT_THE_END.toSeconds(), TimeUnit.SECONDS)) {
-				log.warn("Core ends while a run is in its turn. This run is failed some minutes later.");
+				log.warn("Core ends while a run is in its turn. If the engine did not get this run, it is failed some minutes"
+						+ " later.");
 			}
 		}
 		catch (InterruptedException _) {

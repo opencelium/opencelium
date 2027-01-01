@@ -203,7 +203,9 @@ class RunShutdownIntegrationTest {
 		String run = RunRequests.makeAndStart(instance.mvc(), WorkflowFixture.withALoop(), external);
 		awaitTheRequestTo("/objects/2");
 		instance.endDuringTheRequestTo("/objects/2", external);
-		assertOpen(RunRequests.readAsTheDefaultAdmin(mvc, run));
+		Map<String, Object> open = RunRequests.readAsTheDefaultAdmin(mvc, run);
+		assertOpen(open);
+		assertThat(nodesOf(open).get("loop_1")).as("the open LOOP").containsEntry("state", "running");
 		int requestsBeforeTheStart = external.server().getAllServeEvents().size();
 
 		instance.start();
@@ -261,7 +263,9 @@ class RunShutdownIntegrationTest {
 
 		assertThat(instance.end()).as("the end of the instance").succeedsWithin(CoreInstance.LONGEST_END);
 
-		assertOpen(RunRequests.readAsTheDefaultAdmin(mvc, run));
+		Map<String, Object> open = RunRequests.readAsTheDefaultAdmin(mvc, run);
+		assertOpen(open);
+		assertThat(nodesOf(open).get("createCI_1")).as("the node that waits").containsEntry("state", "running");
 		assertThat(external.numberOfRequestsTo(OBJECTS)).as("the requests of the node").isEqualTo(1);
 		assertNoRequestTo(MESSAGES);
 	}

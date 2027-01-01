@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import io.opencelium.common.invoker.Pagination;
@@ -43,6 +44,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.unauthorized;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
@@ -172,6 +174,32 @@ class OpenRequestTest {
 		}
 	}
 
+	/// The external system refused the first `POST`, so no request of the node is open during the login after it.
+	@Test
+	void theNodeSendsItsPostAgainWhenTheLoginAfterA401WasOpenAtTheCrash() {
+		StopPoint login = startUntilTheLoginAfterA401();
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+			assertEquals(List.of("POST /login", "POST /objects"), next.requests());
+		}
+		finally {
+			login.letItGoOn();
+		}
+	}
+
+	@Test
+	void theNodeSendsItsPostAgainWhenThePlannedStopCameDuringTheLoginAfterA401() throws Exception {
+		StopPoint login = startUntilTheLoginAfterA401();
+
+		stopAsPlannedDuring(login);
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+			assertEquals(List.of("POST /login", "POST /objects"), next.requests());
+		}
+	}
+
 	/// The file has no token, so the nodes after the crash need a new one, although the connector keeps it for 1 hour.
 	@Test
 	void theNextNodeSendsTheLoginAgainWhenAnEarlierNodeHadTheTokenBeforeTheCrash() {
@@ -263,6 +291,38 @@ class OpenRequestTest {
 			.withOperation("createCI_1", aConnector(engine.url()).operation())
 			.jobMessage());
 		login.awaitTheThread();
+		return login;
+	}
+
+	/// The first node gets the token, and the external system refuses it for the first `POST` of the second node.
+	private StopPoint startUntilTheLoginAfterA401() {
+		engine.externalSystem()
+			.stubFor(post(urlPathEqualTo("/login")).withHeader("X-Password", equalTo(PASSWORD))
+				.willReturn(okJson("{ \"token\": \"Token-4711\" }")));
+		engine.externalSystem()
+			.stubFor(post(urlPathEqualTo("/objects")).inScenario("the token")
+				.whenScenarioStateIs(Scenario.STARTED)
+				.willSetStateTo("refused")
+				.willReturn(unauthorized()));
+		StopPoint login = new StopPoint();
+		engine.duringTheRequestTo("/login", () -> {
+			if (engine.requests().size() > 1) {
+				login.run();
+			}
+		});
+		NodeConnectorFixture connector = aConnector(engine.url()).withLifetime("token", 3_600);
+		String withTheToken = """
+				"request": { "header": { "Authorization": "{bearer}" } }""";
+		engine.start(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("createCI_1"))
+			.withNode("getTickets_1", NodeFixture.operationOf("GET", "{url}/tickets", withTheToken))
+			.withNode("createCI_1", NodeFixture.operationOf("POST", "{url}/objects", withTheToken))
+			.withConnector("tickets", withThePassword(connector))
+			.withOperation("getTickets_1", connector.operation())
+			.withOperation("createCI_1", connector.operation())
+			.jobMessage());
+		login.awaitTheThread();
+		assertEquals(List.of("POST /login", "GET /tickets", "POST /objects", "POST /login"), engine.requests(),
+				"the requests until the second login");
 		return login;
 	}
 

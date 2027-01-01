@@ -52,7 +52,7 @@ The last 3 are the **end states**, which do not change.
 3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result. An open script can end too (workflows-scripts-run spec).
 4. The run gets its end state when no request and no script is open.
 
-The first reason gives the end state (assumption). `errors` also holds each error that comes after it. An end of the process or a lost database that is not the first reason adds no error for the full run (assumption). If a stop prevents nothing, the run keeps the state of its usual end (assumption).
+The first reason gives the end state (assumption). `errors` also holds each error that comes after it. A lost database that is not the first reason adds no error for the full run (assumption). If a stop prevents nothing, the run keeps the state of its usual end (assumption).
 
 **The stop by an OpenCelium user.** The request has no body. The response has the status code 202 and the run record, which can still show `waiting` or `running`.
 
@@ -61,7 +61,7 @@ The first reason gives the end state (assumption). `errors` also holds each erro
 - A stop after the end of the run gets 409 with `run-ended`.
 - Each core instance accepts the stop. The run gets it 5 seconds later or earlier (assumption).
 
-**The run record.** The run record (workflows-run-start spec) also has `startedAt`, `stop` and `nodes`.
+**The run record.** The run record (workflows-run-start spec) also has `startedAt`, `stop`, `restarts` and `nodes`.
 
 ```json
 {
@@ -71,6 +71,7 @@ The first reason gives the end state (assumption). `errors` also holds each erro
   "startedAt": "2030-01-02T02:00:01Z",
   "endedAt": "2030-01-02T02:00:04Z",
   "stop": null,
+  "restarts": 0,
   "nodes": {
     "getTickets_1": { "state": "done", "startedAt": "2030-01-02T02:00:01Z", "endedAt": "2030-01-02T02:00:02Z", "statusCode": 200 },
     "if_1": { "state": "done", "startedAt": "2030-01-02T02:00:02Z", "endedAt": "2030-01-02T02:00:02Z", "branch": "then" },
@@ -98,7 +99,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
 - The workflows-run-loop spec gives the states, the times and the numbers of a LOOP node and of each node in a LOOP.
 - `statusCode` comes from the last response of the node, without the authentication steps (assumption). A node with `split` has no `statusCode` (workflows-run-split spec).
-- The workflows-run-retry spec gives the field `repeats` of a node. The workflows-run-split spec gives the field `requests` of a node, and the fields `request` and `element` of an error.
+- The workflows-run-restart spec gives the field `restarts` of the run. The workflows-run-retry spec gives the field `repeats` of a node. The workflows-run-split spec gives the field `requests` of a node, and the fields `request` and `element` of an error.
 - A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. If core cannot write the run record for 4 minutes, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
 - `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption). The errors of the nodes that continued come last.
 
@@ -107,10 +108,12 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 | Code | Case |
 |---|---|
 | `internal-error` | The engine has a defect, core has a defect at the turn of the run, or the memory is not sufficient. The application log has the cause, with the `errorId` of the error. |
-| `process-ended` | The process of the engine ended between the turn and the end of the run. |
+| `process-ended` | The process of the engine ended between the turn and the end of the run, and the run did not continue. |
 | `database-lost` | Core did not write the run record for 4 minutes, because the write was not possible. |
 
-**The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then it starts the stop procedure. The engine waits 30 seconds or less for the open requests and scripts (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run that had its turn gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. For a node in a LOOP, the rules of the workflows-run-loop spec apply. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
+**The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then no new node, round or request starts. The engine waits 30 seconds or less for the open requests and scripts (assumption). A run that comes to its end in this time gets its usual end state. If the database does not answer, core waits 10 seconds or less for this last write (assumption). Each other run keeps its state.
+
+After a planned stop or a crash, an open run continues at the next start of core (workflows-run-restart spec). If core does not start again, the run gets `failed` with `process-ended` 5 to 6 minutes later, when another core instance is active (assumption). A later start gives the same result. Each node with the state `running` then gets `failed`, with 1 more error `process-ended` that has its alias. For a node in a LOOP, the rules of the workflows-run-loop spec apply. The message tells that the external system possibly got the request. `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
 
 **The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. The numbers of the repeats and of the requests of a node, and the numbers of the rounds and of the executions in a LOOP, are exceptions too. The same applies to the number of the request and of the element in an error. The workflows-run-log spec gives the 1 response that holds values of a run. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
 
@@ -125,7 +128,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - After a stop, each request that went out keeps its effect in the external system.
 - A request can be open for more than 30 seconds after a planned stop. The execution data and the kept values of its run then stay in memory until the process ends.
 - An OpenCelium user with `execute` can stop a run that another OpenCelium user started. The run record keeps the username after the delete of that OpenCelium user.
-- A stop or a crash of core, or a lost database, fails each open run, because this feature keeps no working files. The external systems can keep incomplete data. The spec of the working files repairs this.
+- A lost database fails each open run, and the external systems can keep incomplete data.
 - After the delete of a workflow, its run records give 404. Thus nobody can stop its open run.
 - A workflow that moved to a new owner runs without a confirmation. Its nodes can send data of the new owner to an address of the deleted OpenCelium user. The spec of the confirmation repairs this.
 - In the cloud mode, a node can read from the network of the installation, and a later node can send that response to another address. The engine document has the open decision.
@@ -171,15 +174,15 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - **WRN-08** Given an open run, when an OpenCelium user reads it, then the response must show the state of each node.
   1. It has the times and the status codes.
   2. No response and no application log line holds a value of the run.
-- **WRN-09** Given a started run, when the process of core ends, then the run must show `failed` with `process-ended`.
-  1. No node executes after the restart.
+- **WRN-09** Given a started run, when core does not run for 6 minutes, then the run must show `failed` with `process-ended`.
+  1. No node executes after a later start.
   2. An internal error gives an `errorId` that is in the application log.
 
 ## Out of scope
 - The LOOP node (workflows-run-loop spec).
 - The effect of `onError` (workflows-run-errors spec), and the repeat of a failed request (workflows-run-retry spec).
 - The limits of the runs and of their duration, the setting for the limit of the open nodes, and the second start.
-- The working files, and a run that continues after a restart.
+- A run that continues after a restart (workflows-run-restart spec).
 - The run log, the masking, the live view and the list of the runs.
 - The start by a schedule or by a webhook, the released version, and the execution quota.
 - The workers and the broker.

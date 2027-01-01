@@ -5,9 +5,13 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.jspecify.annotations.Nullable;
 
 import org.sqlite.JDBC;
 import org.sqlite.SQLiteErrorCode;
@@ -25,17 +29,21 @@ public final class WorkingFile implements AutoCloseable {
 	private static final int ROWS_OF_1_PART = 100;
 
 	/// No alias has this character.
-	private static final char END_OF_A_ROUND = '/';
+	static final char END_OF_A_ROUND = '/';
+
+	static final char START_OF_A_NUMBER = ':';
 
 	private static final String THE_FILE_HAS_THE_RUN = " WHERE EXISTS (SELECT 1 FROM run WHERE id = ?)";
 
 	private static final List<String> TABLES_OF_THE_STEPS = List.of("saved_value", "step", "ended_round");
 
 	private static final List<String> SCHEMA = List.of(
-			"CREATE TABLE IF NOT EXISTS run (id TEXT NOT NULL PRIMARY KEY, tenant TEXT NOT NULL, job_message BLOB NOT NULL)",
+			"CREATE TABLE IF NOT EXISTS run (id TEXT NOT NULL PRIMARY KEY, tenant TEXT NOT NULL, job_message BLOB NOT NULL,"
+					+ " started_at INTEGER, restarts INTEGER NOT NULL DEFAULT 0)",
 			"CREATE TABLE IF NOT EXISTS step (run TEXT NOT NULL, number INTEGER NOT NULL, alias TEXT NOT NULL,"
-					+ " rounds TEXT NOT NULL, state TEXT, status_code INTEGER, branch TEXT, repeats INTEGER,"
-					+ " requests INTEGER, done INTEGER, failed INTEGER, PRIMARY KEY (run, number))",
+					+ " rounds TEXT NOT NULL, started_at INTEGER NOT NULL, loop_rounds INTEGER, open_request INTEGER,"
+					+ " state TEXT, status_code INTEGER, branch TEXT, repeats INTEGER, requests INTEGER, done INTEGER,"
+					+ " failed INTEGER, ended_at INTEGER, accepted INTEGER, errors BLOB, PRIMARY KEY (run, number))",
 			"CREATE TABLE IF NOT EXISTS ended_round (run TEXT NOT NULL, rounds TEXT NOT NULL, PRIMARY KEY (run, rounds))",
 			"CREATE TABLE IF NOT EXISTS saved_value (run TEXT NOT NULL, rounds TEXT NOT NULL, step INTEGER NOT NULL,"
 					+ " value BLOB NOT NULL)",
@@ -77,33 +85,65 @@ public final class WorkingFile implements AutoCloseable {
 		});
 	}
 
-	/// This and each later write of a run changes nothing when the file does not have the run.
-	public void saveStart(String run, long step, String alias, List<Round> rounds) {
-		writes.write(Kind.STEP, connection -> {
-			update(connection, "INSERT OR REPLACE INTO step (run, number, alias, rounds) SELECT ?, ?, ?, ?"
-					+ THE_FILE_HAS_THE_RUN, run, step, alias, textOf(rounds), run);
+	/// The flow of the run started, so a later process continues it.
+	public void saveRunStart(String run, Instant at) {
+		// Forced: the run record shows the run as running next. Without this start in the file, it can get no end then.
+		writes.write(Kind.FORCED, connection -> {
+			update(connection, "UPDATE run SET started_at = ? WHERE id = ?", at.toEpochMilli(), run);
 			return true;
 		});
 	}
 
-	public void saveValue(String run, long step, SavedValue value) {
+	public void saveRestart(String run, int restarts) {
 		writes.write(Kind.STEP, connection -> {
-			insert(connection, run, step, value);
+			update(connection, "UPDATE run SET restarts = ? WHERE id = ?", restarts, run);
+			return true;
+		});
+	}
+
+	/// This and each later write of a run changes nothing when the file does not have the run.
+	public void saveStart(String run, long step, String alias, List<Round> rounds, Instant at) {
+		writes.write(Kind.STEP, connection -> {
+			update(connection, "INSERT OR REPLACE INTO step (run, number, alias, rounds, started_at) SELECT ?, ?, ?, ?, ?"
+					+ THE_FILE_HAS_THE_RUN, run, step, alias, textOf(rounds), at.toEpochMilli(), run);
+			return true;
+		});
+	}
+
+	/// 1 transaction, so that the file never has a LOOP with rounds and without its list.
+	public void saveLoopRounds(String run, long step, int number, List<SavedValue> list) {
+		writes.write(Kind.STEP, connection -> {
+			update(connection, "UPDATE step SET loop_rounds = ? WHERE run = ? AND number = ?", number, run, step);
+			for (SavedValue value : list) {
+				insert(connection, run, step, value);
+			}
+			return true;
+		});
+	}
+
+	/// With `true`, it returns only after the disk has the mark: a request that is not safe to send again goes out after
+	/// that, so that no later process sends it a second time, also after a power failure.
+	public void saveOpenRequest(String run, long step, boolean open) {
+		writes.write(open ? Kind.FORCED : Kind.STEP, connection -> {
+			update(connection, "UPDATE step SET open_request = ? WHERE run = ? AND number = ?", open ? 1 : null, run,
+					step);
 			return true;
 		});
 	}
 
 	/// 1 transaction, so that the file never has the end of a node without its values.
-	public void saveEnd(long step, NodeEndReport end, List<SavedValue> values) {
-		RequestCounts requests = end.requests();
+	public void saveEnd(long step, SavedEnd end, List<SavedValue> values) {
+		NodeEndReport report = end.report();
+		RequestCounts requests = report.requests();
 		writes.write(Kind.STEP, connection -> {
 			update(connection, "UPDATE step SET state = ?, status_code = ?, branch = ?, repeats = ?, requests = ?,"
-					+ " done = ?, failed = ? WHERE run = ? AND number = ?", end.state().name(), end.statusCode(),
-					end.branch() == null ? null : end.branch().name(), end.repeats(),
-					requests == null ? null : requests.total(), requests == null ? null : requests.done(),
-					requests == null ? null : requests.failed(), end.run(), step);
+					+ " done = ?, failed = ?, ended_at = ?, accepted = ?, errors = ? WHERE run = ? AND number = ?",
+					report.state().name(), report.statusCode(), report.branch() == null ? null : report.branch().name(),
+					report.repeats(), requests == null ? null : requests.total(),
+					requests == null ? null : requests.done(), requests == null ? null : requests.failed(),
+					end.at().toEpochMilli(), end.accepted() ? 1 : null, end.errors(), report.run(), step);
 			for (SavedValue value : values) {
-				insert(connection, end.run(), step, value);
+				insert(connection, report.run(), step, value);
 			}
 			return true;
 		});
@@ -120,6 +160,20 @@ public final class WorkingFile implements AutoCloseable {
 			update(connection, "DELETE FROM saved_value WHERE run = ? AND rounds >= ? AND rounds < ?", run, ended, after);
 			return true;
 		});
+	}
+
+	public List<StoredRun> savedRuns() {
+		return read(SavedRows::runs);
+	}
+
+	/// `null` when the file does not have the run.
+	public byte @Nullable [] jobMessageOf(String run) {
+		return read(connection -> SavedRows.jobMessage(connection, run));
+	}
+
+	/// `null` when the file does not have the run.
+	public @Nullable SavedState stateOf(String run) {
+		return read(connection -> SavedRows.stateOf(connection, run));
 	}
 
 	/// Returns only after the files hold no data of the run. After a failure, the file tries the delete again later.
@@ -172,10 +226,9 @@ public final class WorkingFile implements AutoCloseable {
 		for (String table : SCHEMA) {
 			WriteThread.execute(connection, table);
 		}
-		// No process continues the run of an earlier one, so its data has no use.
-		WriteThread.execute(connection, "DELETE FROM run");
+		// The delete of a run can end between 2 of its parts.
 		for (String table : TABLES_OF_THE_STEPS) {
-			WriteThread.execute(connection, "DELETE FROM " + table);
+			WriteThread.execute(connection, "DELETE FROM " + table + " WHERE run NOT IN (SELECT id FROM run)");
 		}
 		WriteThread.execute(connection, "COMMIT");
 		WriteThread.cutTheSideFile(connection);
@@ -196,6 +249,16 @@ public final class WorkingFile implements AutoCloseable {
 		return true;
 	}
 
+	/// On the thread that writes, because only it uses the connection.
+	private <T> T read(Read<T> read) {
+		AtomicReference<T> result = new AtomicReference<>();
+		writes.write(Kind.STEP, connection -> {
+			result.set(read.from(connection));
+			return true;
+		});
+		return result.get();
+	}
+
 	private static void insert(Connection connection, String run, long step, SavedValue value) throws SQLException {
 		update(connection, "INSERT INTO saved_value (run, rounds, step, value) SELECT ?, ?, ?, ?" + THE_FILE_HAS_THE_RUN,
 				run, textOf(value.rounds()), step, value.value(), run);
@@ -212,8 +275,18 @@ public final class WorkingFile implements AutoCloseable {
 
 	private static String textOf(List<Round> rounds) {
 		StringBuilder text = new StringBuilder();
-		rounds.forEach(round -> text.append(round.loop()).append(':').append(round.number()).append(END_OF_A_ROUND));
+		rounds.forEach(round -> text.append(round.loop())
+			.append(START_OF_A_NUMBER)
+			.append(round.number())
+			.append(END_OF_A_ROUND));
 		return text.toString();
+	}
+
+	@FunctionalInterface
+	private interface Read<T> {
+
+		T from(Connection connection) throws SQLException;
+
 	}
 
 }

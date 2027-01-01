@@ -138,6 +138,7 @@ public final class AuthenticationRun {
 		if (!shared.takeTheRepeatAfterUnauthorized()) {
 			return List.of(first);
 		}
+		last.beforeTheRepeatAfterUnauthorized();
 		return List.of(first, runOnce(steps.get(), last, kept, true));
 	}
 

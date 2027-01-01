@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +42,9 @@ public final class NodeAction {
 
 	private final InstantSource clock;
 
+	/** {@code null} outside a run. */
+	private final @Nullable OpenRequests openRequests;
+
 	@Autowired
 	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
 			Calculation calculation) {
@@ -49,11 +53,22 @@ public final class NodeAction {
 
 	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
 			Calculation calculation, InstantSource clock) {
+		this(run, client, evaluations, calculation, clock, null);
+	}
+
+	private NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
+			Calculation calculation, InstantSource clock, @Nullable OpenRequests openRequests) {
 		this.run = run;
 		this.client = client;
 		this.evaluations = evaluations;
 		this.calculation = calculation;
 		this.clock = clock;
+		this.openRequests = openRequests;
+	}
+
+	/** The action of 1 run: it saves each of its open requests in {@code openRequests}. */
+	public NodeAction savingOpenRequestsIn(OpenRequests openRequests) {
+		return new NodeAction(run, client, evaluations, calculation, clock, openRequests);
 	}
 
 	public NodePreparationResult prepare(NodeInput input) {
@@ -87,32 +102,40 @@ public final class NodeAction {
 	 */
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait,
 			RequestTurn turn, RequestResults results) {
-		NodeTries tries = new NodeTries(node.retry(), stop, wait, clock);
+		OpenRequest open = new OpenRequest(openRequests, node.alias(), node.round());
+		NodeTries tries = new NodeTries(node.retry(), stop, open.beforeEachRepeat(wait), clock);
 		return tries.withTheRepeats(switch (node) {
-			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));
+			case FilledRequestNode requestNode ->
+				tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop, open));
 			case UnwrittenRequestNode unwritten ->
-				tries.ofARequest(afterATry -> sendUnwrittenNode(unwritten, secrets, stop, afterATry));
-			case FilledOperationNode operationNode ->
-				sendOperationNode(operationNode, executionOf(operationNode, kept, secrets, turn), stop, tries);
-			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, turn, tries, results);
+				tries.ofARequest(afterATry -> sendUnwrittenNode(unwritten, secrets, stop, open, afterATry));
+			case FilledOperationNode operationNode -> sendOperationNode(operationNode,
+					executionOf(operationNode, kept, secrets, turn), stop, tries, open);
+			case FilledDividedNode divided ->
+				sendDividedNode(divided, kept, secrets, stop, turn, tries, results, open);
 		});
 	}
 
 	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
-			RequestTurn turn, NodeTries tries, RequestResults results) {
+			RequestTurn turn, NodeTries tries, RequestResults results, OpenRequest open) {
 		DividedRequests requests = new DividedRequests(node, stop, results);
 		return switch (node.node()) {
 			case UnwrittenRequestNode unwritten -> requests.send((body, wentOut) -> {
 				UnwrittenRequestNode part = unwritten.withBody(body);
-				return tries.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, wentOut || afterATry));
+				NodeResult result = tries
+					.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, open, wentOut || afterATry));
+				open.keepTheMark();
+				return result;
 			});
 			case FilledOperationNode operation -> {
 				OperationExecution execution = executionOf(operation, kept, secrets, turn);
 				yield requests.send((body, wentOut) -> {
 					FilledOperationNode part = operation.withBody(body);
-					OperationNodeRequest request = new OperationNodeRequest(part, execution.parts(), client, evaluations);
+					OperationNodeRequest request = new OperationNodeRequest(part, execution.parts(), client, evaluations,
+							open);
 					NodeResult result = tries
 						.ofARequest(afterATry -> send(part, request, execution, stop, wentOut || afterATry));
+					open.keepTheMark();
 					// The repeat after the status code 401 applies to each request of its own.
 					execution.stepValues().nextPage();
 					return result;
@@ -122,13 +145,13 @@ public final class NodeAction {
 	}
 
 	private RequestEnd sendUnwrittenNode(UnwrittenRequestNode node, NodeSecrets secrets, RunStop stop,
-			boolean afterAnEarlierRequest) {
+			OpenRequest open, boolean afterAnEarlierRequest) {
 		Optional<NodeFillResult> filled = stop.resultBeforeTheStop(() -> NodeFill.atTheSend(node, calculation));
 		if (filled.isEmpty()) {
 			return new RequestEnd.Ended(new NodeResult.Stopped(null));
 		}
 		return switch (filled.get()) {
-			case FilledRequestNode complete -> sendRequestNode(complete, secrets, stop);
+			case FilledRequestNode complete -> sendRequestNode(complete, secrets, stop, open);
 			case IncorrectNode incorrect ->
 				new RequestEnd.Ended(notSent(node, null, incorrect, afterAnEarlierRequest));
 			case DivisibleNode _, FilledDividedNode _ ->
@@ -136,10 +159,11 @@ public final class NodeAction {
 		};
 	}
 
-	private RequestEnd sendRequestNode(FilledRequestNode node, NodeSecrets secrets, RunStop stop) {
+	private RequestEnd sendRequestNode(FilledRequestNode node, NodeSecrets secrets, RunStop stop, OpenRequest open) {
 		if (stop.isSet()) {
 			return new RequestEnd.Ended(new NodeResult.Stopped(null));
 		}
+		open.goesOut(node.request());
 		FullOutcome outcome = client.sendForFullResponse(node.request(), node.limits(), secrets.proxy());
 		if (outcome.reason() == null) {
 			return new RequestEnd.Ended(new NodeResult.Done(outcome.response(), node.filledRequest()));
@@ -158,8 +182,8 @@ public final class NodeAction {
 	}
 
 	private NodeResult sendOperationNode(FilledOperationNode node, OperationExecution execution, RunStop stop,
-			NodeTries tries) {
-		OperationNodeRequest request = new OperationNodeRequest(node, execution.parts(), client, evaluations);
+			NodeTries tries, OpenRequest open) {
+		OperationNodeRequest request = new OperationNodeRequest(node, execution.parts(), client, evaluations, open);
 		for (int page = 1;; page++) {
 			boolean afterAPage = page > 1;
 			RequestEnd end = tries.ofAPage(afterATry -> send(node, request, execution, stop, afterAPage || afterATry));
@@ -177,6 +201,7 @@ public final class NodeAction {
 								last, node.filledRequest(), last.statusCode(), true, 0);
 					}
 					execution.stepValues().nextPage();
+					open.keepTheMark();
 				}
 			}
 		}

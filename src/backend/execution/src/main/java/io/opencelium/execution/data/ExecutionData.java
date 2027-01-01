@@ -163,6 +163,26 @@ public final class ExecutionData implements AutoCloseable {
 	}
 
 	/**
+	 * For a node that an earlier process of the run ended: its reads end, and the run keeps each value that
+	 * {@link #textsToSave} gave then.
+	 */
+	public void nodeRestored(String alias, List<Integer> rounds, Stream<SavedText> saved) {
+		values.endReads(alias, rounds);
+		saved.forEach(text -> values.restore(alias, rounds, SavedResult.valueOf(text, evaluations::keep)));
+	}
+
+	/** After {@link #nodeRestored} of a node with a divided list, as {@link #dividedNodeEnded} does. */
+	public void requestsRestored(String alias, List<Integer> rounds, int requests) {
+		values.endRequests(alias, rounds, requests);
+	}
+
+	/** For a LOOP that an earlier process of the run ended: no later node reads its elements. */
+	public void loopRestored(String loop, List<Integer> rounds, int number) {
+		values.endReads(loop, rounds);
+		values.startLoop(loop, rounds, Collections.nCopies(number, new JsonText("null")));
+	}
+
+	/**
 	 * The values that the run keeps from the node after its end, so that the caller can save them. A stream, so that only
 	 * 1 text is in the memory before the caller encrypts it.
 	 */

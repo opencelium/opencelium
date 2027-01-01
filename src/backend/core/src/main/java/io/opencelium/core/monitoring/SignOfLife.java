@@ -28,7 +28,11 @@ final class SignOfLife {
 	}
 
 	static boolean isLost(RunDocument run, Instant now) {
-		return !lastOf(run).isAfter(now.minus(LIMIT));
+		return isLostSince(lastOf(run), now);
+	}
+
+	static boolean isLostSince(Instant last, Instant now) {
+		return !last.isAfter(now.minus(LIMIT));
 	}
 
 	static Criteria isNotLost(Instant now) {

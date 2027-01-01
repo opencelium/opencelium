@@ -23,6 +23,10 @@ public interface LastRequest<R> {
 	 */
 	Result<R> send(StepItemValues stepValues);
 
+	/** Before the {@link #send} that follows a {@code 401}, and also before the new login for it. */
+	default void beforeTheRepeatAfterUnauthorized() {
+	}
+
 	/** {@code refusal} is there also for a {@code 401} that can get the repeat: only the run knows if it gets it. */
 	record Result<R>(R value, Answer answer, @Nullable TooManyRequests refusal) {
 

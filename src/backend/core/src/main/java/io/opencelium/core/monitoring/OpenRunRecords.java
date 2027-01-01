@@ -85,7 +85,7 @@ public class OpenRunRecords {
 
 	/** Without the runs that continue after the next start: the engine then gives their states again. */
 	public Map<TenantId, Set<String>> findUnwrittenEnds() {
-		throw new UnsupportedOperationException();
+		return reports.runsWithAnUnwrittenEnd();
 	}
 
 	/** The run record of such a run shows a failed run now or soon, so the run must send no new request. */

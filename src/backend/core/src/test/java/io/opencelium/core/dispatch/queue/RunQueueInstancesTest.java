@@ -44,6 +44,7 @@ import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -322,7 +323,8 @@ class RunQueueInstancesTest {
 		instance.jobMessages().letGo();
 		assertThat(close).as("the end of the instance after the 2 turns").succeedsWithin(LONGEST_CLOSE);
 
-		assertThat(inTheirTurn).allSatisfy(run -> assertThat(read(run).get("endedAt")).as("the end of the run").isNotNull());
+		assertThat(inTheirTurn).allSatisfy(run -> assertThat(read(run).get("endedAt") != null
+				|| DataDirectoryFiles.hold(dataDir, run)).as("the run ended, or the next start continues it").isTrue());
 		assertThat(instance.jobMessages().runs()).as("the runs with a turn")
 			.containsExactlyInAnyOrderElementsOf(inTheirTurn);
 		assertThat(read(waiting)).as("the run without a turn").containsEntry("state", "waiting");

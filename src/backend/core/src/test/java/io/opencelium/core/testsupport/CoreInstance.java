@@ -164,13 +164,14 @@ public final class CoreInstance implements AutoCloseable {
 		moveTheClockUntilTheEndOf(application);
 	}
 
-	/// The clock moves 40 seconds at the most, so no read calculates the end of a run from the age of its sign of life.
+	/// The clock moves 90 seconds at the most, so no read calculates the end of a run from the age of its sign of life. The 30
+	/// seconds of the process begin some real seconds after the call on a busy host, so the clock must still move then.
 	private void moveTheClockUntilTheEndOf(ConfigurableApplicationContext process) {
-		Instant latest = clock.instant().plusSeconds(40);
+		Instant latest = clock.instant().plusSeconds(90);
 		CompletableFuture<Void> end = CompletableFuture.runAsync(process::close);
 		await().atMost(LONGEST_END).until(() -> {
 			if (!end.isDone() && clock.instant().isBefore(latest)) {
-				clock.advance(Duration.ofSeconds(5));
+				clock.advance(Duration.ofSeconds(2));
 			}
 			return end.isDone();
 		});

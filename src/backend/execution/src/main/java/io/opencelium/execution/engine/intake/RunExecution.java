@@ -46,6 +46,7 @@ import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.secrets.SavedValueCipher;
+import io.opencelium.execution.state.SavedState;
 import io.opencelium.execution.state.WorkingFile;
 
 @Component
@@ -67,11 +68,12 @@ public final class RunExecution {
 		this.counts = counts;
 	}
 
+	/** With a {@code saved} state, the run continues: its start is reported already. */
 	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,
-			ThreadFactory threads, WorkingFile workingFile) {
+			ThreadFactory threads, WorkingFile workingFile, Optional<SavedState> saved) {
 		JobMessage message = opened.message();
 		List<String> aliases = List.copyOf(message.nodes().keySet());
-		boolean started = false;
+		boolean started = saved.isPresent();
 		FlowEnd end;
 		try {
 			List<WorkflowNode> workflow = WorkflowNode.allIn(message);
@@ -84,31 +86,39 @@ public final class RunExecution {
 			Map<String, ReadyItems> items = itemsOf(workflow, inputs, scripts);
 			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
 					referencesOf(ready, readyScripts, conditions, items), elementReferencesOf(ready), secrets))) {
-				if (stop.isSet()) {
+				if (!started && stop.isSet()) {
 					end = stop.endBeforeTheFlow(List.of());
 				}
-				else if (LatestStart.isOver(message, clock)) {
+				else if (!started && LatestStart.isOver(message, clock)) {
 					// 1 more look at this time, because the preparation of a large workflow needs much time.
 					end = stop.endBeforeTheFlow(List.of(LatestStart.TOO_LATE));
 				}
 				else {
 					stop.stopAfter(new LongestRunTime(clock,
 							Duration.ofSeconds(message.settings().maxDurationSeconds())));
-					reports.runStarted(message.run(), aliases);
-					started = true;
-					NodeExecution requestNodes = new RequestNodes(nodes, ready, scripts, data,
-							stop.ofTheRequests());
+					SavedValueCipher cipher = new SavedValueCipher(message.run(), opened.key());
+					SavedSteps earlier = saved.map(state -> new SavedSteps(message.run(), state, cipher)).orElse(null);
+					RunSteps steps = new RunSteps(message.run(), reports, workingFile, cipher, data, inputs, stop, clock,
+							earlier);
+					NodeExecution requestNodes = new RequestNodes(nodes.savingOpenRequestsIn(steps), ready, scripts,
+							data, stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
-					end = new Flow(message.run(),
+					RunConditions runConditions = new RunConditions(calculation, inputs.calculationLimits(), conditions,
+							data, stop.ofTheRequests());
+					Flow flow = new Flow(message.run(),
 							(alias, rounds, wait, turn) -> (readyScripts.containsKey(alias)
 									? scriptNodes : requestNodes).execute(alias, rounds, wait, turn),
-							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
-									stop.ofTheRequests()),
+							runConditions,
 							new RunLoops(calculation, inputs.calculationLimits(), items, data, stop.ofTheRequests()),
-							new RunSteps(reports, workingFile, new SavedValueCipher(message.run(), opened.key()), data,
-									inputs, stop),
-							threads, stop, turnsOf(workflow, connectors))
-						.walk(message.order());
+							steps, threads, stop, turnsOf(workflow, connectors));
+					if (earlier == null) {
+						steps.runStarted(message.run(), aliases);
+						started = true;
+					}
+					else {
+						flow.skip(earlier.restore(message.order(), reports, data, runConditions, steps.now()));
+					}
+					end = flow.walk(message.order());
 				}
 			}
 		}
