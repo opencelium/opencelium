@@ -1,15 +1,23 @@
 package io.opencelium.core.settings;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -25,6 +33,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
@@ -191,6 +200,34 @@ class SettingsServiceTest {
 		assertThat(storedAccounts()).singleElement().satisfies(item -> assertThat(item).as("the stored item")
 			.containsEntry("address", ADDRESS_A));
 		assertThat(theOnlySecretId()).as("the kept secret").isEqualTo(secretId);
+	}
+
+	static Stream<Map<String, Object>> newAddresses() {
+		return Stream.of(Map.of("host", "attacker.example"), Collections.singletonMap("port", null));
+	}
+
+	/**
+	 * The service examines the permission of the sender again after the kept secrets and before the write, so a change at
+	 * that examination is a parallel change between them. Without a password the new address is permitted, but then the
+	 * parallel change gives a password for the old address.
+	 */
+	@ParameterizedTest
+	@MethodSource("newAddresses")
+	void changeGivesSettingsChangedWhenAPasswordComesBeforeTheWriteOfANewAddress(Map<String, Object> newAddress) {
+		settings.change(Map.of("broker", Map.of("host", "rabbit.internal", "port", 5673)));
+		AtomicInteger examinations = new AtomicInteger();
+		Supplier<Set<SettingOwner>> permitted = () -> {
+			if (examinations.incrementAndGet() == 2) {
+				settings.change(Map.of("broker", Map.of("password", newPassword())));
+			}
+			return EnumSet.of(SettingOwner.INSTALLATION);
+		};
+
+		assertThatExceptionOfType(SettingsChangedException.class)
+			.isThrownBy(() -> settings.change(Map.of("broker", newAddress), permitted));
+
+		assertThat(broker()).as("the stored broker settings").containsEntry("host", "rabbit.internal")
+			.containsEntry("port", 5673).containsKey("password");
 	}
 
 	/**

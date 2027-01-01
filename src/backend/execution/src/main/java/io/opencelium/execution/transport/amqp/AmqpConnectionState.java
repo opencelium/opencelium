@@ -2,10 +2,20 @@ package io.opencelium.execution.transport.amqp;
 
 public enum AmqpConnectionState {
 
-	CONNECTED,
+	CONNECTED("connected"),
 
-	NOT_REACHABLE,
+	NOT_REACHABLE("not-reachable"),
 
-	LOGIN_REFUSED
+	LOGIN_REFUSED("login-refused");
+
+	private final String code;
+
+	AmqpConnectionState(String code) {
+		this.code = code;
+	}
+
+	public String code() {
+		return code;
+	}
 
 }

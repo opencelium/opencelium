@@ -92,6 +92,20 @@ class AmqpConnectionTest {
 		}
 	}
 
+	/// On most computers `localhost` is 127.0.0.1 and ::1, and the relay listens at the first one only. So the last failure of
+	/// the 2 addresses is that nothing listens, and not the refused login.
+	@Test
+	void connectGivesLoginRefusedWhenOnlyOneAddressOfTheHostRefusesTheLogin() {
+		try (AmqpConnection refused = new AmqpConnection(
+				new AmqpConnectionValues("localhost", relay.port(), broker.virtualHost(), user.name()),
+				() -> bytesOf("Pw-" + UUID.randomUUID()))) {
+			refused.connect();
+
+			assertEquals(LOGIN_REFUSED, refused.state());
+			assertEquals(1, relay.allConnections(), "the tries with the refused login");
+		}
+	}
+
 	@Test
 	void connectGivesLoginRefusedWhenTheVirtualHostDoesNotExist() {
 		try (AmqpConnection refused = new AmqpConnection(

@@ -131,7 +131,7 @@ final class SettingsService implements SettingReader {
 
 	@Override
 	public Optional<SecretReference> secretReference(String key) {
-		throw new UnsupportedOperationException();
+		return referenceOf(storedValue(definitionOf(key, SettingType.SECRET)));
 	}
 
 	private <T> Optional<T> valueFor(String key, SettingType type, Class<T> form) {
@@ -206,6 +206,8 @@ final class SettingsService implements SettingReader {
 					.ifPresent(code -> errors.add(new SettingError(key, code)));
 			}
 		});
+		Map<String, @Nullable Object> expected = new LinkedHashMap<>();
+		checkKeptSecrets(stored, sorted.keySet(), values, resets, expected, errors);
 		if (!errors.isEmpty()) {
 			errors.sort(Comparator.comparing(SettingError::key));
 			throw new InvalidSettingsException(errors);
@@ -214,10 +216,40 @@ final class SettingsService implements SettingReader {
 		Set<SettingOwner> owners = permitted.get();
 		ownerOf(sorted.keySet(), owners);
 		if (owner.isPresent()) {
-			Document before = changeWithSecrets(owner.get(), values, newSecrets, listChanges, resets);
+			Document before = changeWithSecrets(owner.get(), values, newSecrets, listChanges, resets, expected);
 			deleteReplacedSecrets(before, values, resets);
 		}
 		return read(owners);
+	}
+
+	/**
+	 * A kept secret goes to its own address only, so a change of a setting of that address needs the secret again. The
+	 * reset of the host needs none, because without a host the secret has no address. The write expects the examined
+	 * values, so that a parallel change cannot pass this rule.
+	 */
+	private void checkKeptSecrets(Document stored, Set<String> named, Map<String, Object> values, List<String> resets,
+			Map<String, @Nullable Object> expected, List<SettingError> errors) {
+		for (SettingDefinition secret : registry.definitions()) {
+			// A change that names the secret gives it again or resets it.
+			if (named.contains(secret.key()) || secret.address().stream().noneMatch(named::contains)) {
+				continue;
+			}
+			Object kept = storedValue(secret, stored);
+			expected.put(secret.key(), kept);
+			boolean moved = false;
+			for (String key : secret.address()) {
+				SettingDefinition part = registry.definition(key).orElseThrow();
+				Object storedPart = storedValue(part, stored);
+				expected.put(key, storedPart);
+				Object before = storedPart != null ? storedPart : part.defaultValue();
+				Object after = resets.contains(key) ? part.defaultValue() : values.getOrDefault(key, before);
+				boolean hostReset = key.equals(secret.address().getFirst()) && resets.contains(key);
+				moved |= !hostReset && !SettingList.hasSameAddress(before, after);
+			}
+			if (moved && kept != null) {
+				errors.add(new SettingError(secret.key(), Problem.INVALID_VALUE));
+			}
+		}
 	}
 
 	private Optional<SettingOwner> ownerOf(Collection<String> keys, Set<SettingOwner> permitted) {
@@ -276,10 +308,9 @@ final class SettingsService implements SettingReader {
 	 * reference to a secret that is gone.
 	 */
 	private Document changeWithSecrets(SettingOwner owner, Map<String, Object> values, Map<String, String> newSecrets,
-			Map<String, ListChange> listChanges, List<String> resets) {
+			Map<String, ListChange> listChanges, List<String> resets, Map<String, @Nullable Object> expected) {
 		List<SecretReference> created = new ArrayList<>();
 		// A parallel change can have deleted a kept secret of the list: the update must not bring back its reference.
-		Map<String, @Nullable Object> expected = new LinkedHashMap<>();
 		listChanges.forEach((key, change) -> expected.put(key, change.stored()));
 		try {
 			newSecrets.forEach((key, secret) -> {

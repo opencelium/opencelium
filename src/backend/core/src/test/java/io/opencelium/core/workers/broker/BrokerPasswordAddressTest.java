@@ -115,7 +115,9 @@ class BrokerPasswordAddressTest {
 
 	private static void assertRefused(MvcTestResult change) {
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
-		assertThat(change).bodyJson().extractingPath("$.errors[0].key").asString().startsWith("broker.");
+		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker.password");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
 		assertThat(change).bodyText().doesNotContain(PASSWORD);
 	}
 

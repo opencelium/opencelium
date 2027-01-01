@@ -497,13 +497,15 @@ A test is in the module of the code that it tests. But not each module gets each
 
 **The third exception: a real process.** 1 test of `core` starts core as a process, kills it during an open request and starts it again. Only a killed process shows what is on the disk at this moment (decision 74).
 
-The mechanics of the MongoDB tests, the test helpers, and the commands are in [CONTRIBUTING.md, section 9](../CONTRIBUTING.md#9-testing).
+**The fourth exception: a real RabbitMQ.** The tests of the AMQP connection of `execution` and the full-application tests of the broker connection use a real RabbitMQ in a Docker container. A mock has no real check of the broker login and no real end of a connection (decision 86). The tests also use a relay to RabbitMQ on the loopback address, which can cut the connections. It is in the test fixtures of `execution`, so the tests of core use the same fake.
+
+The mechanics of the MongoDB tests and the RabbitMQ tests, the test helpers, and the commands are in [CONTRIBUTING.md, section 9](../CONTRIBUTING.md#9-testing).
 
 The intended result: most product logic (the flow, IF, LOOP, data mapping) is in the 2 unit-only modules. Thus most tests take milliseconds. The slow `@SpringBootTest` suite stays small. It answers one question: do the API, MongoDB, and the engine operate together? In the distributed shape the question extends to core, the broker, and the worker.
 
 ### 6.9 Build checks
 
-ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34, 37, 49, 51, 68, 73, 74 and 80 give the limits of the rules.
+ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34, 37, 49, 51, 68, 73, 74, 80 and 86 give the limits of the rules.
 
 1. No class uses `@Value`.
 2. Only `core.secrets` and `execution.secrets` use key material for cryptography (decisions 21, 73). Only `core.secrets` calculates a TOTP code with a TOTP secret, and the signature of a call with a signature key (decision 34).
@@ -517,8 +519,9 @@ ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34
 10. In `execution`, a static field holds each regular expression of the JDK, and its text is fixed. No method and no function makes one from a text of a workflow or of an invoker, because it can run without an end. The patterns of OCEL use the library RE2/J (decision 68).
 11. Only `execution.script.quickjs` uses the libraries QuickJS4J and Endive. A different class can start a sandbox without the limits of a script. Only `core.config.script` makes the script engine with QuickJS, because only the deployment mode tells if QuickJS is permitted (decision 80).
 12. Only `execution.state` uses the library sqlite-jdbc and the package `java.sql`. A different class can open the working file without its lock, or save a value without encryption (decision 74).
+13. Only `execution.transport.amqp` uses the Java client of RabbitMQ. A different class can connect with a different TLS check, or with the default login of the library (decision 86).
 
-Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rules 8, 11 and 12 apply to `core`, `execution` and `worker`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
+Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rules 8, 11, 12 and 13 apply to `core`, `execution` and `worker`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
 
 The rule for the tenant documents does not apply to the data of the installation (decision 20). These building blocks are outside the rule:
 

@@ -159,7 +159,8 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return stored == null ? Optional.empty() : SettingsService.referenceOf(stored.get(secretField));
 	}
 
-	private static boolean hasSameAddress(Object stored, Object address) {
+	/** A kept secret goes only to an address that it was given for, also for a setting that is not an item. */
+	static boolean hasSameAddress(Object stored, Object address) {
 		if (address instanceof List<?> texts) {
 			return stored instanceof List<?> storedTexts && new HashSet<>(storedTexts).containsAll(texts);
 		}

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -93,7 +94,13 @@ public final class LocalRabbitMq implements AutoCloseable {
 	}
 
 	private static URI uriOf(String variable, String defaultUri) {
-		return URI.create(System.getenv().getOrDefault(variable, defaultUri));
+		try {
+			return new URI(System.getenv().getOrDefault(variable, defaultUri));
+		}
+		catch (URISyntaxException ex) {
+			// Without the cause: its text holds the address with the password.
+			throw new IllegalStateException(variable + " is not a valid address.");
+		}
 	}
 
 	private static BrokerUser ownerIn(URI server) {

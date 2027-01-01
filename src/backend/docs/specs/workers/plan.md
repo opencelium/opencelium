@@ -121,5 +121,5 @@ The **TLS relay** is a new fake in the test fixtures of `execution`. It stands b
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
 - Architecture 6.9 and CONTRIBUTING 8 have the rule on the RabbitMQ library and the limited name `secrets::core-public-key`. The list of the data of the installation in 6.9 has the `workers` collection.
-- Architecture 6.8 and CONTRIBUTING 2 and 9 name the RabbitMQ of the tests, and CONTRIBUTING has the Docker command with a pinned version. The script of the full build starts its own container and removes it.
+- Architecture 6.8 and CONTRIBUTING 2 and 9 name the RabbitMQ of the tests, and CONTRIBUTING has the Docker command with a pinned version. The container starts again with Docker, and the full build uses it.
 - The settings-and-secrets spec has the 2 new settings and the rule on a new address.

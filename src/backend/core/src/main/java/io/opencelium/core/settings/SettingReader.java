@@ -26,6 +26,7 @@ public interface SettingReader {
 
 	Optional<String> host(String key);
 
+	/** Each new secret gets a new reference, so an equal reference means that the setting has the same secret. */
 	Optional<SecretReference> secretReference(String key);
 
 }

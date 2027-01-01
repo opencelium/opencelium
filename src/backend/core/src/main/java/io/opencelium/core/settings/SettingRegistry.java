@@ -26,6 +26,22 @@ final class SettingRegistry {
 			}
 			groups.add(key.substring(0, dot));
 		}
+		definitions.forEach(this::checkAddress);
+	}
+
+	/** Only the installation settings guard a kept secret against a reset at the same moment. */
+	private void checkAddress(SettingDefinition secret) {
+		for (String key : secret.address()) {
+			SettingDefinition part = definitions.get(key);
+			if (part == null) {
+				throw new IllegalStateException("The setting " + secret.key() + " has the address key " + key
+						+ ", which has no setting definition.");
+			}
+			if (secret.owner() != SettingOwner.INSTALLATION || part.owner() != SettingOwner.INSTALLATION) {
+				throw new IllegalStateException("The setting " + secret.key() + " and its address " + key
+						+ " must be installation settings.");
+			}
+		}
 	}
 
 	Optional<SettingDefinition> definition(String key) {

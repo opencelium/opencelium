@@ -17,8 +17,8 @@ enum SettingsError {
 			"The change has installation settings and tenant settings. Send the settings of 1 owner in each change."),
 
 	SETTINGS_CHANGED(HttpStatus.CONFLICT, "settings-changed",
-			"Another change of the same list setting was saved during this change, so nothing changed. Read the "
-					+ "settings again and send the change again.");
+			"Another change of the same list setting, or of a secret or its address, was saved during this change, so "
+					+ "nothing changed. Read the settings again and send the change again.");
 
 	static final String CODE_FIELD = "code";
 
