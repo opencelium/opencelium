@@ -27,6 +27,8 @@ import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.share.SharedResource;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.workflow.legacy.OldTemplateConverter;
+import io.opencelium.core.workflow.legacy.OldTemplateResult;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.PlaceConnectors;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
@@ -76,19 +78,26 @@ class WorkflowTemplateService implements SharedResource {
 	TemplateMakeResult make(UserPrincipal sender, WorkflowBody body) {
 		return switch (examine(sender, body, TemplateBodyRules.examine(body))) {
 			case TemplateRefusal refusal -> refusal;
-			case TemplateExamination.Passed passed -> keep(sender, passed.file(), passed.globalVariables());
+			case TemplateExamination.Passed passed ->
+				keep(sender, passed.file(), passed.globalVariables(), List.of());
 		};
 	}
 
 	TemplateUploadResult upload(UserPrincipal sender, WorkflowBody body) {
+		if (OldTemplateConverter.isOldFile(body)) {
+			return switch (OldTemplateConverter.convert(body)) {
+				case OldTemplateResult.Converted converted ->
+					keepFile(sender, converted.body(), converted.warnings());
+				case OldTemplateResult.UnknownVersion _ -> new TemplateUploadResult.UnknownFormat();
+				case OldTemplateResult.InvalidOldTemplate invalid ->
+					new TemplateUploadResult.InvalidOldTemplate(invalid.index());
+			};
+		}
 		// Before each other rule: a later form of the file can have other fields.
 		if (!TemplateFile.hasKnownFormat(body)) {
 			return new TemplateUploadResult.UnknownFormat();
 		}
-		return switch (examineFile(body)) {
-			case TemplateRefusal refusal -> refusal;
-			case TemplateExamination.Passed passed -> keep(sender, passed.file(), passed.globalVariables());
-		};
+		return keepFile(sender, body, List.of());
 	}
 
 	/// Keeps nothing and needs no role: the sender can read the same values in the workflow.
@@ -218,6 +227,15 @@ class WorkflowTemplateService implements SharedResource {
 		return passed(new TemplateFile(request.name(), request.description(), content), check.globalVariables());
 	}
 
+	private TemplateMakeResult keepFile(UserPrincipal sender, WorkflowBody body,
+			List<CheckResponse.Entry> conversionWarnings) {
+		return switch (examineFile(body)) {
+			case TemplateRefusal refusal -> refusal;
+			case TemplateExamination.Passed passed ->
+				keep(sender, passed.file(), passed.globalVariables(), conversionWarnings);
+		};
+	}
+
 	private TemplateExamination examineFile(WorkflowBody body) {
 		CheckResult check = TemplateFileRules.examine(body, scriptEngine);
 		if (!check.errors().isEmpty()) {
@@ -336,7 +354,8 @@ class WorkflowTemplateService implements SharedResource {
 		return invokers;
 	}
 
-	private TemplateMakeResult keep(UserPrincipal owner, TemplateFile file, List<String> globalVariables) {
+	private TemplateMakeResult keep(UserPrincipal owner, TemplateFile file, List<String> globalVariables,
+			List<CheckResponse.Entry> conversionWarnings) {
 		StoredDraft draft = StoredDraft.of(file.content().draft());
 		List<WorkflowTemplateDocument.StoredPlace> places = file.content()
 			.invokersByPlace()
@@ -363,7 +382,8 @@ class WorkflowTemplateService implements SharedResource {
 		catch (DuplicateKeyException inUse) {
 			return new TemplateMakeResult.NameInUse();
 		}
-		return new TemplateMakeResult.Made(viewOf(owner, template, username));
+		TemplateView view = viewOf(owner, template, username);
+		return new TemplateMakeResult.Made(view.withConversionWarnings(conversionWarnings));
 	}
 
 	private static TemplateFile fileOf(WorkflowTemplateDocument template) {

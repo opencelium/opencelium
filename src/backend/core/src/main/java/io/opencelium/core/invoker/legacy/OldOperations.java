@@ -7,12 +7,9 @@ import java.util.Map;
 import java.util.Set;
 
 import io.opencelium.core.invoker.model.XmlElement;
+import io.opencelium.core.invoker.names.OldOperationNames;
 
 final class OldOperations {
-
-	private static final int MAX_ID_LENGTH = 100;
-
-	private static final String ID_PREFIX = "op_";
 
 	private static final String OPERATIONS = "operations";
 
@@ -33,11 +30,11 @@ final class OldOperations {
 	private final Set<String> stepIds = new HashSet<>();
 
 	OldOperations(XmlElement root) {
-		FreeNames freeIds = new FreeNames(MAX_ID_LENGTH);
+		FreeNames freeIds = new FreeNames(OldOperationNames.MAX_ID_LENGTH);
 		for (XmlElement operations : root.children(OPERATIONS)) {
 			for (XmlElement operation : operations.children(OPERATION)) {
 				String name = operation.attribute(NAME);
-				String id = freeIds.claim(baseId(name == null ? "" : name));
+				String id = freeIds.claim(OldOperationNames.idOf(name == null ? "" : name));
 				ids.put(operation, id);
 				if (name != null) {
 					idsByName.putIfAbsent(name, id);
@@ -72,24 +69,6 @@ final class OldOperations {
 		stepIds.add(id);
 		String path = kindEnd < 0 ? "" : reference.substring(kindEnd + 1);
 		return "{#" + id + SEPARATOR + kind + SEPARATOR + "$" + (path.isEmpty() ? "" : SEPARATOR + path) + "}";
-	}
-
-	private static String baseId(String name) {
-		StringBuilder id = new StringBuilder(name.length() + ID_PREFIX.length());
-		name.codePoints().forEach(character -> id.append(isIdCharacter(character) ? (char) character : '_'));
-		if (id.isEmpty() || !isAsciiLetter(id.charAt(0))) {
-			id.insert(0, ID_PREFIX);
-		}
-		id.setLength(Math.min(id.length(), MAX_ID_LENGTH));
-		return id.toString();
-	}
-
-	private static boolean isIdCharacter(int character) {
-		return isAsciiLetter(character) || character >= '0' && character <= '9' || character == '_' || character == '-';
-	}
-
-	private static boolean isAsciiLetter(int character) {
-		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
 	}
 
 }

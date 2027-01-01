@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.legacy;
 
+import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptOutcome;
@@ -106,6 +108,24 @@ class StopScriptTest {
 		String code = converted.stopScripts().get(CONDITION);
 		assertThat(code.codePointCount(0, code.length())).isLessThanOrEqualTo(MAX_CHARACTERS);
 		assertStopsWithAnError(code);
+	}
+
+	/// The file holds each character as a JSON escape, because a Java text with half of a surrogate pair does not
+	/// keep it in UTF-8.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\\u0000", "\\ud800" })
+	void aStopScriptStopsWhenTheConditionHasACharacterThatAScriptCannotHave(String escape) {
+		String file = withSteps(condition("0").put("expression", MARKER)).toString()
+			.replace(MARKER, "open" + escape + "closed");
+
+		OldTemplateResult result = OldTemplateConverter
+			.convert(WorkflowBody.parse(file.getBytes(StandardCharsets.UTF_8)).orElseThrow());
+
+		assertThat(result).isInstanceOfSatisfying(OldTemplateResult.Converted.class, converted -> {
+			String code = new ConvertedTemplate(converted.body(), converted.warnings()).stopScripts().get(CONDITION);
+			assertThat(code).contains("// open?closed");
+			assertStopsWithAnError(code);
+		});
 	}
 
 	@Test

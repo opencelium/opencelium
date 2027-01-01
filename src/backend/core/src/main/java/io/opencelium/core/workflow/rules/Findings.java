@@ -76,7 +76,11 @@ final class Findings {
 	}
 
 	boolean isFull() {
-		return !takesErrors || errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS;
+		return !takesErrors || isAtTheLimit(errors.size(), pathCharactersOfTheErrors);
+	}
+
+	static boolean isAtTheLimit(int findings, int pathCharacters) {
+		return findings >= MAX_FINDINGS || pathCharacters > MAX_PATH_CHARACTERS;
 	}
 
 	void addWarning(JsonPart part, CheckCode code) {
@@ -88,7 +92,7 @@ final class Findings {
 	}
 
 	private void addWarning(JsonPart part, CheckCode code, String message, Integer position) {
-		if (warnings.size() >= MAX_FINDINGS || pathCharactersOfTheWarnings > MAX_PATH_CHARACTERS) {
+		if (isAtTheLimit(warnings.size(), pathCharactersOfTheWarnings)) {
 			return;
 		}
 		Finding warning = findingOf(part, code, message, position, null);

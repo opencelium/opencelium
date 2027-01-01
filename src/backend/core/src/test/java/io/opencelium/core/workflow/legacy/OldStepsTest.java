@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -214,6 +215,39 @@ class OldStepsTest {
 
 		assertThat(converted.connectors()).isEqualTo(Map.of("connector_1", Map.of("invoker", "Service Desk")));
 		assertThat(converted.node("tickets_make_1")).containsEntry("connector", "connector_1");
+	}
+
+	@Test
+	void convertGives1PlaceForEachInvokerWhenTheConnectorsHaveNoId() {
+		ObjectNode desk = container(OldTemplateFiles.DESK, "Service Desk", methodOfOpenCelium4("0", "tickets.read"),
+				methodOfOpenCelium4("1", "tickets.close"));
+		desk.remove("connectorId");
+		ObjectNode cmdb = container(OldTemplateFiles.CMDB, "CMDB", methodOfOpenCelium4("0", "objects.make"))
+			.putNull("connectorId");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFromAndTo(desk, cmdb));
+
+		assertThat(converted.connectors()).isEqualTo(Map.of("connector_1", Map.of("invoker", "Service Desk"),
+				"connector_2", Map.of("invoker", "CMDB")));
+		assertThat(converted.node("tickets_close_1")).containsEntry("connector", "connector_1");
+		assertThat(converted.node("objects_make_1")).containsEntry("connector", "connector_2");
+	}
+
+	/// Each method shares the value of its container, so its text must not be made again for each one.
+	@Test
+	@Timeout(10)
+	void convertEndsInTimeWhenManyMethodsShareAConnectorWithAVeryLongListAsItsId() {
+		ObjectNode desk = container(OldTemplateFiles.DESK, "Service Desk");
+		ArrayNode methods = (ArrayNode) desk.get("methods");
+		IntStream.range(0, 10_000).forEach(i -> methods.addObject().put("index", String.valueOf(i)));
+		ArrayNode id = desk.putArray("connectorId");
+		IntStream.range(0, 200_000).forEach(id::add);
+
+		OldTemplateResult result = convert(withFromAndTo(desk, container(OldTemplateFiles.CMDB, "CMDB")));
+
+		assertThat(result).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				converted -> assertThat(converted.body().fields()).containsEntry("connectors",
+						Map.of("connector_1", Map.of("invoker", "Service Desk"))));
 	}
 
 	@Test

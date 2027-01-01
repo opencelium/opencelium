@@ -1,5 +1,6 @@
 package io.opencelium.execution.script;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 public final class CodeLines {
@@ -12,6 +13,11 @@ public final class CodeLines {
 
 	public static int in(String code) {
 		return 1 + (int) LINE_END.matcher(code).results().count();
+	}
+
+	/** Without the line ends, and with each empty line, also at the end. */
+	public static List<String> of(String code) {
+		return List.of(LINE_END.split(code, -1));
 	}
 
 }

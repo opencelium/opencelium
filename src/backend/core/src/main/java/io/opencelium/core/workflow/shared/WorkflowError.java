@@ -3,6 +3,8 @@ package io.opencelium.core.workflow.shared;
 import java.util.List;
 import java.util.Optional;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +13,7 @@ import io.opencelium.core.config.IfMatch;
 
 /**
  * An HTTP client compares the code, so a code must not change. The texts are fixed and hold no value of the body, which
- * can be a credential.
+ * can be a credential. Only the field {@code index} of an error repeats a text of the body.
  */
 public enum WorkflowError {
 
@@ -43,7 +45,12 @@ public enum WorkflowError {
 			"The workflow template has an error. The field errors names each error, and the field warnings each warning."),
 
 	UNKNOWN_TEMPLATE_FORMAT(HttpStatus.BAD_REQUEST, "unknown-template-format",
-			"The template file has no field format, or core does not know its value."),
+			"The template file has no field format, or core does not know its value. Or the old template file has no"
+					+ " version 4.4 or later."),
+
+	INVALID_OLD_TEMPLATE(HttpStatus.BAD_REQUEST, "invalid-old-template",
+			"The steps of the old template file give no order. The field index has the index of the step, or null without"
+					+ " one."),
 
 	POSSIBLE_CREDENTIAL(HttpStatus.BAD_REQUEST, "possible-credential",
 			"A value can be a typed credential, and a template file has no place for a warning. The field warnings names"
@@ -116,6 +123,8 @@ public enum WorkflowError {
 
 	static final String KEYS_FIELD = "keys";
 
+	static final String INDEX_FIELD = "index";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -164,11 +173,28 @@ public enum WorkflowError {
 		return ResponseEntity.status(status).body(problem);
 	}
 
+	/** The field is in the body also without an index. */
+	public ResponseEntity<ProblemDetail> responseWithIndex(@Nullable String index) {
+		ProblemDetail problem = problem();
+		problem.setProperty(INDEX_FIELD, new TextOfTheFile(index));
+		return ResponseEntity.status(status).body(problem);
+	}
+
 	/** A problem detail is mutable, so each response gets its own. */
 	private ProblemDetail problem() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setProperty(CODE_FIELD, code);
 		return problem;
+	}
+
+	/** Its text form is empty, because Spring writes a response to the log, and the text can be a credential. */
+	private record TextOfTheFile(@JsonValue @Nullable String text) {
+
+		@Override
+		public String toString() {
+			return "";
+		}
+
 	}
 
 }
