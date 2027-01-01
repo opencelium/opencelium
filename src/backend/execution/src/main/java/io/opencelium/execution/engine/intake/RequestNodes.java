@@ -97,7 +97,7 @@ final class RequestNodes implements NodeExecution {
 		};
 	}
 
-	private static ReportedError errorOf(String alias, FailedPart part) {
+	static ReportedError errorOf(String alias, FailedPart part) {
 		return new ReportedError(alias, part.path(), part.code().text(), null, null, null, null, part.step(),
 				part.statusCode(), null, part.message(), List.of(), part.request(), part.element());
 	}
@@ -129,7 +129,7 @@ final class RequestNodes implements NodeExecution {
 		return new NodeOutcome.Failed(null, incorrect.errors().stream().map(PartErrors::of).toList());
 	}
 
-	private static NodeRequest requestOf(FilledRequest filled) {
+	static NodeRequest requestOf(FilledRequest filled) {
 		return new NodeRequest(partOf(filled, "path"), partOf(filled, "query"), partOf(filled, "header"),
 				partOf(filled, "body"));
 	}

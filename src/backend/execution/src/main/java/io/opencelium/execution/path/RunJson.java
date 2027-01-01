@@ -6,6 +6,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,6 +76,27 @@ public final class RunJson {
 	private static final char NO_JSON_CHARACTER = '\0';
 
 	private RunJson() {
+	}
+
+	/**
+	 * The bytes of a JSON text in UTF-8. Half of a character of 2 Java characters has no bytes of its own, so it gets
+	 * its escape and a reader of the text finds it again.
+	 */
+	public static byte[] utf8Of(String json) {
+		StringBuilder escaped = new StringBuilder();
+		int copied = 0;
+		for (int i = 0; i < json.length(); i++) {
+			char next = json.charAt(i);
+			if (Character.isHighSurrogate(next) && i + 1 < json.length() && Character.isLowSurrogate(json.charAt(i + 1))) {
+				i++;
+			}
+			else if (Character.isSurrogate(next)) {
+				escaped.append(json, copied, i).append("\\u").append(Integer.toHexString(next));
+				copied = i + 1;
+			}
+		}
+		String text = copied == 0 ? json : escaped.append(json, copied, json.length()).toString();
+		return text.getBytes(StandardCharsets.UTF_8);
 	}
 
 	/** Without a limit for the size and the time, so only for a value whose parts had their own limits. */

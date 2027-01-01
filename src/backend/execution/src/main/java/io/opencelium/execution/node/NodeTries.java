@@ -19,6 +19,8 @@ final class NodeTries {
 
 	private static final Set<Integer> STATUS_CODES_WITH_A_REPEAT = Set.of(408, 429, 500, 502, 503, 504);
 
+	private final FilledNode node;
+
 	private final NodeRetry retry;
 
 	private final RunStop stop;
@@ -27,13 +29,27 @@ final class NodeTries {
 
 	private final InstantSource clock;
 
+	private final OpenRequest open;
+
+	/// Of the first request, which was open at the end of an earlier process.
+	private NodeProgress earlier;
+
 	private int repeats;
 
-	NodeTries(@Nullable NodeRetry retry, RunStop stop, RunWait wait, InstantSource clock) {
-		this.retry = retry == null ? ONLY_1_TRY : retry;
+	NodeTries(FilledNode node, RunStop stop, RunWait wait, InstantSource clock, OpenRequest open,
+			NodeProgress earlier) {
+		this.node = node;
+		this.retry = node.retry() == null ? ONLY_1_TRY : node.retry();
 		this.stop = stop;
 		this.wait = wait;
 		this.clock = clock;
+		this.open = open;
+		this.earlier = earlier;
+		this.repeats = earlier.repeats();
+	}
+
+	int repeats() {
+		return repeats;
 	}
 
 	NodeResult ofARequest(Function<Boolean, RequestEnd> request) {
@@ -45,34 +61,75 @@ final class NodeTries {
 
 	/// The request gets `true` when an earlier try went out.
 	RequestEnd ofAPage(Function<Boolean, RequestEnd> request) {
-		RequestEnd end = request.apply(false);
+		NodeProgress before = earlier;
+		earlier = NodeProgress.NONE;
+		if (before.lost() && !before.canTryAgain(retry)) {
+			return new RequestEnd.Ended(failureOf(before));
+		}
+		int number = before.usedTries() + 1;
 		Duration ownLength = retry.delay();
-		for (int number = 2; number <= retry.maxAttempts(); number++) {
-			Optional<NodeResult.FailedRequest> earlier = failureWithARepeat(end);
-			if (earlier.isEmpty()) {
-				return end;
-			}
-			Duration length = lengthOfTheWait(end, ownLength);
-			if (length.compareTo(RetryAfter.LONGEST_WAIT) > 0) {
-				// Not a shorter wait: the external system refuses a try before its time.
-				return end;
-			}
+		for (int later = 2; later < number; later++) {
+			ownLength = lengthAfter(ownLength);
+		}
+		RequestEnd end;
+		Optional<NodeResult.FailedRequest> failure;
+		Duration length;
+		if (number == 1) {
+			end = request.apply(false);
+			number = 2;
+			failure = failureWithARepeat(end);
+			length = lengthOfTheWait(end, ownLength);
+		}
+		else {
+			// Not examined again: the earlier process decided that this try comes.
+			failure = Optional.of(failureOf(before));
+			end = new RequestEnd.Ended(failure.get());
+			Duration remaining = before.tries().waitLength();
+			// A lost request went out after its wait, so its next try has a new wait.
+			length = before.lost() || remaining == null ? ownLength : remaining;
+		}
+		// A too long wait ends the tries. Not a shorter wait: the external system refuses a try before its time.
+		while (failure.isPresent() && number <= retry.maxAttempts()
+				&& length.compareTo(RetryAfter.LONGEST_WAIT) <= 0) {
+			NodeResult.FailedRequest last = failure.get();
 			// No variable may hold the response of the failed try during the wait: the response can be large, and the
 			// wait can take 1 hour.
-			end = new RequestEnd.Ended(earlier.get());
-			if (!wait.beforeTheNextTry(length)) {
+			end = new RequestEnd.Ended(last);
+			if (!waitBeforeTheTry(number, length, last)) {
 				return stoppedBeforeARepeat(end);
 			}
 			end = request.apply(true);
 			if (end instanceof RequestEnd.Ended(NodeResult.Stopped _, _, _)) {
 				stop.preventsTheNextTry();
-				return stoppedBeforeARepeat(new RequestEnd.Ended(earlier.get()));
+				return stoppedBeforeARepeat(new RequestEnd.Ended(last));
 			}
 			repeats++;
-			end = afterAnEarlierTry(end, earlier.get(), number);
+			end = afterAnEarlierTry(end, last, number);
+			number++;
 			ownLength = lengthAfter(ownLength);
+			failure = failureWithARepeat(end);
+			length = lengthOfTheWait(end, ownLength);
+		}
+		if (number > 2 && end instanceof RequestEnd.NextPage) {
+			open.beforeTheNextPage(repeats);
 		}
 		return end;
+	}
+
+	/// The failed request that an earlier process left. No process saves a response.
+	private NodeResult.FailedRequest failureOf(NodeProgress before) {
+		FailedPart failure = before.openFailure(node.alias(), node.path());
+		return new NodeResult.FailedRequest(node.alias(), node.round(), failure.path(), failure.step(),
+				failure.statusCode(), failure.code(), failure.message(), null, node.filledRequest())
+			.withTheEarlierRequests(before.tries().statusCode(), false);
+	}
+
+	/// The write has the failure, because a stop can end this wait in a later process.
+	private boolean waitBeforeTheTry(int number, Duration length, NodeResult.FailedRequest last) {
+		FailedPart error = new FailedPart(last.path(), 0, null, last.step(), last.statusCode(), last.code(),
+				last.message());
+		open.beforeARepeat(new NodeProgress.Tries(number - 1, repeats, length, error, last.lastStatusCode()));
+		return wait.beforeTheNextTry(length);
 	}
 
 	/// When the next process continues the run, it executes the node again, so the node has no result here.

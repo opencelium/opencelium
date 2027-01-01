@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
@@ -18,6 +19,7 @@ import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
 
 import io.opencelium.common.transport.NodeEndReport;
+import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.execution.state.WriteThread.Kind;
 
@@ -43,11 +45,15 @@ public final class WorkingFile implements AutoCloseable {
 			"CREATE TABLE IF NOT EXISTS step (run TEXT NOT NULL, number INTEGER NOT NULL, alias TEXT NOT NULL,"
 					+ " rounds TEXT NOT NULL, started_at INTEGER NOT NULL, loop_rounds INTEGER, open_request INTEGER,"
 					+ " state TEXT, status_code INTEGER, branch TEXT, repeats INTEGER, requests INTEGER, done INTEGER,"
-					+ " failed INTEGER, ended_at INTEGER, accepted INTEGER, errors BLOB, PRIMARY KEY (run, number))",
+					+ " failed INTEGER, ended_at INTEGER, accepted INTEGER, errors BLOB, calculated BLOB, tries INTEGER,"
+					+ " wait_end INTEGER, wait_length INTEGER, last_error BLOB, last_status_code INTEGER, login_failed INTEGER,"
+					+ " request_errors BLOB,"
+					+ " PRIMARY KEY (run, number))",
 			"CREATE TABLE IF NOT EXISTS ended_round (run TEXT NOT NULL, rounds TEXT NOT NULL, PRIMARY KEY (run, rounds))",
 			"CREATE TABLE IF NOT EXISTS saved_value (run TEXT NOT NULL, rounds TEXT NOT NULL, step INTEGER NOT NULL,"
 					+ " value BLOB NOT NULL)",
-			"CREATE INDEX IF NOT EXISTS saved_value_of_a_round ON saved_value (run, rounds)");
+			"CREATE INDEX IF NOT EXISTS saved_value_of_a_round ON saved_value (run, rounds)",
+			"CREATE INDEX IF NOT EXISTS saved_value_of_a_step ON saved_value (run, step)");
 
 	private final Connection connection;
 
@@ -101,11 +107,14 @@ public final class WorkingFile implements AutoCloseable {
 		});
 	}
 
-	/// This and each later write of a run changes nothing when the file does not have the run.
+	/// This and each later write of a run changes nothing when the file does not have the run. A step that the file has
+	/// keeps its progress, so that its node continues.
 	public void saveStart(String run, long step, String alias, List<Round> rounds, Instant at) {
 		writes.write(Kind.STEP, connection -> {
-			update(connection, "INSERT OR REPLACE INTO step (run, number, alias, rounds, started_at) SELECT ?, ?, ?, ?, ?"
-					+ THE_FILE_HAS_THE_RUN, run, step, alias, textOf(rounds), at.toEpochMilli(), run);
+			update(connection, "INSERT INTO step (run, number, alias, rounds, started_at) SELECT ?, ?, ?, ?, ?"
+					+ THE_FILE_HAS_THE_RUN + " ON CONFLICT (run, number) DO UPDATE SET started_at = excluded.started_at,"
+					+ " state = NULL, status_code = NULL, branch = NULL, ended_at = NULL, accepted = NULL, errors = NULL",
+					run, step, alias, textOf(rounds), at.toEpochMilli(), run);
 			return true;
 		});
 	}
@@ -131,17 +140,75 @@ public final class WorkingFile implements AutoCloseable {
 		});
 	}
 
-	/// 1 transaction, so that the file never has the end of a node without its values.
+	/// `requests` is the number of the requests of a divided list, `null` for another node.
+	public void saveCalculated(String run, long step, byte[] values, @Nullable Integer requests) {
+		writes.write(Kind.STEP, connection -> {
+			update(connection, "UPDATE step SET calculated = ?, requests = ? WHERE run = ? AND number = ?", values,
+					requests, run, step);
+			return true;
+		});
+	}
+
+	/// 1 transaction, so that a request that failed counts as a try as soon as it is not open any more.
+	public void saveTries(String run, long step, SavedTries tries, boolean noRequestIsOpen) {
+		Instant waitEnd = tries.waitEnd();
+		Duration waitLength = tries.waitLength();
+		writes.write(Kind.STEP, connection -> {
+			update(connection, "UPDATE step SET tries = ?, repeats = ?, wait_end = ?, wait_length = ?, last_error = ?,"
+					+ " last_status_code = ?, open_request = CASE WHEN ? THEN NULL ELSE open_request END"
+					+ " WHERE run = ? AND number = ?", tries.failed(), tries.repeats(),
+					waitEnd == null ? null : waitEnd.toEpochMilli(), waitLength == null ? null : waitLength.toMillis(),
+					tries.error(), tries.statusCode(), noRequestIsOpen ? 1 : 0, run, step);
+			return true;
+		});
+	}
+
+	/// 1 request of a divided list ended. 1 transaction, so that the file never counts it without its values.
+	public void saveRequestEnd(String run, long step, int done, int failed, boolean loginFailed,
+			byte @Nullable [] errors, int repeats, List<SavedValue> values) {
+		writes.write(Kind.STEP, connection -> {
+			update(connection, "UPDATE step SET done = ?, failed = ?, login_failed = ?, request_errors = ?, repeats = ?,"
+					+ " tries = NULL, wait_end = NULL, wait_length = NULL, last_error = NULL, last_status_code = NULL,"
+					+ " open_request = NULL"
+					+ " WHERE run = ? AND number = ?", done, failed, loginFailed ? 1 : null, errors, repeats, run, step);
+			for (SavedValue value : values) {
+				insert(connection, run, step, value);
+			}
+			return true;
+		});
+	}
+
+	/// Replaces the values of a step that did not end: what the later nodes read from its request.
+	public void saveRequestValues(String run, long step, List<SavedValue> values) {
+		writes.write(Kind.STEP, connection -> {
+			deleteValuesOf(connection, run, step);
+			for (SavedValue value : values) {
+				insert(connection, run, step, value);
+			}
+			return true;
+		});
+	}
+
+	/// 1 transaction, so that the file never has the end of a node without its values. A stopped node executes again in a
+	/// later process, so the file keeps its progress.
 	public void saveEnd(long step, SavedEnd end, List<SavedValue> values) {
 		NodeEndReport report = end.report();
 		RequestCounts requests = report.requests();
+		boolean stopped = report.state() == NodeEndState.STOPPED;
 		writes.write(Kind.STEP, connection -> {
-			update(connection, "UPDATE step SET state = ?, status_code = ?, branch = ?, repeats = ?, requests = ?,"
-					+ " done = ?, failed = ?, ended_at = ?, accepted = ?, errors = ? WHERE run = ? AND number = ?",
-					report.state().name(), report.statusCode(), report.branch() == null ? null : report.branch().name(),
-					report.repeats(), requests == null ? null : requests.total(),
-					requests == null ? null : requests.done(), requests == null ? null : requests.failed(),
-					end.at().toEpochMilli(), end.accepted() ? 1 : null, end.errors(), report.run(), step);
+			update(connection, "UPDATE step SET state = ?, status_code = ?, branch = ?, repeats = ?,"
+					+ " requests = COALESCE(?, requests), done = COALESCE(?, done), failed = COALESCE(?, failed),"
+					+ " ended_at = ?, accepted = ?, errors = ? WHERE run = ? AND number = ?", report.state().name(),
+					report.statusCode(), report.branch() == null ? null : report.branch().name(), report.repeats(),
+					requests == null ? null : requests.total(), requests == null ? null : requests.done(),
+					requests == null ? null : requests.failed(), end.at().toEpochMilli(), end.accepted() ? 1 : null,
+					end.errors(), report.run(), step);
+			if (!stopped) {
+				update(connection, "UPDATE step SET calculated = NULL, tries = NULL, wait_end = NULL, wait_length = NULL,"
+						+ " last_error = NULL, last_status_code = NULL, login_failed = NULL, request_errors = NULL"
+						+ " WHERE run = ? AND number = ?", report.run(), step);
+				deleteValuesOf(connection, report.run(), step);
+			}
 			for (SavedValue value : values) {
 				insert(connection, report.run(), step, value);
 			}
@@ -257,6 +324,10 @@ public final class WorkingFile implements AutoCloseable {
 			return true;
 		});
 		return result.get();
+	}
+
+	private static void deleteValuesOf(Connection connection, String run, long step) throws SQLException {
+		update(connection, "DELETE FROM saved_value WHERE run = ? AND step = ?", run, step);
 	}
 
 	private static void insert(Connection connection, String run, long step, SavedValue value) throws SQLException {

@@ -1,13 +1,16 @@
 package io.opencelium.execution.engine.intake;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -18,24 +21,30 @@ import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.common.workflow.OrderEntry;
-import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.SavedText;
+import io.opencelium.execution.engine.flow.ErrorsOfANode;
 import io.opencelium.execution.engine.flow.FinishedWork;
+import io.opencelium.execution.engine.flow.LoopStart;
 import io.opencelium.execution.engine.flow.NodeInRounds;
-import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.NodePath;
-import io.opencelium.execution.node.NodeErrorCode;
+import io.opencelium.execution.node.FailedPart;
+import io.opencelium.execution.node.NodeProgress;
+import io.opencelium.execution.node.NodeSplit;
 import io.opencelium.execution.path.Pauses;
 import io.opencelium.execution.secrets.SavedValueCipher;
 import io.opencelium.execution.state.Round;
 import io.opencelium.execution.state.SavedEnd;
+import io.opencelium.execution.state.SavedProgress;
 import io.opencelium.execution.state.SavedState;
 import io.opencelium.execution.state.SavedStep;
+import io.opencelium.execution.state.SavedTries;
 import io.opencelium.execution.state.SavedValue;
 
-/// The steps of 1 run that an earlier process saved: their errors, and their states for core.
+/// The steps of 1 run that an earlier process saved: their errors, their states for core and the progress of the open
+/// nodes.
 final class SavedSteps {
 
 	private final String run;
@@ -44,16 +53,19 @@ final class SavedSteps {
 
 	private final SavedValueCipher cipher;
 
+	private final InstantSource clock;
+
 	private final Map<NodeInRounds, SavedStep> steps = new HashMap<>();
 
 	private final List<ReportedError> failures = new ArrayList<>();
 
 	private final List<ReportedError> acceptedErrors = new ArrayList<>();
 
-	SavedSteps(String run, SavedState state, SavedValueCipher cipher) {
+	SavedSteps(String run, SavedState state, SavedValueCipher cipher, InstantSource clock) {
 		this.run = run;
 		this.state = state;
 		this.cipher = cipher;
+		this.clock = clock;
 		for (SavedStep step : state.steps()) {
 			steps.put(new NodeInRounds(step.alias(), numbersOf(step.rounds())), step);
 			SavedEnd end = step.end();
@@ -74,26 +86,47 @@ final class SavedSteps {
 
 	/// For a run that core ends: each saved state. An open node gets no end.
 	void giveTheStates(List<OrderEntry> order, RunReports reports) {
-		new Walk(reports, OpenNodes.LEFT_TO_CORE, null, null, null).walk(order, CurrentRounds.NONE);
+		new Walk(reports, OpenNodes.LEFT_TO_CORE, Map.of(), Map.of(), null, null, null).walk(order, CurrentRounds.NONE);
 	}
 
-	/// For a run that continues: its states, and its values into `data`. A run with a lost request, a failure or an
-	/// open LOOP sends nothing more, so its open nodes end at `now`.
-	FinishedWork restore(List<OrderEntry> order, RunReports reports, ExecutionData data, RunConditions conditions,
-			Instant now) {
+	/// For a run that continues: its states, and its values into `data`. A run with a failure, also of a lost request,
+	/// sends nothing more, so its open nodes end here. `steps` saves each end that the file does not have.
+	FinishedWork restore(List<OrderEntry> order, Map<String, WorkflowNode> nodes, RunReports reports,
+			ExecutionData data, RunConditions conditions, RunSteps steps) {
+		boolean fails = !failures.isEmpty()
+				|| state.steps().stream().anyMatch(step -> isLost(step) && failsTheRun(step, nodes.get(step.alias())));
 		List<ReportedError> stopping = new ArrayList<>(failures);
-		state.steps().stream().filter(SavedSteps::isLost).forEach(step -> stopping.add(lost(step)));
-		// This process cannot continue an open LOOP. With another reason, that one stays the only error.
-		if (stopping.isEmpty() && state.steps().stream().anyMatch(SavedSteps::isOpenLoop)) {
-			stopping.add(StopSign.errorOfAnEndedProcess());
+		List<ReportedError> accepted = new ArrayList<>(acceptedErrors);
+		Map<NodeInRounds, ErrorsOfANode> failedNow = new HashMap<>();
+		for (SavedStep step : state.steps()) {
+			if (isFinished(step) || !endsAsFailed(step, nodes, fails)) {
+				continue;
+			}
+			ErrorsOfANode errors = new ErrorsOfANode(errorsAtRestoreOf(step),
+					nodes.get(step.alias()).onError() == OnError.CONTINUE);
+			failedNow.put(new NodeInRounds(step.alias(), numbersOf(step.rounds())), errors);
+			(errors.accepted() ? accepted : stopping).addAll(errors.errors());
 		}
-		Walk walk = stopping.isEmpty() ? new Walk(reports, OpenNodes.EXECUTED_AGAIN, data, conditions, now)
-				: new Walk(reports, OpenNodes.ENDED, null, null, now);
+		Walk walk = new Walk(reports, fails ? OpenNodes.ENDED : OpenNodes.EXECUTED_AGAIN, nodes, failedNow,
+				fails ? null : data, fails ? null : conditions, steps);
 		walk.walk(order, CurrentRounds.NONE);
-		return new FinishedWork(walk.finished, walk.branches, stopping, acceptedErrors);
+		return new FinishedWork(walk.finished, walk.branches, stopping, accepted, walk.loops);
 	}
 
-	/// Each open node keeps its number, so that its next save replaces its row.
+	/// `NONE` for a node that the earlier process did not start, and for one that it ended.
+	NodeProgress progressOf(NodeInRounds node) {
+		SavedStep step = steps.get(node);
+		return step == null || isFinished(step) ? NodeProgress.NONE : progressOf(step);
+	}
+
+	/// `null` also for a node that the earlier process did not start, and for one that it ended.
+	@Nullable String calculatedValuesOf(NodeInRounds node) {
+		SavedStep step = steps.get(node);
+		byte[] calculated = step == null || isFinished(step) ? null : step.progress().calculated();
+		return calculated == null ? null : textOf(step.number(), calculated);
+	}
+
+	/// Each open node keeps its number, so that its next save changes its row.
 	Map<NodeInRounds, Long> openSteps() {
 		Map<NodeInRounds, Long> open = new HashMap<>();
 		steps.forEach((node, step) -> {
@@ -117,14 +150,76 @@ final class SavedSteps {
 		return step.openRequest() && !isFinished(step);
 	}
 
-	private static boolean isOpenLoop(SavedStep step) {
-		return step.loopRounds() != null && !isFinished(step);
+	/// A lost request that has no try left and that no `onError` continues.
+	private boolean failsTheRun(SavedStep step, WorkflowNode node) {
+		NodeSplit split = node.split();
+		return !progressOf(step).canTryAgain(node.retry()) && node.onError() == OnError.STOP
+				&& (split == null || split.onError() == OnError.STOP);
 	}
 
-	private static ReportedError lost(SavedStep step) {
-		String alias = step.alias();
-		return new ReportedError(alias, NodePath.of(alias), NodeErrorCode.REQUEST_LOST.text(), null, null, null, null,
-				null, null, null, RequestMessages.ofALostRequest(alias), numbersOf(step.rounds()));
+	/// Whether the restore gives an open node its end. Each other node executes again or stays open.
+	private boolean endsAsFailed(SavedStep step, Map<String, WorkflowNode> nodes, boolean fails) {
+		if (fails) {
+			// A node keeps its failed requests after a stop, also the one of a try before a wait.
+			return isLost(step) || step.progress().failed() > 0 || step.progress().tries().error() != null;
+		}
+		if (!isLost(step)) {
+			return false;
+		}
+		WorkflowNode node = nodes.get(step.alias());
+		// The flow executes a node with `split` again when a later request or a later node needs it.
+		return !node.isDivided() && !progressOf(step).canTryAgain(node.retry());
+	}
+
+	private List<ReportedError> errorsAtRestoreOf(SavedStep step) {
+		NodeProgress progress = progressOf(step);
+		List<ReportedError> errors = new ArrayList<>();
+		progress.requests()
+			.errors()
+			.forEach(part -> errors.add(RequestNodes.errorOf(step.alias(), part).inRounds(numbersOf(step.rounds()))));
+		FailedPart open = progress.openFailure(step.alias(), NodePath.of(step.alias()));
+		if (open != null) {
+			errors.add(errorOfTheOpenRequest(step, progress, open));
+		}
+		return errors;
+	}
+
+	/// Not `RequestNodes.errorOf`, because only a node with a divided list names the request.
+	private static ReportedError errorOfTheOpenRequest(SavedStep step, NodeProgress progress, FailedPart failure) {
+		Integer request = step.progress().requests() == null ? null
+				: progress.requests().done() + progress.requests().failed();
+		return new ReportedError(step.alias(), failure.path(), failure.code().text(), null, null, null, null,
+				failure.step(), failure.statusCode(), null, failure.message(), numbersOf(step.rounds()), request, null);
+	}
+
+	private NodeProgress progressOf(SavedStep step) {
+		SavedProgress saved = step.progress();
+		SavedTries tries = saved.tries();
+		byte[] errors = saved.errors();
+		byte[] last = tries.error();
+		return new NodeProgress(step.openRequest(),
+				new NodeProgress.Tries(tries.failed(), tries.repeats(), remainingWaitOf(tries),
+						last == null ? null : partsOf(step.number(), last).getFirst(), tries.statusCode()),
+				new NodeProgress.Requests(saved.done(), saved.failed(),
+						errors == null ? List.of() : partsOf(step.number(), errors), saved.loginFailed()));
+	}
+
+	private List<FailedPart> partsOf(long step, byte[] encrypted) {
+		return SavedErrors.partsOf(cipher.decrypt(step, encrypted));
+	}
+
+	private @Nullable Duration remainingWaitOf(SavedTries tries) {
+		Instant end = tries.waitEnd();
+		Duration full = tries.waitLength();
+		if (end == null || full == null) {
+			return null;
+		}
+		Duration left = Duration.between(clock.instant(), end);
+		if (left.isNegative()) {
+			return Duration.ZERO;
+		}
+		// Not more than the full length, because the clock of the host can go back.
+		return left.compareTo(full) > 0 ? full : left;
 	}
 
 	private static List<Integer> numbersOf(List<Round> rounds) {
@@ -136,9 +231,15 @@ final class SavedSteps {
 		return errors == null ? List.of() : SavedErrors.errorsOf(cipher.decrypt(step.number(), errors));
 	}
 
-	private SavedText textOf(long step, SavedValue value) {
-		return new SavedText(value.rounds().size(),
-				new String(cipher.decrypt(step, value.value()), StandardCharsets.UTF_8));
+	private String textOf(long step, byte[] encrypted) {
+		return new String(cipher.decrypt(step, encrypted), StandardCharsets.UTF_8);
+	}
+
+	/// A stream, so that only 1 text is in the memory before the run keeps its value.
+	private Stream<SavedText> textsOf(SavedStep step) {
+		return step.values()
+			.stream()
+			.map(value -> new SavedText(value.rounds().size(), textOf(step.number(), value.value())));
 	}
 
 	/// What the walk does with a node that started and did not end.
@@ -155,26 +256,38 @@ final class SavedSteps {
 
 		private final OpenNodes openNodes;
 
+		/// Only for a run that continues, for the LOOPs that it executes again.
+		private final Map<String, WorkflowNode> nodes;
+
+		/// The open nodes that get their end here, as failed, with their errors.
+		private final Map<NodeInRounds, ErrorsOfANode> failedNow;
+
 		/// `null` when the run sends nothing more, so it needs no value.
 		private final @Nullable ExecutionData data;
 
 		private final @Nullable RunConditions conditions;
 
-		private final @Nullable Instant now;
+		/// `null` for a run that core ends, which saves nothing.
+		private final @Nullable RunSteps runSteps;
 
 		private final Set<NodeInRounds> finished = new HashSet<>();
 
 		private final Map<NodeInRounds, IfBranch> branches = new HashMap<>();
 
+		private final Map<NodeInRounds, FinishedWork.OpenLoop> loops = new HashMap<>();
+
 		private final Pauses pauses = new Pauses();
 
-		Walk(RunReports reports, OpenNodes openNodes, @Nullable ExecutionData data,
-				@Nullable RunConditions conditions, @Nullable Instant now) {
+		Walk(RunReports reports, OpenNodes openNodes, Map<String, WorkflowNode> nodes,
+				Map<NodeInRounds, ErrorsOfANode> failedNow, @Nullable ExecutionData data,
+				@Nullable RunConditions conditions, @Nullable RunSteps runSteps) {
 			this.reports = reports;
 			this.openNodes = openNodes;
+			this.nodes = nodes;
+			this.failedNow = failedNow;
 			this.data = data;
 			this.conditions = conditions;
-			this.now = now;
+			this.runSteps = runSteps;
 		}
 
 		void walk(List<OrderEntry> entries, CurrentRounds rounds) {
@@ -182,7 +295,7 @@ final class SavedSteps {
 				NodeInRounds node = new NodeInRounds(entry.alias(), rounds.numbers());
 				SavedStep step = steps.get(node);
 				// A node without a step did not start, and no node in its block did.
-				if (step != null && (isFinished(step) || openNodes != OpenNodes.EXECUTED_AGAIN)) {
+				if (step != null) {
 					give(entry, node, step, rounds);
 				}
 				pauses.letOtherRunsWork();
@@ -190,26 +303,34 @@ final class SavedSteps {
 		}
 
 		private void give(OrderEntry entry, NodeInRounds node, SavedStep step, CurrentRounds rounds) {
-			if (isFinished(step)) {
+			if (!isFinished(step) && !failedNow.containsKey(node) && openNodes == OpenNodes.EXECUTED_AGAIN
+					&& step.loopRounds() == null) {
+				// The flow executes it again. Only a divided list has values of this node already.
+				if (data != null && step.progress().requests() != null) {
+					data.requestsContinued(node.alias(), node.rounds(), textsOf(step));
+				}
+				return;
+			}
+			if (isFinished(step) || failedNow.containsKey(node)) {
 				finished.add(node);
 			}
 			reports.nodeStarted(run, entry.alias(), rounds, step.startedAt());
 			switch (entry) {
 				case OrderEntry.Step _, OrderEntry.Script _ -> {
 					restoreValues(step, node);
-					end(step, rounds);
+					end(step, node, rounds);
 				}
 				case OrderEntry.If decision -> giveIf(decision, node, step, rounds);
 				case OrderEntry.Parallel parallel -> {
-					end(step, rounds);
+					end(step, node, rounds);
 					parallel.branches().forEach(branch -> walk(branch, rounds));
 				}
-				case OrderEntry.Loop loop -> giveLoop(loop, step, rounds);
+				case OrderEntry.Loop loop -> giveLoop(loop, node, step, rounds);
 			}
 		}
 
 		private void giveIf(OrderEntry.If decision, NodeInRounds node, SavedStep step, CurrentRounds rounds) {
-			end(step, rounds);
+			end(step, node, rounds);
 			IfBranch branch = step.end() == null ? null : step.end().report().branch();
 			if (branch == null) {
 				return;
@@ -221,26 +342,42 @@ final class SavedSteps {
 			walk(branch == IfBranch.THEN ? decision.then() : decision.otherwise(), rounds);
 		}
 
-		private void giveLoop(OrderEntry.Loop loop, SavedStep step, CurrentRounds around) {
+		private void giveLoop(OrderEntry.Loop loop, NodeInRounds node, SavedStep step, CurrentRounds around) {
 			Integer number = step.loopRounds();
+			boolean continued = !isFinished(step) && openNodes == OpenNodes.EXECUTED_AGAIN;
 			if (number != null) {
-				giveRounds(loop, step, around, number);
+				Set<Integer> ended = giveRounds(loop, step, around, number, continued);
+				if (continued) {
+					LoopStart.Rounds rounds = new LoopStart.Rounds(number, nodes.get(loop.alias()).concurrency());
+					loops.put(node, new FinishedWork.OpenLoop(rounds, ended));
+				}
 			}
-			end(step, around);
+			if (!continued) {
+				end(step, node, around);
+			}
 		}
 
-		private void giveRounds(OrderEntry.Loop loop, SavedStep step, CurrentRounds around, int number) {
+		private Set<Integer> giveRounds(OrderEntry.Loop loop, SavedStep step, CurrentRounds around, int number,
+				boolean continued) {
 			String alias = loop.alias();
 			reports.loopHasRounds(run, alias, around, number);
 			if (data != null) {
-				data.loopRestored(alias, around.numbers(), number);
+				if (continued) {
+					// The 1 value of a LOOP that did not end is its list.
+					textsOf(step).forEach(list -> data.loopContinued(alias, around.numbers(), list));
+				}
+				else {
+					data.loopRestored(alias, around.numbers(), number);
+				}
 			}
+			Set<Integer> endedRounds = new HashSet<>();
 			for (int i = 0; i < number; i++) {
 				CurrentRounds round = around.inRound(alias, i);
 				walk(loop.body(), round);
 				List<Round> ended = new ArrayList<>(step.rounds());
 				ended.add(new Round(alias, i));
 				if (state.endedRounds().contains(ended)) {
+					endedRounds.add(i);
 					if (data != null) {
 						data.roundEnded(alias, round.numbers());
 					}
@@ -248,39 +385,52 @@ final class SavedSteps {
 				}
 				pauses.letOtherRunsWork();
 			}
-			if (data != null) {
+			if (data != null && !continued) {
 				data.loopEnded(alias, around.numbers());
 			}
+			return endedRounds;
 		}
 
-		/// Only for a finished step, because the walk of a run that continues gives no other one.
+		/// Only for a node that the flow does not execute again.
 		private void restoreValues(SavedStep step, NodeInRounds node) {
 			if (data == null) {
 				return;
 			}
-			data.nodeRestored(node.alias(), node.rounds(),
-					step.values().stream().map(value -> textOf(step.number(), value)));
+			if (failedNow.containsKey(node)) {
+				data.nodeLost(node.alias(), node.rounds(), textsOf(step));
+				return;
+			}
+			data.nodeRestored(node.alias(), node.rounds(), textsOf(step));
 			RequestCounts requests = step.end().report().requests();
 			if (requests != null) {
 				data.requestsRestored(node.alias(), node.rounds(), requests.done() + requests.failed());
 			}
 		}
 
-		private void end(SavedStep step, CurrentRounds rounds) {
+		/// After [#restoreValues], because a new end saves the values that the run keeps from the node.
+		private void end(SavedStep step, NodeInRounds node, CurrentRounds rounds) {
+			ErrorsOfANode failure = failedNow.get(node);
 			SavedEnd end = step.end();
-			if (openNodes == OpenNodes.ENDED && isLost(step)) {
-				reports.nodeEnded(endOf(step, NodeEndState.FAILED, rounds), now);
-			}
-			else if (end != null) {
+			if (failure == null && end != null) {
 				reports.nodeEnded(end.report(), end.at());
 			}
-			else if (openNodes == OpenNodes.ENDED) {
-				reports.nodeEnded(endOf(step, NodeEndState.STOPPED, rounds), now);
+			else if (failure != null || openNodes == OpenNodes.ENDED) {
+				NodeEndState endState = failure == null ? NodeEndState.STOPPED : NodeEndState.FAILED;
+				runSteps.saveAndReport(endOf(step, endState, rounds), null, failure, data != null);
 			}
 		}
 
+		/// The end of a node that the file has no end of, from its progress.
 		private NodeEndReport endOf(SavedStep step, NodeEndState endState, CurrentRounds rounds) {
-			return new NodeEndReport(run, step.alias(), endState, null, null, rounds);
+			SavedProgress progress = step.progress();
+			Integer total = progress.requests();
+			int openAndFailed = isLost(step) || progress.tries().error() != null ? 1 : 0;
+			RequestCounts requests = total == null ? null
+					: new RequestCounts(total, progress.done(), progress.failed() + openAndFailed);
+			// A node with a divided list has no status code.
+			Integer statusCode = total == null ? progress.tries().statusCode() : null;
+			return new NodeEndReport(run, step.alias(), endState, statusCode, null, rounds, progressOf(step).repeats(),
+					requests);
 		}
 
 	}

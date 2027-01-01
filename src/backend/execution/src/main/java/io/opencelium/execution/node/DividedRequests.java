@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.function.ObjIntConsumer;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunEndReport;
@@ -26,6 +29,8 @@ final class DividedRequests {
 
 	private final RequestResults results;
 
+	private final ObjIntConsumer<NodeProgress.Requests> afterEach;
+
 	private final List<FailedPart> errors = new ArrayList<>();
 
 	private int done;
@@ -36,21 +41,31 @@ final class DividedRequests {
 
 	private boolean loginFailed;
 
-	DividedRequests(FilledDividedNode node, RunStop stop, RequestResults results) {
+	/// `earlier` has the requests that an earlier process of the run ended. `afterEach` gets all ended requests and the
+	/// number of the last one, after its result went to `results`.
+	DividedRequests(FilledDividedNode node, RunStop stop, RequestResults results, NodeProgress.Requests earlier,
+			ObjIntConsumer<NodeProgress.Requests> afterEach) {
 		this.node = node;
 		this.stop = stop;
 		this.results = results;
+		this.afterEach = afterEach;
+		this.done = earlier.done();
+		this.failed = earlier.failed();
+		this.errors.addAll(earlier.errors());
+		this.loginFailed = earlier.loginFailed();
+		this.wentOut = done > 0 || errors.stream().anyMatch(error -> error.code() != NodeErrorCode.ELEMENT_TOO_LARGE);
 	}
 
 	/// Only 1 time for each object. `request` gets the body of 1 request, and `true` when an earlier one went out.
 	NodeResult send(BiFunction<Object, Boolean, NodeResult> request) {
 		DividedList list = node.list();
 		Object body = node.node().fields().body();
-		for (int number = 0; number < node.parts().size(); number++) {
+		// The first check is for a list that an earlier process ended with its last result.
+		for (int number = done + failed; number < node.parts().size() && !isOver(); number++) {
 			DividedList.Part part = node.parts().get(number);
 			if (part.tooLarge()) {
 				fail(tooLarge(number, part));
-				results.requestEnded(number, new FilledRequest(Map.of()), null, true);
+				ended(number, new FilledRequest(Map.of()), null, true);
 			}
 			else if (stop.preventsTheNextRequest()) {
 				return stopped();
@@ -62,14 +77,14 @@ final class DividedRequests {
 					case NodeResult.Done answered -> {
 						done++;
 						wentOut = true;
-						results.requestEnded(number, filledRequestOf(part), answered.response(), false);
+						ended(number, filledRequestOf(part), answered.response(), false);
 					}
 					case NodeResult.FailedRequest ofTheRequest -> {
 						wentOut = true;
 						loginFailed = isAFailedLogin(ofTheRequest);
 						fail(partOf(number, ofTheRequest));
 						ReceivedResponse response = ofTheRequest.readableResponse().orElse(null);
-						results.requestEnded(number, filledRequestOf(part), response, true);
+						ended(number, filledRequestOf(part), response, true);
 					}
 					case NodeResult.Stopped _ -> {
 						// Only this look counts the repeat or the step that the stop prevented.
@@ -83,11 +98,17 @@ final class DividedRequests {
 						throw new IllegalStateException("1 request of a list has no list of its own.");
 				}
 			}
-			if (loginFailed || failed > 0 && list.split().onError() == OnError.STOP) {
-				break;
-			}
 		}
 		return divided();
+	}
+
+	private boolean isOver() {
+		return loginFailed || failed > 0 && node.list().split().onError() == OnError.STOP;
+	}
+
+	private void ended(int number, FilledRequest request, @Nullable ReceivedResponse response, boolean asFailed) {
+		results.requestEnded(number, request, response, asFailed);
+		afterEach.accept(new NodeProgress.Requests(done, failed, errors, loginFailed), number);
 	}
 
 	private FilledRequest filledRequestOf(DividedList.Part part) {

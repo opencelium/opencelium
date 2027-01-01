@@ -168,12 +168,58 @@ public final class ExecutionData implements AutoCloseable {
 	 */
 	public void nodeRestored(String alias, List<Integer> rounds, Stream<SavedText> saved) {
 		values.endReads(alias, rounds);
-		saved.forEach(text -> values.restore(alias, rounds, SavedResult.valueOf(text, evaluations::keep)));
+		restore(alias, rounds, saved);
 	}
 
 	/** After {@link #nodeRestored} of a node with a divided list, as {@link #dividedNodeEnded} does. */
 	public void requestsRestored(String alias, List<Integer> rounds, int requests) {
 		values.endRequests(alias, rounds, requests);
+	}
+
+	/**
+	 * For a LOOP that an earlier process of the run started and did not end: it starts with the list that
+	 * {@link #listToSave} gave then.
+	 */
+	public void loopContinued(String loop, List<Integer> rounds, SavedText list) {
+		values.endReads(loop, rounds);
+		values.startLoop(loop, rounds, SavedResult.elementsOf(list));
+	}
+
+	/**
+	 * For a node with a divided list that continues: the run keeps each value that {@link #textsOfARequest} gave for the
+	 * requests of an earlier process. The reads of the node end only with its end.
+	 */
+	public void requestsContinued(String alias, List<Integer> rounds, Stream<SavedText> saved) {
+		restore(alias, rounds, saved);
+	}
+
+	/**
+	 * For a node that continues after a lost request: it failed without a response, and the run keeps each value that
+	 * {@link #requestTextsToSave} gave before the request went out.
+	 */
+	public void nodeLost(String alias, List<Integer> rounds, Stream<SavedText> request) {
+		RequestPart none = new RequestPart.None();
+		values.endReads(alias, rounds);
+		values.keep(alias, rounds, results.read(readsOf(alias, rounds, false), new NodeRequest(none, none, none, none),
+				Optional.empty(), true));
+		restore(alias, rounds, request);
+	}
+
+	private void restore(String alias, List<Integer> rounds, Stream<SavedText> saved) {
+		saved.forEach(text -> values.restore(alias, rounds, SavedResult.valueOf(text, evaluations::keep)));
+	}
+
+	private Map<DataKey, NodeData> readsOf(String alias, List<Integer> rounds, boolean ofTheRequest) {
+		Map<DataKey, NodeData> reads = new HashMap<>(values.readsOf(alias, rounds));
+		reads.values().removeIf(data -> isOfTheRequest(data) != ofTheRequest);
+		return reads;
+	}
+
+	private static boolean isOfTheRequest(NodeData data) {
+		return switch (data.part()) {
+			case REQUEST_PATH, REQUEST_QUERY, REQUEST_HEADER, REQUEST_BODY -> true;
+			case RESPONSE_STATUS, RESPONSE_HEADER, RESPONSE_BODY, FAILED -> false;
+		};
 	}
 
 	/** For a LOOP that an earlier process of the run ended: no later node reads its elements. */
@@ -188,6 +234,25 @@ public final class ExecutionData implements AutoCloseable {
 	 */
 	public Stream<SavedText> textsToSave(String alias, List<Integer> rounds) {
 		return values.keptOf(alias, rounds).stream().map(SavedResult::of);
+	}
+
+	/** As {@link #textsToSave}, for the values of 1 request of a divided list after {@link #requestEnded}. */
+	public Stream<SavedText> textsOfARequest(String alias, List<Integer> rounds, int number) {
+		return values.keptOfARequest(alias, rounds, number).stream().map(SavedResult::of);
+	}
+
+	/**
+	 * What the later nodes read from the request of a node that did not end, so that the caller can save it: the request
+	 * can get lost. The run keeps nothing of it here.
+	 */
+	public List<SavedText> requestTextsToSave(String alias, List<Integer> rounds, NodeRequest request) {
+		Map<DataKey, KeptResult> found = results.read(readsOf(alias, rounds, true), request, Optional.empty(), false);
+		try {
+			return values.asKept(alias, rounds, found).stream().map(SavedResult::of).toList();
+		}
+		finally {
+			found.values().forEach(SelectedResults::close);
+		}
 	}
 
 	/** The elements of a LOOP that has started, so that the caller can save them. */

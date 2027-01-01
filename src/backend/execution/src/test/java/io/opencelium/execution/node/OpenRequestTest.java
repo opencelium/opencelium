@@ -1,6 +1,7 @@
 package io.opencelium.execution.node;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +23,8 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.engine.SavedRunAnswer.Continue;
+import io.opencelium.execution.engine.SavedRunAnswer.End;
 import io.opencelium.execution.testsupport.fixture.EngineWithAWorkingFile;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -114,6 +117,71 @@ class OpenRequestTest {
 					"node-ended createCI_1 failed null", "node-started sendReport_1", "node-ended sendReport_1 done 200"),
 					next.reports().steps());
 			assertEquals(List.of("GET /reports"), next.requests());
+		}
+	}
+
+	/// The second process ended the node with the lost request, and it crashed during the next one.
+	@Test
+	void theNodeKeepsItsErrorAndItsEndTimeAndItsValuesWhenTheProcessCrashesAgainAfterTheLostRequestOfAContinue() {
+		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "%s/held", "onError": "continue",
+					  "request": { "body": { "title": "Printer" } } }""".formatted(engine.url()))
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "GET", "url": "%s/reports",
+					  "request": { "query": { "title": "{#createCI_1.rq.body.$.title}", "failed": "{#createCI_1.failed}" } } }"""
+				.formatted(engine.url()))
+			.jobMessage());
+
+		try (EngineWithAWorkingFile third = engine.nextProcess(crashOfTheSecondProcessDuringTheReport())) {
+			third.clock().moveTo(Instant.parse("2030-01-02T02:10:00Z"));
+			RunEndReport end = third.continueToTheEnd();
+
+			assertEquals(RunEndState.COMPLETED, end.state());
+			assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			assertEquals(List.of("GET /reports?title=Printer&failed=true"), third.requests());
+			assertEquals(List.of("node-ended createCI_1 2030-01-02T02:01:00Z"),
+					third.reports().times().stream().filter(time -> time.startsWith("node-ended createCI_1")).toList());
+		}
+	}
+
+	@Test
+	void theStoppedRunHasTheLostRequestWhenTheProcessCrashesAgainAfterTheLostRequestOfAContinue() {
+		engine.startUntilTheHeldRequest(aPostWith("\"onError\": \"continue\""));
+
+		try (EngineWithAWorkingFile third = engine.nextProcess(crashOfTheSecondProcessDuringTheReport())) {
+			third.answerEachSavedRun(new End(RunEndState.STOPPED, List.of()));
+			RunEndReport end = third.awaitTheEnd();
+
+			assertEquals(RunEndState.STOPPED, end.state());
+			assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			assertEquals(List.of("run-started createCI_1 sendReport_1", "node-started createCI_1",
+					"node-ended createCI_1 failed null", "node-started sendReport_1"), third.reports().steps());
+		}
+	}
+
+	/// The second process failed the run at the restore, and it crashed before core confirmed the end.
+	@Test
+	void theFailedRunKeepsTheEndTimeOfTheLostRequestWhenTheProcessCrashesAgainBeforeTheConfirmation() {
+		engine.startUntilTheHeldRequest(aPostWith("\"onError\": \"stop\""));
+		Path files = WorkingFileCopy.of(dataDirectory, copies).directory();
+
+		try (EngineWithAWorkingFile second = engine.nextProcess(files)) {
+			second.clock().moveTo(Instant.parse("2030-01-02T02:01:00Z"));
+			second.continueToTheEnd();
+			try (EngineWithAWorkingFile third = engine.nextProcess(WorkingFileCopy.of(files, copies).directory())) {
+				third.clock().moveTo(Instant.parse("2030-01-02T02:10:00Z"));
+				RunEndReport end = third.continueToTheEnd();
+
+				assertEquals(RunEndState.FAILED, end.state());
+				assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+				assertEquals(List.of(), third.requests());
+				assertEquals(List.of("node-ended createCI_1 2030-01-02T02:01:00Z"), third.reports()
+					.times()
+					.stream()
+					.filter(time -> time.startsWith("node-ended createCI_1"))
+					.toList());
+			}
 		}
 	}
 
@@ -419,6 +487,25 @@ class OpenRequestTest {
 					{ "type": "request", "method": "%s", "url": "%s%s" }""".formatted(method, engine.url(), path))
 			.withNode("sendReport_1", NodeFixture.getOf(engine.url() + "/reports"))
 			.jobMessage();
+	}
+
+	/// Gives the files of this crash, which comes 1 minute after the start of the first process.
+	private Path crashOfTheSecondProcessDuringTheReport() {
+		Path files = WorkingFileCopy.of(dataDirectory, copies).directory();
+		StopPoint report = new StopPoint();
+		try (EngineWithAWorkingFile second = engine.nextProcess(files)) {
+			second.duringTheRequestTo("/reports", report);
+			second.clock().moveTo(Instant.parse("2030-01-02T02:01:00Z"));
+			second.answerEachSavedRun(new Continue());
+			report.awaitTheThread();
+			Path ofTheCrash = WorkingFileCopy.of(files, copies).directory();
+			report.letItGoOn();
+			second.awaitTheEnd();
+			return ofTheCrash;
+		}
+		finally {
+			report.letItGoOn();
+		}
 	}
 
 	private EngineWithAWorkingFile theNextProcess() {

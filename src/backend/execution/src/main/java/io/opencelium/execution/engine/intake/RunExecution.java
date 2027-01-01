@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -97,9 +99,10 @@ public final class RunExecution {
 					stop.stopAfter(new LongestRunTime(clock,
 							Duration.ofSeconds(message.settings().maxDurationSeconds())));
 					SavedValueCipher cipher = new SavedValueCipher(message.run(), opened.key());
-					SavedSteps earlier = saved.map(state -> new SavedSteps(message.run(), state, cipher)).orElse(null);
-					RunSteps steps = new RunSteps(message.run(), reports, workingFile, cipher, data, inputs, stop, clock,
-							earlier);
+					SavedSteps earlier = saved.map(state -> new SavedSteps(message.run(), state, cipher, clock))
+						.orElse(null);
+					RunSteps steps = new RunSteps(message.run(), reports, workingFile, cipher, data, inputs, ready, stop,
+							clock, earlier);
 					NodeExecution requestNodes = new RequestNodes(nodes.savingOpenRequestsIn(steps), ready, scripts,
 							data, stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
@@ -116,7 +119,9 @@ public final class RunExecution {
 						started = true;
 					}
 					else {
-						flow.skip(earlier.restore(message.order(), reports, data, runConditions, steps.now()));
+						flow.skip(earlier.restore(message.order(),
+								workflow.stream().collect(Collectors.toMap(WorkflowNode::alias, Function.identity())),
+								reports, data, runConditions, steps));
 					}
 					end = flow.walk(message.order());
 				}

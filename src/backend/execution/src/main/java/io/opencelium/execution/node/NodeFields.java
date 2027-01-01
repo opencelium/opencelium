@@ -280,8 +280,13 @@ final class NodeFields {
 		return OpenValue.isIn(valuesOfTheFields());
 	}
 
+	/** In the order of the fields, which is the same in each process of a run. */
+	List<OpenValue> openValues() {
+		return OpenValue.allIn(valuesOfTheFields());
+	}
+
 	List<WorkflowReference> references() {
-		return OpenValue.allIn(valuesOfTheFields()).stream().flatMap(open -> open.references().stream()).toList();
+		return openValues().stream().flatMap(open -> open.references().stream()).toList();
 	}
 
 	Map<String, Set<String>> secretVariables() {

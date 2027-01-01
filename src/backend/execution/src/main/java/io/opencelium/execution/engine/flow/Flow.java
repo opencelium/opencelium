@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -111,7 +112,7 @@ public final class Flow {
 				case OrderEntry.If decision -> ended ? executeTheBranch(decision, node, rounds, pauses)
 						: executeIf(decision, rounds, pauses);
 				case OrderEntry.Parallel parallel -> executeParallel(parallel, ended, rounds, pauses);
-				case OrderEntry.Loop loop -> ended || executeLoop(loop, rounds, pauses);
+				case OrderEntry.Loop loop -> ended || executeLoop(loop, node, rounds, pauses);
 			};
 			pauses.letOtherRunsWork();
 		}
@@ -252,15 +253,18 @@ public final class Flow {
 		return complete;
 	}
 
-	private boolean executeLoop(OrderEntry.Loop loop, CurrentRounds around, Pauses pauses) {
+	private boolean executeLoop(OrderEntry.Loop loop, NodeInRounds node, CurrentRounds around, Pauses pauses) {
 		String alias = loop.alias();
-		Optional<LoopStart.Rounds> rounds = loops.runsAScript(alias)
+		FinishedWork.OpenLoop earlier = finished.loops().get(node);
+		// A LOOP of an earlier process has its list, and the run reported its start already.
+		Optional<LoopStart.Rounds> rounds = earlier != null ? Optional.of(earlier.rounds()) : loops.runsAScript(alias)
 				? inAPlace(new NodePlace(openNodes, stop), () -> roundsOf(alias, around), Optional.empty())
 				: roundsOf(alias, around);
 		if (rounds.isEmpty()) {
 			return false;
 		}
-		boolean complete = executeRounds(loop, rounds.get(), around, pauses);
+		Set<Integer> ended = earlier == null ? Set.of() : earlier.ended();
+		boolean complete = executeRounds(loop, rounds.get(), ended, around, pauses);
 		loops.ended(alias, around.numbers());
 		if (complete) {
 			reportTheEnd(alias, NodeEndState.DONE, null, 0, null, around);
@@ -285,16 +289,21 @@ public final class Flow {
 		return Optional.empty();
 	}
 
-	private boolean executeRounds(OrderEntry.Loop loop, LoopStart.Rounds rounds, CurrentRounds around, Pauses pauses) {
+	private boolean executeRounds(OrderEntry.Loop loop, LoopStart.Rounds rounds, Set<Integer> ended,
+			CurrentRounds around, Pauses pauses) {
 		AtomicInteger next = new AtomicInteger();
-		Predicate<Pauses> walk = ownPauses -> executeTheNextRounds(loop, rounds.number(), next, around, ownPauses);
-		return walkTogether(Collections.nCopies(Math.min(rounds.number(), rounds.concurrency()), walk), pauses);
+		Predicate<Pauses> walk = ownPauses -> executeTheNextRounds(loop, rounds.number(), ended, next, around, ownPauses);
+		int open = rounds.number() - ended.size();
+		return walkTogether(Collections.nCopies(Math.min(open, rounds.concurrency()), walk), pauses);
 	}
 
-	private boolean executeTheNextRounds(OrderEntry.Loop loop, int rounds, AtomicInteger next, CurrentRounds around,
-			Pauses pauses) {
+	private boolean executeTheNextRounds(OrderEntry.Loop loop, int rounds, Set<Integer> ended, AtomicInteger next,
+			CurrentRounds around, Pauses pauses) {
 		boolean complete = true;
 		for (int number = next.getAndIncrement(); number < rounds; number = next.getAndIncrement()) {
+			if (ended.contains(number)) {
+				continue;
+			}
 			// Without this call, a run whose last entry is the LOOP would not know that the stop prevented a round.
 			// Only when a round remains, because a stop that prevents nothing does not change the end state of the run.
 			if (stop.preventsTheNextEntry()) {

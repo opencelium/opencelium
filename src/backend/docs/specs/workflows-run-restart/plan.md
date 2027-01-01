@@ -62,7 +62,7 @@ The manifest of `oc-app.jar` gets `Enable-Native-Access: ALL-UNNAMED`, because J
 
 - For `retry` and `split`, the file gets the calculated values, also with `GET`.
 - With `continue`, it gets the values of this request that later nodes read. A second calculation can give other values.
-- The result of each request of `split`, the end of a wait and the number of the repeats are also steps.
+- The result of a `split` request, the end of a wait, the number of repeats and the last error are also steps.
 
 **The reports** (`common.transport`): the engine gives the time of each step. A state needs no forced write, because the engine gives it again. The confirmation tells that the run record has an end state.
 

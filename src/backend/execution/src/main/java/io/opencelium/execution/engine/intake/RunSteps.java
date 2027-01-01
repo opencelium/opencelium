@@ -1,6 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
-import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
@@ -18,15 +18,21 @@ import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.SavedText;
 import io.opencelium.execution.engine.flow.ErrorsOfANode;
 import io.opencelium.execution.engine.flow.NodeInRounds;
 import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.node.FailedPart;
+import io.opencelium.execution.node.FilledRequest;
+import io.opencelium.execution.node.NodeProgress;
 import io.opencelium.execution.node.OpenRequests;
+import io.opencelium.execution.path.RunJson;
 import io.opencelium.execution.secrets.SavedValueCipher;
 import io.opencelium.execution.state.Round;
 import io.opencelium.execution.state.SavedEnd;
+import io.opencelium.execution.state.SavedTries;
 import io.opencelium.execution.state.SavedValue;
 import io.opencelium.execution.state.WorkingFile;
 
@@ -46,6 +52,8 @@ final class RunSteps implements RunReports, OpenRequests {
 
 	private final NodeInputs inputs;
 
+	private final Map<String, ReadyNode> requestNodes;
+
 	private final StopSign stop;
 
 	private final InstantSource clock;
@@ -55,17 +63,23 @@ final class RunSteps implements RunReports, OpenRequests {
 	/// By node and round: 1 node can be open in 2 rounds of a LOOP at the same time.
 	private final Map<NodeInRounds, Long> openNodes = new ConcurrentHashMap<>();
 
+	/// `null` for a run that did not start before.
+	private final @Nullable SavedSteps earlier;
+
 	/// `earlier` is `null` for a run that did not start before.
 	RunSteps(String run, RunReports reports, WorkingFile workingFile, SavedValueCipher cipher, ExecutionData data,
-			NodeInputs inputs, StopSign stop, InstantSource clock, @Nullable SavedSteps earlier) {
+			NodeInputs inputs, Map<String, ReadyNode> requestNodes, StopSign stop, InstantSource clock,
+			@Nullable SavedSteps earlier) {
 		this.run = run;
 		this.reports = reports;
 		this.workingFile = workingFile;
 		this.cipher = cipher;
 		this.data = data;
 		this.inputs = inputs;
+		this.requestNodes = requestNodes;
 		this.stop = stop;
 		this.clock = clock;
+		this.earlier = earlier;
 		if (earlier != null) {
 			openNodes.putAll(earlier.openSteps());
 			lastStep.set(earlier.lastNumber());
@@ -118,14 +132,21 @@ final class RunSteps implements RunReports, OpenRequests {
 
 	@Override
 	public void nodeEnded(NodeEndReport end, @Nullable Instant at) {
+		saveAndReport(end, at, null, true);
+	}
+
+	/// `restored` has the errors of a node that the restore ends, because the stop sign gets them only later. A run that
+	/// fails at the restore keeps no values, and its `data` does not have each LOOP, so it must not ask for them.
+	void saveAndReport(NodeEndReport end, @Nullable Instant at, @Nullable ErrorsOfANode restored, boolean keepsValues) {
 		Instant time = timeOf(at);
 		if (savesSteps()) {
 			List<Integer> numbers = end.rounds().numbers();
 			long step = openNodes.remove(new NodeInRounds(end.alias(), numbers));
-			saveWithTheKey(() -> workingFile.saveEnd(step, savedEndOf(step, end, time), data
-				.textsToSave(end.alias(), numbers)
-				.map(text -> encrypted(step, end.alias(), numbers, text))
-				.toList()));
+			saveWithTheKey(() -> workingFile.saveEnd(step, savedEndOf(step, end, time, restored),
+					!keepsValues ? List.of()
+							: data.textsToSave(end.alias(), numbers)
+								.map(text -> encrypted(step, end.alias(), numbers, text))
+								.toList()));
 		}
 		reports.nodeEnded(end, time);
 	}
@@ -136,14 +157,70 @@ final class RunSteps implements RunReports, OpenRequests {
 	}
 
 	@Override
-	public void goesOut(String alias, List<Integer> round) {
+	public void goesOut(String alias, List<Integer> round, @Nullable FilledRequest request) {
+		long step = openNodes.get(new NodeInRounds(alias, round));
+		// When the request of a node that continues gets lost, the later nodes read what went out. Before the mark,
+		// whose write also puts these values on the disk.
+		if (request != null && requestNodes.get(alias).onError() == OnError.CONTINUE && savesSteps()) {
+			saveWithTheKey(() -> workingFile.saveRequestValues(run, step,
+					data.requestTextsToSave(alias, round, RequestNodes.requestOf(request))
+						.stream()
+						.map(text -> encrypted(step, alias, round, text))
+						.toList()));
+		}
 		// Also after the end of the run at the end of the process: without the mark, a later process sends it again.
-		workingFile.saveOpenRequest(run, openNodes.get(new NodeInRounds(alias, round)), true);
+		workingFile.saveOpenRequest(run, step, true);
 	}
 
 	@Override
 	public void failed(String alias, List<Integer> round) {
 		workingFile.saveOpenRequest(run, openNodes.get(new NodeInRounds(alias, round)), false);
+	}
+
+	@Override
+	public NodeProgress progressOf(String alias, List<Integer> round) {
+		return earlier == null ? NodeProgress.NONE : earlier.progressOf(new NodeInRounds(alias, round));
+	}
+
+	@Override
+	public @Nullable String calculatedValuesOf(String alias, List<Integer> round) {
+		return earlier == null ? null : earlier.calculatedValuesOf(new NodeInRounds(alias, round));
+	}
+
+	@Override
+	public void calculated(String alias, List<Integer> round, String values, @Nullable Integer requests) {
+		if (savesSteps()) {
+			long step = openNodes.get(new NodeInRounds(alias, round));
+			saveWithTheKey(() -> workingFile.saveCalculated(run, step, cipher.encrypt(step, RunJson.utf8Of(values)),
+					requests));
+		}
+	}
+
+	@Override
+	public void tried(String alias, List<Integer> round, NodeProgress.Tries tries, boolean noneIsOpen) {
+		if (savesSteps()) {
+			long step = openNodes.get(new NodeInRounds(alias, round));
+			Duration length = tries.waitLength();
+			FailedPart error = tries.error();
+			saveWithTheKey(() -> workingFile.saveTries(run, step,
+					new SavedTries(tries.failed(), tries.repeats(), length == null ? null : clock.instant().plus(length),
+							length, error == null ? null : cipher.encrypt(step, SavedErrors.bytesOfParts(List.of(error))),
+							tries.statusCode()),
+					noneIsOpen));
+		}
+	}
+
+	@Override
+	public void requestEnded(String alias, List<Integer> round, int number, NodeProgress.Requests requests,
+			int repeats) {
+		if (savesSteps()) {
+			long step = openNodes.get(new NodeInRounds(alias, round));
+			saveWithTheKey(() -> workingFile.saveRequestEnd(run, step, requests.done(), requests.failed(),
+					requests.loginFailed(), cipher.encrypt(step, SavedErrors.bytesOfParts(requests.errors())), repeats,
+					data.textsOfARequest(alias, round, number)
+						.map(text -> encrypted(step, alias, round, text))
+						.toList()));
+		}
 	}
 
 	/// A run that ended at the end of the process has no open key.
@@ -164,26 +241,22 @@ final class RunSteps implements RunReports, OpenRequests {
 	}
 
 	/// In whole milliseconds, which the file keeps.
-	Instant now() {
-		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
-	}
-
 	private Instant timeOf(@Nullable Instant at) {
-		return at == null ? now() : at;
+		return at == null ? clock.instant().truncatedTo(ChronoUnit.MILLIS) : at;
 	}
 
-	private SavedEnd savedEndOf(long step, NodeEndReport end, Instant at) {
+	private SavedEnd savedEndOf(long step, NodeEndReport end, Instant at, @Nullable ErrorsOfANode restored) {
 		if (end.state() != NodeEndState.FAILED) {
 			return new SavedEnd(end, at, false, null);
 		}
-		ErrorsOfANode errors = stop.errorsOf(end.alias(), end.rounds().numbers());
+		ErrorsOfANode errors = restored != null ? restored : stop.errorsOf(end.alias(), end.rounds().numbers());
 		return new SavedEnd(end, at, errors.accepted(), cipher.encrypt(step, SavedErrors.bytesOf(errors.errors())));
 	}
 
 	private SavedValue encrypted(long step, String alias, List<Integer> numbers, SavedText text) {
 		return new SavedValue(
 				roundsOf(inputs.loopsAround(alias).subList(0, text.loops()), numbers.subList(0, text.loops())),
-				cipher.encrypt(step, text.text().getBytes(StandardCharsets.UTF_8)));
+				cipher.encrypt(step, RunJson.utf8Of(text.text())));
 	}
 
 	private static List<Round> roundsOf(List<String> loops, List<Integer> numbers) {

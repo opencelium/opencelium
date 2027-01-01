@@ -190,6 +190,7 @@ class NodeRepeatContinuationTest {
 			assertErrors(errors, "createCI_1 /draft/nodes/createCI_1 request-lost");
 			assertNamesTheTries(2, errors.getFirst().message());
 			assertEquals(1, next.reports().endOf("createCI_1").repeats(), "the repeats");
+			assertEquals(503, next.reports().endOf("createCI_1").statusCode(), "the status code of the first try");
 			assertEquals(laterRequest.isEmpty() ? List.of() : List.of(laterRequest), next.requests());
 		}
 		finally {
@@ -315,6 +316,44 @@ class NodeRepeatContinuationTest {
 		}
 	}
 
+	/// Without this error, nobody sees why the node waited.
+	@Test
+	void theNodeFailsWithTheErrorOfItsLastTryWhenTheUserStopsTheRunInTheContinuedWait() throws Exception {
+		answerObjectsWith(aResponse().withStatus(503));
+		engine.start(aRun("POST", aRetry(3, 300)));
+		engine.awaitTheRequests(1);
+		engine.startThePlannedStop().result();
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			RunEndReport end = stopInTheWait(next);
+
+			assertEquals(RunEndState.STOPPED, end.state());
+			assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 status-code");
+			assertEquals(503, end.errors().getFirst().statusCode());
+			assertEquals("node-ended createCI_1 failed 503", next.reports().steps().getLast());
+			assertEquals(List.of(), next.requests());
+		}
+	}
+
+	@Test
+	void theNodeFailsWithRequestLostWhenTheUserStopsTheRunInTheWaitAfterTheLostRequest() throws Exception {
+		StopPoint openRequest = holdTheRequest(1);
+		engine.start(aRun("POST", aRetry(3, 300)));
+		openRequest.awaitTheThread();
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			RunEndReport end = stopInTheWait(next);
+
+			assertEquals(RunEndState.STOPPED, end.state());
+			assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			assertEquals("node-ended createCI_1 failed null", next.reports().steps().getLast());
+			assertEquals(List.of(), next.requests());
+		}
+		finally {
+			openRequest.letItGoOn();
+		}
+	}
+
 	/// The engine saves no page, so the list starts again, and the lost request counts as 1 try.
 	@Test
 	void theNodeSendsItsListFromTheFirstPageWhenTheSecondPageOfAPostWasOpenAtTheCrash() {
@@ -348,6 +387,17 @@ class NodeRepeatContinuationTest {
 		finally {
 			secondPage.letItGoOn();
 		}
+	}
+
+	private static RunEndReport stopInTheWait(EngineWithAWorkingFile next) throws InterruptedException {
+		next.answerEachSavedRun(new Continue());
+		next.awaitTheStep("node-started createCI_1");
+		RunningCall<RunEndReport> end = RunningCall.start(next::awaitTheEnd);
+		assertTrue(end.staysOpenFor(Duration.ofMillis(500)), "the node waits for its next try");
+
+		next.stop(RUN);
+
+		return next.awaitTheEnd();
 	}
 
 	private void assertSentTheObjectWithTheToken(int times) {

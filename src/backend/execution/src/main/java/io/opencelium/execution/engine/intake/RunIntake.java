@@ -164,7 +164,7 @@ public final class RunIntake {
 			List<ReportedError> errors = reasons;
 			List<ReportedError> acceptedErrors = List.of();
 			if (saved.startedAt() != null) {
-				SavedSteps steps = new SavedSteps(run, saved, new SavedValueCipher(run, key));
+				SavedSteps steps = new SavedSteps(run, saved, new SavedValueCipher(run, key), clock);
 				reports.runStarted(run, aliases, saved.startedAt());
 				steps.giveTheStates(message.order(), reports);
 				errors = Stream.concat(reasons.stream(), steps.failures().stream()).toList();
