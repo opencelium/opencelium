@@ -1,7 +1,10 @@
-package io.opencelium.core.settings;
+package io.opencelium.core.workers.broker;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import io.opencelium.core.settings.SettingDefinition;
+import io.opencelium.core.settings.SettingType;
 
 /**
  * {@code core.dispatch} reads {@code broker.host} by its key: each run fails at its start while the setting has a
@@ -19,8 +22,8 @@ class BrokerSettings {
 
 	static final SettingDefinition USERNAME = new SettingDefinition("broker.username", SettingType.TEXT, null, 1, 255);
 
-	static final SettingDefinition PASSWORD = new SettingDefinition("broker.password", SettingType.SECRET, null, 1,
-			255);
+	static final SettingDefinition PASSWORD = new SettingDefinition("broker.password", SettingType.SECRET, null, 1, 255)
+			.withAddress(HOST.key(), PORT.key());
 
 	@Bean
 	SettingDefinition brokerHostSetting() {

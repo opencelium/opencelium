@@ -35,9 +35,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The build rules of this module: no {@code @Value}; no key material, because only the packages core.secrets of core
  * and execution.secrets of the execution module hold key material; no HTTP client, because only the request client of
  * the execution module makes one; no library of the script engine, because only the package execution.script.quickjs
- * uses them; no SQLite and no java.sql, because only the package execution.state uses them; and no script engine,
- * because only the package core.config.script of core makes it. Each rule passes on the classes of the module and
- * fails on a sample class that breaks it; the report of a failure names the rule and the class.
+ * uses them; no SQLite and no java.sql, because only the package execution.state uses them; no library of RabbitMQ,
+ * because only the package execution.transport.amqp uses it; and no script engine, because only the package
+ * core.config.script of core makes it. Each rule passes on the classes of the module and fails on a sample class that
+ * breaks it; the report of a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -103,6 +104,13 @@ class BuildRulesTest {
 		.as("SQLite and java.sql only in execution.state")
 		.because("another class can open the working file without its lock, or save a value that is not encrypted; use the"
 				+ " working file of execution.state");
+
+	static final ArchRule RABBITMQ_ONLY_IN_AMQP = noClasses().should()
+		.dependOnClassesThat()
+		.resideInAPackage("com.rabbitmq..")
+		.as("The library of RabbitMQ only in execution.transport.amqp")
+		.because("another class can connect with another TLS check, or with the default login of the library; use the"
+				+ " connection of execution.transport.amqp");
 
 	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
 			"the make of the script engine with QuickJS",
@@ -174,6 +182,17 @@ class BuildRulesTest {
 	@Test
 	void sqliteOnlyInStateFailsWhenAClassOpensADatabase() {
 		assertFails(SQLITE_ONLY_IN_STATE, "io.opencelium.buildrules.SqlSample");
+	}
+
+	@Test
+	void rabbitMqOnlyInAmqpPassesWhenTheCodeOfTheModuleIsImported() {
+		RABBITMQ_ONLY_IN_AMQP.check(MODULE);
+	}
+
+	/** The compiler of this module does not see the library, so the sample is a class of the library. */
+	@Test
+	void rabbitMqOnlyInAmqpFailsWhenAClassMakesAConnection() {
+		assertFails(RABBITMQ_ONLY_IN_AMQP, "com.rabbitmq.client.ConnectionFactory");
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

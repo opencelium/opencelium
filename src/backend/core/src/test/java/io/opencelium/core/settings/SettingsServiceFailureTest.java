@@ -44,7 +44,8 @@ class SettingsServiceFailureTest {
 					"address"),
 			null);
 
-	private final SettingRegistry registry = new SettingRegistry(List.of(BrokerSettings.PASSWORD));
+	private final SettingRegistry registry = new SettingRegistry(
+			List.of(new SettingDefinition("broker.password", SettingType.SECRET, null, 1, 255)));
 
 	private final SettingsRepository repository = mock(SettingsRepository.class);
 

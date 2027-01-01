@@ -465,6 +465,13 @@ class BuildRulesTest {
 		.because("another class can open the working file without its lock, or save a value that is not encrypted; use the"
 				+ " working file of execution.state");
 
+	static final ArchRule RABBITMQ_ONLY_IN_AMQP = noClasses().should()
+		.dependOnClassesThat()
+		.resideInAPackage("com.rabbitmq..")
+		.as("The library of RabbitMQ only in execution.transport.amqp")
+		.because("another class can connect with another TLS check, or with the default login of the library; use the"
+				+ " connection of execution.transport.amqp");
+
 	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
 			"the make of the script engine with QuickJS",
 			access -> access.getTargetOwner().isEquivalentTo(QuickJsScriptEngine.class)
@@ -1011,6 +1018,17 @@ class BuildRulesTest {
 	@Test
 	void sqliteOnlyInStateFailsWhenAClassOpensADatabase() {
 		assertFails(SQLITE_ONLY_IN_STATE, "io.opencelium.buildrules.SqlSample");
+	}
+
+	@Test
+	void rabbitMqOnlyInAmqpPassesWhenTheCodeOfCoreIsImported() {
+		RABBITMQ_ONLY_IN_AMQP.check(CORE);
+	}
+
+	/** The compiler of core does not see the library, so the sample is a class of the library. */
+	@Test
+	void rabbitMqOnlyInAmqpFailsWhenAClassMakesAConnection() {
+		assertFails(RABBITMQ_ONLY_IN_AMQP, "com.rabbitmq.client.ConnectionFactory");
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.AppliedSettings;
@@ -242,6 +243,11 @@ class AppliedSettingsTest {
 		@Override
 		public Optional<String> host(String key) {
 			throw new IllegalArgumentException("No host setting in this test: " + key);
+		}
+
+		@Override
+		public Optional<SecretReference> secretReference(String key) {
+			throw new IllegalArgumentException("No secret setting in this test: " + key);
 		}
 
 	}

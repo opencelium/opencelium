@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): connect to RabbitMQ and show the connection state
-- **Criteria:** WKR-05 for the list, WKR-06 for core without `certificate-refused`, WKR-07.3 for core, WKR-09.3
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the connection, the endpoints, the settings), Test strategy, Risks, decisions 1, 2, 4, 7; architecture: 3.3, 3.4, 6.4, 6.8, 6.9, decisions 4, 13, 19, 20, 22, 24, 30, 66, 86
-- **Function:** An admin sets the broker connection, and `GET /api/workers` shows its state. Until task 2, the connection has no TLS, `broker.port` keeps its default, and the list and the application log have the warning. The PR corrects architecture 6.8 and 6.9 with decision 86, CONTRIBUTING 2, 8 and 9, the settings-and-secrets spec, and the script of the full build.
-- **Tests:** `AmqpConnectionTest` with RabbitMQ, `BuildRulesTest` (unit); `BrokerConnectionIntegrationTest`, `WorkersEndpointTest`, `BrokerPasswordAddressTest`, `AmqpClientVersionTest` (full application)
-- **Hand test:**
-  1. Start RabbitMQ in Docker, and start `oc-app.jar`. Read `GET /api/workers`.
-  2. Set `broker.host`, `broker.username` and `broker.password`. Read the list after 10 seconds.
-  3. Set an incorrect password. Then set the correct password, and stop and start RabbitMQ.
-  4. Change only `broker.host`, without the password.
-  5. The states are `not-set`, `connected` with a warning, `login-refused`, `not-reachable` and `connected`. Step 4 gets 400.
-- **Size:** approximately 450 lines. The only seam is the rule on the password, and core must not send a password before this rule exists.
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** WKR-05 for the list, WKR-06 for core without `certificate-refused`, WKR-07.3 for core, WKR-09.3. **Status:** done
 
 ## Task 2: feat(core): protect the broker connection with TLS
 - **Criteria:** WKR-06 for `certificate-refused`, WKR-07 for core, WKR-09.3 for `broker.tls`

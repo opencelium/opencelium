@@ -37,7 +37,8 @@ import static org.mockito.Mockito.when;
  * default has no text. The text of a tenant setting is that of the current tenant. The read of a text refuses a secret
  * setting, and an error of a stored value that is no text does not show that value. The read of a host follows the same
  * rules for a setting with a host name or an IP address, and it refuses a text setting. Each read goes to the database,
- * so the next read gives a value that another core instance changed.
+ * so the next read gives a value that another core instance changed. The read of a secret setting gives its secret
+ * reference, and nothing without a stored secret.
  * <p>
  * The templates of the settings API give 1 template for each list setting, in the order of the setting keys: the
  * maximum number of items of the list, and the fields of 1 item of the list in their order, each with its default and
@@ -64,6 +65,20 @@ class SettingsServiceReadTest {
 					"address"),
 			null);
 
+	private static final SettingDefinition HOST = new SettingDefinition("broker.host", SettingType.HOST, null, 1, 253);
+
+	private static final SettingDefinition PORT = new SettingDefinition("broker.port", SettingType.INTEGER, 5672, 1,
+			65535);
+
+	private static final SettingDefinition VIRTUAL_HOST = new SettingDefinition("broker.virtual-host", SettingType.TEXT,
+			"/", 1, 255);
+
+	private static final SettingDefinition USERNAME = new SettingDefinition("broker.username", SettingType.TEXT, null, 1,
+			255);
+
+	private static final SettingDefinition PASSWORD = new SettingDefinition("broker.password", SettingType.SECRET, null,
+			1, 255);
+
 	/** An integer setting of the test without a default: the timeout of the remote systems in seconds. */
 	private static final SettingDefinition TIMEOUT = new SettingDefinition("remote.timeout", SettingType.INTEGER, null,
 			1, 60);
@@ -79,8 +94,7 @@ class SettingsServiceReadTest {
 	private final SettingsRepository repository = mock(SettingsRepository.class);
 
 	private final SettingReader settings = new SettingsService(
-			new SettingRegistry(List.of(ACCOUNTS, BrokerSettings.HOST, BrokerSettings.PASSWORD, BrokerSettings.PORT,
-					BrokerSettings.USERNAME, BrokerSettings.VIRTUAL_HOST, TIMEOUT, VERIFIED)),
+			new SettingRegistry(List.of(ACCOUNTS, HOST, PASSWORD, PORT, USERNAME, VIRTUAL_HOST, TIMEOUT, VERIFIED)),
 			repository, mock(TenantSettingsRepository.class), mock(SecretProvider.class));
 
 	@Test
@@ -121,7 +135,7 @@ class SettingsServiceReadTest {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThatExceptionOfType(IllegalArgumentException.class)
-			.isThrownBy(() -> settings.items(BrokerSettings.PASSWORD.key()));
+			.isThrownBy(() -> settings.items(PASSWORD.key()));
 	}
 
 	@Test
@@ -138,7 +152,7 @@ class SettingsServiceReadTest {
 						new SettingList.ItemField("url", SettingType.TEXT, null, 1, 200)), "id", null, null),
 				null);
 
-		List<SettingTemplate> templates = serviceOf(ACCOUNTS, BrokerSettings.PORT, sinks).templates();
+		List<SettingTemplate> templates = serviceOf(ACCOUNTS, PORT, sinks).templates();
 
 		assertThat(templates).extracting(SettingTemplate::key).containsExactly("audit.sinks", KEY);
 	}
@@ -153,7 +167,7 @@ class SettingsServiceReadTest {
 		SettingDefinition accounts = new SettingDefinition(KEY, SettingType.LIST, List.of(), 0, 10,
 				new SettingList(fields, "id", "password", "address"), null);
 
-		List<SettingTemplate> templates = serviceOf(accounts, BrokerSettings.PORT).templates();
+		List<SettingTemplate> templates = serviceOf(accounts, PORT).templates();
 
 		assertThat(templates).singleElement().extracting(SettingTemplate::fields).isEqualTo(fields);
 	}
@@ -173,21 +187,21 @@ class SettingsServiceReadTest {
 
 	@Test
 	void templatesGivesNoTemplateWhenNoSettingIsAListSetting() {
-		assertThat(serviceOf(BrokerSettings.PASSWORD, BrokerSettings.PORT, TIMEOUT).templates()).isEmpty();
+		assertThat(serviceOf(PASSWORD, PORT, TIMEOUT).templates()).isEmpty();
 	}
 
 	@Test
 	void integerGivesTheStoredNumberWhenTheDatabaseHasAValue() {
 		storePort(5673);
 
-		assertThat(settings.integer(BrokerSettings.PORT.key())).isEqualTo(5673);
+		assertThat(settings.integer(PORT.key())).isEqualTo(5673);
 	}
 
 	@Test
 	void integerGivesTheDefaultWhenTheDatabaseHasNoValue() {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
-		assertThat(settings.integer(BrokerSettings.PORT.key())).isEqualTo(5672);
+		assertThat(settings.integer(PORT.key())).isEqualTo(5672);
 	}
 
 	@Test
@@ -195,8 +209,8 @@ class SettingsServiceReadTest {
 		storePort("5673");
 
 		assertThatExceptionOfType(IllegalStateException.class)
-			.isThrownBy(() -> settings.integer(BrokerSettings.PORT.key()))
-			.withMessageContaining(BrokerSettings.PORT.key());
+			.isThrownBy(() -> settings.integer(PORT.key()))
+			.withMessageContaining(PORT.key());
 	}
 
 	@Test
@@ -212,7 +226,7 @@ class SettingsServiceReadTest {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThatExceptionOfType(IllegalArgumentException.class)
-			.isThrownBy(() -> settings.integer(BrokerSettings.PASSWORD.key()));
+			.isThrownBy(() -> settings.integer(PASSWORD.key()));
 	}
 
 	@Test
@@ -280,32 +294,32 @@ class SettingsServiceReadTest {
 	void textGivesTheStoredTextWhenTheDatabaseHasAValue() {
 		storeBroker("virtual-host", "/oc");
 
-		assertThat(settings.text(BrokerSettings.VIRTUAL_HOST.key())).contains("/oc");
+		assertThat(settings.text(VIRTUAL_HOST.key())).contains("/oc");
 	}
 
 	@Test
 	void textGivesTheDefaultWhenTheDatabaseHasNoValue() {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
-		assertThat(settings.text(BrokerSettings.VIRTUAL_HOST.key())).contains("/");
+		assertThat(settings.text(VIRTUAL_HOST.key())).contains("/");
 	}
 
 	@Test
 	void textGivesNothingWhenTheSettingHasNoValueAndNoDefault() {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
-		assertThat(settings.text(BrokerSettings.USERNAME.key())).isEmpty();
+		assertThat(settings.text(USERNAME.key())).isEmpty();
 	}
 
 	@Test
 	void textGivesTheNewTextWhenTheDatabaseValueChangesAfterARead() {
 		storeBroker("username", "oc");
-		Optional<String> before = settings.text(BrokerSettings.USERNAME.key());
+		Optional<String> before = settings.text(USERNAME.key());
 
 		storeBroker("username", "oc-2");
 
 		assertThat(before).as("the read before the change").contains("oc");
-		assertThat(settings.text(BrokerSettings.USERNAME.key())).as("the read after the change").contains("oc-2");
+		assertThat(settings.text(USERNAME.key())).as("the read after the change").contains("oc-2");
 	}
 
 	/** The database of each tenant has its own text. */
@@ -335,8 +349,8 @@ class SettingsServiceReadTest {
 		storeBroker("username", 77_310);
 
 		assertThatExceptionOfType(IllegalStateException.class)
-			.isThrownBy(() -> settings.text(BrokerSettings.USERNAME.key()))
-			.withMessageContaining(BrokerSettings.USERNAME.key())
+			.isThrownBy(() -> settings.text(USERNAME.key()))
+			.withMessageContaining(USERNAME.key())
 			.withMessageNotContaining("77310");
 	}
 
@@ -347,7 +361,7 @@ class SettingsServiceReadTest {
 		storeBroker("password", new Document("owner", "system").append("id", secretId));
 
 		assertThatExceptionOfType(IllegalArgumentException.class)
-			.isThrownBy(() -> settings.text(BrokerSettings.PASSWORD.key()))
+			.isThrownBy(() -> settings.text(PASSWORD.key()))
 			.withMessageNotContaining(secretId);
 	}
 
@@ -363,25 +377,25 @@ class SettingsServiceReadTest {
 	void hostGivesTheStoredHostWhenTheDatabaseHasAValue() {
 		storeBroker("host", "rabbit.internal");
 
-		assertThat(settings.host(BrokerSettings.HOST.key())).contains("rabbit.internal");
+		assertThat(settings.host(HOST.key())).contains("rabbit.internal");
 	}
 
 	@Test
 	void hostGivesNothingWhenTheSettingHasNoValueAndNoDefault() {
 		storePort(5673);
 
-		assertThat(settings.host(BrokerSettings.HOST.key())).isEmpty();
+		assertThat(settings.host(HOST.key())).isEmpty();
 	}
 
 	@Test
 	void hostGivesNothingWhenTheDatabaseValueIsRemovedAfterARead() {
 		storeBroker("host", "rabbit.internal");
-		Optional<String> before = settings.host(BrokerSettings.HOST.key());
+		Optional<String> before = settings.host(HOST.key());
 
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThat(before).as("the read before the change").contains("rabbit.internal");
-		assertThat(settings.host(BrokerSettings.HOST.key())).as("the read after the change").isEmpty();
+		assertThat(settings.host(HOST.key())).as("the read after the change").isEmpty();
 	}
 
 	@Test
@@ -389,8 +403,8 @@ class SettingsServiceReadTest {
 		storeBroker("host", 77_310);
 
 		assertThatExceptionOfType(IllegalStateException.class)
-			.isThrownBy(() -> settings.host(BrokerSettings.HOST.key()))
-			.withMessageContaining(BrokerSettings.HOST.key())
+			.isThrownBy(() -> settings.host(HOST.key()))
+			.withMessageContaining(HOST.key())
 			.withMessageNotContaining("77310");
 	}
 
@@ -401,6 +415,30 @@ class SettingsServiceReadTest {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.host(key));
+	}
+
+	@Test
+	void secretReferenceGivesTheStoredReferenceWhenTheDatabaseHasAValue() {
+		String secretId = UUID.randomUUID().toString();
+		storeBroker("password", new Document("owner", "system").append("id", secretId));
+
+		assertThat(settings.secretReference(PASSWORD.key())).contains(new SecretReference(TenantId.SYSTEM, secretId));
+	}
+
+	@Test
+	void secretReferenceGivesNothingWhenTheSettingHasNoValue() {
+		storeBroker("username", "oc");
+
+		assertThat(settings.secretReference(PASSWORD.key())).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "broker.port", "broker.host", "broker.username", "remote.verified", "remote.accounts",
+			"remote.unknown" })
+	void secretReferenceThrowsIllegalArgumentExceptionWhenNoSecretSettingHasTheKey(String key) {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.secretReference(key));
 	}
 
 	/** A settings service with only the setting definitions of the case. */

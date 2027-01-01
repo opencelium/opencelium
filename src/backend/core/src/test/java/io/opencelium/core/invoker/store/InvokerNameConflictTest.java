@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
@@ -225,6 +226,11 @@ class InvokerNameConflictTest {
 		@Override
 		public Optional<String> host(String key) {
 			throw new IllegalArgumentException("No host setting in this test: " + key);
+		}
+
+		@Override
+		public Optional<SecretReference> secretReference(String key) {
+			throw new IllegalArgumentException("No secret setting in this test: " + key);
 		}
 
 	}

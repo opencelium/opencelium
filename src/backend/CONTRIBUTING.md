@@ -24,12 +24,19 @@ This document defines the git policy and contribution workflow for the OpenCeliu
 | JDK | 25 | Compilation and test execution (Gradle toolchain downloads it if absent) |
 | Gradle | wrapper (`./gradlew`) | Build and test orchestration |
 | MongoDB | 7.0 or later, 8.x recommended | Document store. The `core` integration tests and a local run of the core app use it. On macOS: `brew install mongodb-community`, then `brew services start mongodb-community`. |
+| Docker | A maintained version | The container with the RabbitMQ of the tests (section 2). |
 
-Unit tests and slice tests do not use a database. The `core` integration tests connect to the MongoDB server that `OC_TEST_MONGO_URI` names, default `mongodb://localhost:27017` (section 9.5). Docker is not necessary.
+Unit tests and slice tests do not use a database. The `core` integration tests connect to the MongoDB server that `OC_TEST_MONGO_URI` names, default `mongodb://localhost:27017` (section 9.5). The tests of the broker connection connect to RabbitMQ in a Docker container.
 
 All `./gradlew` commands in this guide run from `src/backend/`.
 
 ## 2. Getting started
+
+Start the RabbitMQ of the tests 1 time. It uses approximately 160 MB of memory, and it starts again each time Docker starts. Port 15672 has the management page, login `guest` with the password `guest`.
+
+```bash
+docker run -d --restart unless-stopped --name opencelium-rabbitmq -p 127.0.0.1:5672:5672 -p 127.0.0.1:15672:15672 rabbitmq:4.4.2-management
+```
 
 ```bash
 ./gradlew build                      # compile everything + run all tests
@@ -250,6 +257,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - in `execution`, a static field holds each regular expression of the JDK; for the text of a user, use RE2/J or `indexOf`
   - only `execution.script.quickjs` uses the libraries QuickJS4J and Endive, and only `core.config.script` makes the script engine with QuickJS
   - only `execution.state` uses the library sqlite-jdbc and the package `java.sql`
+  - only `execution.transport.amqp` uses the Java client of RabbitMQ
 - The feature packages of `core` have boundaries (decision 36). The `package-info.java` of a feature lists each other feature that it can use. To use another feature, add it to the list. To open a type of a sub-package to other features, give it a name with `@NamedInterface`. A feature that uses a named type adds `<feature>::<name>` to its list. `FeatureBoundariesTest` fails `./gradlew build` in these cases:
   - a feature package has no list, or it is open
   - a feature uses a feature that its list does not name
@@ -270,7 +278,7 @@ The placement rule — yml file, secret, or runtime setting — is [architecture
    - Add a description to `META-INF/additional-spring-configuration-metadata.json`.
    - In each case, add one comment line to the sample yml file, [core/src/main/resources/application.yaml](core/src/main/resources/application.yaml).
    - Expect objections in review: this list must not grow.
-2. **Runtime setting (database).** Declare a `SettingDefinition` bean in the package of your feature: the setting key, the type, the default, and the limits of a valid value. The setting key has the form `<group>.<name>` with exactly 1 dot, for example `broker.port`: the settings API gives each setting in the JSON object of its group. The setting registry of `core.settings` collects it at the start; a setting key with 2 definitions or with another form stops the start. Read the value only through the settings service. A component that must react to a change at runtime needs the change notifications of the settings service, which are an open decision ([architecture.md section 7](docs/architecture.md#open-decisions)).
+2. **Runtime setting (database).** Declare a `SettingDefinition` bean in the package of your feature: the setting key, the type, the default, and the limits of a valid value. The setting key has the form `<group>.<name>` with exactly 1 dot, for example `broker.port`: the settings API gives each setting in the JSON object of its group. The setting registry of `core.settings` collects it at the start; a setting key with 2 definitions or with another form stops the start. A secret setting names the settings that are the address of its secret, the host first (`withAddress`): a change of the address must then give the secret again. Read the value only through the settings service. A component that must react to a change at runtime needs the change notifications of the settings service, which are an open decision ([architecture.md section 7](docs/architecture.md#open-decisions)).
 3. **Secret.** Write it through the secret provider SPI (`SecretProvider` of `common.secret`) and hold only the `SecretReference` that it returns. A read gives the plaintext as bytes: zero them after use, and never cache or log them. A `@Document` class never has a plaintext field for a secret; build rule 3 enforces it. A runtime setting that is a secret has the type `SECRET`, and the settings service keeps its reference.
 
 ## 9. Testing
@@ -287,7 +295,7 @@ Tests without a database are kept separate from tests that use MongoDB:
 
 > All tests are in `src/test` and run with `./gradlew test`. The project has no separate integration source root and does not use Testcontainers. The complete `core` suite runs in about 35 s against a local MongoDB.
 
-**Unit tests** — pure Java: no Spring context, no database, no network. Instantiate the class under test with `new` (or `@InjectMocks`), mock collaborators with `@ExtendWith(MockitoExtension.class)` + `@Mock`. These run in milliseconds and should cover the bulk of the logic — the engine, IF/LOOP operators, mapping, validation, exception paths. Never use `@SpringBootTest` or slice annotations in a unit test. The 1 exception: a test of `execution` that needs the working file uses a real file in a temporary directory.
+**Unit tests** — pure Java: no Spring context, no database, no network. Instantiate the class under test with `new` (or `@InjectMocks`), mock collaborators with `@ExtendWith(MockitoExtension.class)` + `@Mock`. These run in milliseconds and should cover the bulk of the logic — the engine, IF/LOOP operators, mapping, validation, exception paths. Never use `@SpringBootTest` or slice annotations in a unit test. The exceptions: a test of `execution` that needs the working file uses a real file in a temporary directory, and the tests of the AMQP connection use the real RabbitMQ (section 9.5).
 
 **Slice tests** — load exactly one Spring layer: `@WebMvcTest(MyController.class)` for controllers, `@JsonTest` for serialization. No `@DataMongoTest` in `core`: slices ignore `CoreApplication`'s exclusion of Boot's Mongo auto-configuration, so Mongo code is tested in a full `@SpringBootTest` integration test. Declare `@ActiveProfiles("test")` on every slice test.
 
@@ -304,7 +312,7 @@ execution/src/main/java/io/opencelium/execution/engine/WorkflowEngine.java
 → execution/src/test/java/io/opencelium/execution/engine/WorkflowEngineTest.java
 ```
 
-Same-package placement allows package-private access; the module split and the `*Test` suffix handle test routing. A test never lives in a different module than the code it tests. Test fixtures/resources go in `<module>/src/test/resources`. A fake that the tests of 2 modules use is in the test fixtures of the lower module (`<module>/src/testFixtures`, the Gradle plugin `java-test-fixtures`), for example the test proxy of `execution`.
+Same-package placement allows package-private access; the module split and the `*Test` suffix handle test routing. A test never lives in a different module than the code it tests. Test fixtures/resources go in `<module>/src/test/resources`. A fake that the tests of 2 modules use is in the test fixtures of the lower module (`<module>/src/testFixtures`, the Gradle plugin `java-test-fixtures`), for example the test proxy and the relay to RabbitMQ of `execution`.
 
 ### 9.3 Shared test utilities — `testsupport/`
 
@@ -341,6 +349,8 @@ Use `@DisplayName` for extra context only when the method name isn't sufficient.
 
 The `core` integration tests need a MongoDB server. `LocalMongo` reads it from the environment variable `OC_TEST_MONGO_URI`, default `mongodb://localhost:27017`. The value can carry credentials and options; a database path in it is ignored. On a Mac with the Homebrew `mongodb-community` service, nothing else is necessary. `ZeroConfigStartupTest` checks the documented default server and is skipped if `OC_TEST_MONGO_URI` is set. If MongoDB is stopped, each integration test fails within seconds with a message that names the server.
 
+The tests of the broker connection need the RabbitMQ container of section 2. `LocalRabbitMq`, in the test fixtures of `execution`, reads the server from `OC_TEST_RABBITMQ_URI`, default `amqp://guest:guest@localhost:5672`, and its management API from `OC_TEST_RABBITMQ_MANAGEMENT_URI`, default `http://localhost:15672`. Each test class makes its own virtual host and deletes it after the last test. Without RabbitMQ these tests fail with a message that names the server; they are never skipped.
+
 ```bash
 ./gradlew test                                        # all tests, all modules
 ./gradlew :execution:test                             # one module
@@ -353,7 +363,7 @@ OC_TEST_MONGO_URI=mongodb://oc:pw@db.example:27017 ./gradlew :core:test   # anot
 
 Gradle skips tests when nothing changed; add `--rerun-tasks` to force a run.
 
-CI (planned, GitHub Actions) runs the same tests against a pinned MongoDB version in a service container. That version is the reference; a local server can be newer.
+CI (planned, GitHub Actions) runs the same tests against a pinned MongoDB version and the RabbitMQ version of section 2 in service containers. These versions are the reference; a local server can be newer.
 
 ### 9.6 Test dependencies
 

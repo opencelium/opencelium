@@ -23,6 +23,12 @@ dependencies {
 	// The working file with the open runs of the engine. The root build file sets the version, which the license file
 	// META-INF/licenses/sqlite.txt has too.
 	implementation 'org.xerial:sqlite-jdbc'
+	// The connection to RabbitMQ. The root build file sets the version.
+	implementation('com.rabbitmq:amqp-client') {
+		// The library uses netty only after ConnectionFactory.netty(), which nothing calls, and brings a version of it with
+		// published vulnerabilities.
+		exclude group: 'io.netty'
+	}
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	// The external system of the tests of the request client; the BOM of Spring Boot does not set its version.

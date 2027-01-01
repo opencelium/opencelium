@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import io.opencelium.common.secret.SecretReference;
+
 /**
  * Nothing is cached, so that a change of another core instance applies at the next read. The read of a tenant setting
  * throws without a current tenant.
@@ -23,5 +25,8 @@ public interface SettingReader {
 	Optional<String> text(String key);
 
 	Optional<String> host(String key);
+
+	/** Each new secret gets a new reference, so an equal reference means that the setting has the same secret. */
+	Optional<SecretReference> secretReference(String key);
 
 }

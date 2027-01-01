@@ -39,10 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The build rules of this module: no {@code @Value}; key material only in the package execution.secrets, the second place
  * for it after core.secrets of core; 1 HTTP client; 1 user of Jayway JsonPath; no regular expression of the JDK from a
- * text of a workflow or of an invoker; 1 user of the libraries of the script engine; 1 user of SQLite and of java.sql; and
- * no class that makes the script engine, because only the package core.config.script of core makes it. Each rule passes on
- * the classes of the module and fails on a sample class that breaks it; the report of a failure names the rule and the
- * class.
+ * text of a workflow or of an invoker; 1 user of the libraries of the script engine; 1 user of SQLite and of java.sql; 1
+ * user of the library of RabbitMQ; and no class that makes the script engine, because only the package core.config.script
+ * of core makes it. Each rule passes on the classes of the module and fails on a sample class that breaks it; the report of
+ * a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -150,6 +150,15 @@ class BuildRulesTest {
 		.as("SQLite and java.sql only in execution.state")
 		.because("another class can open the working file without its lock, or save a value that is not encrypted; use the"
 				+ " working file of execution.state");
+
+	static final ArchRule RABBITMQ_ONLY_IN_AMQP = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.transport.amqp..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("com.rabbitmq..")
+		.as("The library of RabbitMQ only in execution.transport.amqp")
+		.because("another class can connect with another TLS check, or with the default login of the library; use the"
+				+ " connection of execution.transport.amqp");
 
 	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
 			"the make of the script engine with QuickJS",
@@ -303,6 +312,21 @@ class BuildRulesTest {
 	@Test
 	void sqliteOnlyInStateFailsWhenAClassOutsideUsesTheLibrary() {
 		assertFails(SQLITE_ONLY_IN_STATE, "io.opencelium.buildrules.SqliteSample");
+	}
+
+	@Test
+	void rabbitMqOnlyInAmqpPassesWhenTheCodeOfTheModuleIsImported() {
+		RABBITMQ_ONLY_IN_AMQP.check(MODULE);
+	}
+
+	@Test
+	void rabbitMqOnlyInAmqpFailsWhenAClassOutsideMakesAConnection() {
+		assertFails(RABBITMQ_ONLY_IN_AMQP, "io.opencelium.buildrules.RabbitMqSample");
+	}
+
+	@Test
+	void rabbitMqOnlyInAmqpFailsWhenAClassNextToTheLocalTransportUsesTheLibrary() {
+		assertFails(RABBITMQ_ONLY_IN_AMQP, "io.opencelium.execution.transport.RabbitMqSample");
 	}
 
 	/** A scanner reads its separator and its search text as regular expressions. */

@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 
+import com.mongodb.ReadPreference;
 import org.bson.Document;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
@@ -25,8 +26,14 @@ final class SettingsRepository {
 		this.mongo = mongo;
 	}
 
+	/**
+	 * From the primary, also with another read preference in the MongoDB URI: members that are apart can give an old
+	 * secret reference around a new address, and then the old password goes to the new host.
+	 */
 	Optional<Document> installationValues() {
-		return Optional.ofNullable(mongo.findById(INSTALLATION_ID, Document.class, COLLECTION));
+		Query installation = Query.query(Criteria.where("_id").is(INSTALLATION_ID))
+				.withReadPreference(ReadPreference.primary());
+		return Optional.ofNullable(mongo.findOne(installation, Document.class, COLLECTION));
 	}
 
 	/**
@@ -42,12 +49,22 @@ final class SettingsRepository {
 		values.forEach(update::set);
 		resets.forEach(update::unset);
 		Criteria installation = Criteria.where("_id").is(INSTALLATION_ID);
-		expected.forEach((key, value) -> installation.and(key).is(value));
+		expected.forEach((key, value) -> {
+			Criteria field = installation.and(key);
+			// An upsert writes each field of an equality condition into a new document, also a null.
+			if (value == null) {
+				field.exists(false);
+			}
+			else {
+				field.is(value);
+			}
+		});
 		try {
-			return replaced(installation, update, !values.isEmpty());
+			// Without the upsert, a reset whose expected values a parallel change replaced would look like a success.
+			return replaced(installation, update, !values.isEmpty() || !expected.isEmpty());
 		}
 		catch (DuplicateKeyException ex) {
-			// The document exists now: a parallel change made it, or a list in it is not the expected one.
+			// The document exists now: a parallel change made it, or a value in it is not the expected one.
 			return Optional.of(replaced(installation, update, false).orElseThrow(SettingsChangedException::new));
 		}
 	}

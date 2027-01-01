@@ -139,12 +139,15 @@ class SettingsController {
 					schema = @Schema(implementation = SettingGroups.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-settings: a field is not a setting group, a setting group"
 			+ " is not a JSON object, a setting key is unknown, or a value is not valid. The field errors names each one."
+			+ " Also a new address for a kept secret without that secret, for example a new broker.host without"
+			+ " broker.password; the field errors then names the secret setting."
 			+ " bad-request: the body is not 1 JSON object of at most " + MAX_BODY_BYTES + " bytes. mixed-owners: the"
 			+ " change has installation settings and tenant settings. Nothing changes.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, SettingErrors.class })))
-	@ApiResponse(responseCode = "409", description = "settings-changed: another change of the same list setting was"
-			+ " saved during this change. Nothing changes. Read the settings again and send the change again.",
+	@ApiResponse(responseCode = "409", description = "settings-changed: another change of the same list setting, or of"
+			+ " a secret or its address, was saved during this change. Nothing changes. Read the settings again and send"
+			+ " the change again.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON, schema = @Schema(implementation = ApiProblem.class)))
 	public ResponseEntity<Map<String, Map<String, Object>>> change(@Parameter(hidden = true) InputStream body,
 			@Parameter(hidden = true) Authentication sender) throws IOException {
