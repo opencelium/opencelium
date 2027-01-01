@@ -10,7 +10,7 @@ The upload gets 1 more step before its examination. When the body is an old temp
 | `core.workflow.legacy` (new) | The converter: the order, the requests, the references, the LOOPs, the field bindings, the stop scripts |
 | `core.workflow.template` | The upload calls the converter, and the response gets its warnings |
 | `core.workflow.rules` | The 2 warning codes and the list of the conversion warnings. 1 operation gives the place of a stop script for the path of an error. 1 examination of a draft accepts each code, only for the converter |
-| `core.workflow.shared` | The error `invalid-old-template`, and the description of the 2 warning codes |
+| `core.workflow.shared` | The 2 new errors, and the description of the 2 warning codes |
 | `core.invoker.names` (new) | The ID of an old operation name and the decoding of an old query, with the published name `invoker::legacy-names` |
 
 The converter is in `core`, because only the upload uses it, and no worker reads a template file. It is not in `core.workflow.template`: that part has the endpoints, the service and the repository, and the converter uses none of them. `template` uses `legacy`, and `legacy` uses `rules`, never the reverse.
@@ -38,20 +38,21 @@ The workflows-templates-legacy-logic spec changes 4 places of the converter. The
 
 **The contracts, by responsibility:**
 
-- **The converter** gets the body of the upload and the examination of a draft. It gives the converted body with its warnings, or a refusal. The 3 refusals are an unknown version, an incorrect old template, and a result above the limit. It has no state and no access to the database.
+- **The converter** gets the body of the upload and the examination of a draft. It gives the converted body with its warnings, or a refusal. The refusals are an unknown version, an incorrect or incomplete old template, and a result above the limit. It has no state and no access to the database.
 - **The recognition of an old file** looks only at the fields `connection` and `format`. It comes before the refusal of an unknown `format`.
 - **The old names** of `invoker::legacy-names` give the ID for 1 operation name, and the decoded pairs of 1 old query. They read no invoker. The old-invoker converter adds the number for 2 equal IDs, because only it knows all operations.
 - **The conversion warnings** use the entry form of the other warnings, with the limits of the number and of the characters of the paths. The path is the JSON Pointer in the converted template file. For a removed part, it is the path that the part would have.
 
 No type of `core.workflow.legacy` shows a value of the file in its text form, because a log line can show the text of a record.
 
-**The endpoint.** `POST /api/workflow-templates/upload` keeps its path, its permission rule "member" and its status codes. Its description gets the old template file, the 2 warning codes and 1 error code:
+**The endpoint.** `POST /api/workflow-templates/upload` keeps its path, its permission rule "member" and its status codes. Its description gets the old template file, the 2 warning codes and these errors:
 
 | Status | Code | Case |
 |---|---|---|
 | 400 | `invalid-old-template` | The refused files of the spec, number 2. The field `index` has the index of the step, or `null` without one. |
+| 400 | `incomplete-old-template` | Number 3. `index` and `step` name the step. |
 
-The field `index` repeats a text of the file. Thus core cuts it to 100 characters, and it is a value whose text form for a log line is empty. Spring writes the text form of a response to the log at the levels DEBUG and TRACE.
+The fields `index` and `step` repeat texts of the file. Thus core cuts each one to 100 characters, and its text form is empty. Spring writes this text form to the log at the levels DEBUG and TRACE.
 
 **The errors of a converted file** have the code `invalid-workflow-template` and the path in the converted template file.
 
@@ -62,7 +63,7 @@ There is no new collection, no setting, no bootstrap property and no new depende
 | Criteria | Kind of test |
 |---|---|
 | WTL-01 | Full-application tests with MongoDB: the upload, the download, the name in use. 1 log test with the web log at the level TRACE, also for each refusal |
-| WTL-02 | Unit test for each incorrect index, each version and each incorrect field binding. 1 slice test for the form of the 2 errors |
+| WTL-02 | Unit test for each incorrect index, each version and each incorrect field binding. 1 slice test for the form of the errors |
 | WTL-03 | Unit tests of the converter with the real rules of a save. 1 full-application test: the upload, the use, and a run with the fake external system. This test also shows that a read has no conversion warning |
 | WTL-04 | Unit test for each header with a credential and for a credential in `url`. It looks for the value in the full result |
 | WTL-05, WTL-06, WTL-07, WTL-08 | Unit tests, with 1 example for each row and each rule of the spec |
@@ -94,5 +95,5 @@ A new fixture makes old template files for the tests: 1 correct file, and 1 oper
 - The hand tests of tasks.md are done.
 - Architecture 3.4, block "Workflow templates", has this text in place of its sentence on the invoker feature: "It reads no invoker (decisions 44, 62). For an old template file, the converter uses the old names of the invoker feature, with the name `invoker::legacy-names`."
 - Architecture 3.4, block "Invoker check", names the old names and their published name.
-- The description of the upload endpoint names the old template file, its error and its 2 warnings.
+- The description of the upload endpoint names the old template file, its errors and its warnings.
 - The reviewer confirms that no sample file has customer data, a host name or a credential.
