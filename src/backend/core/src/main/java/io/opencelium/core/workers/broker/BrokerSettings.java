@@ -28,7 +28,7 @@ class BrokerSettings {
 			SettingType.CERTIFICATE, null, 1, 64 * 1024);
 
 	static final SettingDefinition PASSWORD = new SettingDefinition("broker.password", SettingType.SECRET, null, 1, 255)
-			.withAddress(HOST.key(), PORT.key(), TLS.key());
+			.withAddress(HOST.key(), PORT.key(), TLS.key(), CA_CERTIFICATE.key());
 
 	@Bean
 	SettingDefinition brokerHostSetting() {

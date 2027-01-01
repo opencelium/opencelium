@@ -43,7 +43,7 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 | `broker.ca-certificate` | The CA certificate of the company, as PEM text. It is not a secret. | No value: the CA certificates of Java |
 | `broker.port` | The port of RabbitMQ | No value: `5671` with TLS, `5672` without TLS |
 
-`broker.host`, `broker.port` and `broker.tls` are the address of the broker password. If core keeps a password, each change of the address must also give the password. Thus core sends a kept password to no new address (decision 30). Only a reset of `broker.host` does not need it, because core then has no broker.
+`broker.host`, `broker.port`, `broker.tls` and `broker.ca-certificate` are the address of the broker password. The CA certificate is a part of it, because it selects the servers that core trusts. If core keeps a password, each change of the address must also give the password. Thus core sends a kept password to no new address (decision 30). Only a reset of `broker.host` does not need it, because core then has no broker.
 
 **The settings of a worker.** The worker reads them from the environment or from its yml file. The broker password is a bootstrap secret (decision 26). The environment or the env file of the worker gives it, and the yml file holds only its placeholder.
 
