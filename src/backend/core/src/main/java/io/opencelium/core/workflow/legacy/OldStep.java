@@ -22,6 +22,14 @@ record OldStep(Kind kind, Map<?, ?> fields, @Nullable Object connectorId, @Nulla
 		steps = List.copyOf(steps);
 	}
 
+	String name() {
+		return fields.get("name") instanceof String name ? name : "";
+	}
+
+	String title() {
+		return fields.get("label") instanceof String label && !label.isEmpty() ? label : name();
+	}
+
 	@Nullable String color() {
 		return fields.get("color") instanceof String color ? color : null;
 	}

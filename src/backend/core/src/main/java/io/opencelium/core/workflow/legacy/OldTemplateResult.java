@@ -32,7 +32,14 @@ public sealed interface OldTemplateResult {
 
 	}
 
-	record IncompleteOldTemplate(String index, String step) {
+	/// A field binding fills the step `step` at `index`, which has no body in the file.
+	record IncompleteOldTemplate(String index, String step) implements OldTemplateResult {
+
+		/// Without the index and the step, which are texts of the file.
+		@Override
+		public String toString() {
+			return "IncompleteOldTemplate[]";
+		}
 
 	}
 

@@ -156,12 +156,10 @@ final class ContentConversion {
 	}
 
 	private String method(OldStep step, NodeType type, List<Object> order) {
-		String oldName = step.fields().get("name") instanceof String name ? name : "";
-		String id = OldOperationNames.idOf(oldName);
+		String id = OldOperationNames.idOf(step.name());
 		String alias = aliases.claim(id);
 		Map<String, Object> node = nodeOf(type);
-		String label = step.fields().get("label") instanceof String text && !text.isEmpty() ? text : oldName;
-		node.put(NAME, TextCut.cut(label, WorkflowRules.NODE_NAME_MAX_LENGTH));
+		node.put(NAME, TextCut.cut(step.title(), WorkflowRules.NODE_NAME_MAX_LENGTH));
 		if (type == NodeType.OPERATION) {
 			node.put(WorkflowRules.CONNECTOR, placeOf(step));
 			node.put(OPERATION, id);

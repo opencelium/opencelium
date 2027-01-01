@@ -65,6 +65,27 @@ final class ReferenceConversion {
 
 	/// An expression is always the full value. So only a text that is 1 webhook value has one.
 	@Nullable Map<String, Object> webhookExpressionOf(String text) {
+		String expression = expressionOfAWebhookValue(text, false);
+		return expression == null ? null : Map.of(WorkflowRules.EXPRESSION_KEY, expression);
+	}
+
+	/// The items of a `for` LOOP: 1 reference, or the expression of a webhook value. The rules of a save cannot put a
+	/// stop script into a LOOP, so each result that they refuse gives null here.
+	@Nullable String itemsOf(OldStep loop) {
+		String list = loop.listOfAForLoop();
+		if (list == null) {
+			return null;
+		}
+		String expression = expressionOfAWebhookValue(list, true);
+		if (expression != null) {
+			return hasOnlyCorrectReferences(expression) ? expression : null;
+		}
+		String reference = textOf(list, false);
+		return reference != null && isOneReference(reference) ? reference : null;
+	}
+
+	/// Null when the text is not 1 webhook value. With `asAList`, also for a type with a function: it is no list.
+	private @Nullable String expressionOfAWebhookValue(String text, boolean asAList) {
 		Iterator<OldReference> references = OldReference.readText(text).iterator();
 		if (!references.hasNext()) {
 			return null;
@@ -85,21 +106,25 @@ final class ReferenceConversion {
 			value = value + " orElse {#webhook.query.$" + path + "}";
 		}
 		String type = colon < 0 ? "" : first.inner().substring(colon + 1);
-		String expression = switch (type) {
-			case "string" -> "text(" + value + ")";
-			case "number", "integer" -> "number(" + value + ")";
-			case "boolean" -> "boolean(" + value + ")";
-			default -> value;
+		String function = switch (type) {
+			case "string" -> "text";
+			case "number", "integer" -> "number";
+			case "boolean" -> "boolean";
+			default -> null;
 		};
-		return Map.of(WorkflowRules.EXPRESSION_KEY, expression);
+		if (function == null) {
+			return value;
+		}
+		return asAList ? null : function + "(" + value + ")";
 	}
 
-	/// The items of a `for` LOOP: 1 reference. The rules of a save cannot put a stop script into a LOOP, so each result
-	/// that they refuse gives null here.
-	@Nullable String itemsOf(OldStep loop) {
-		String list = loop.listOfAForLoop();
-		String items = list == null ? null : textOf(list, false);
-		return items != null && isOneReference(items) ? items : null;
+	private static boolean hasOnlyCorrectReferences(String expression) {
+		for (WorkflowReference.Part part : WorkflowReference.readText(expression)) {
+			if (part instanceof WorkflowReference.Incorrect) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static boolean isOneReference(String text) {

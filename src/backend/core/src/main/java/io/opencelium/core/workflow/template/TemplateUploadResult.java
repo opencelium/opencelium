@@ -3,7 +3,8 @@ package io.opencelium.core.workflow.template;
 import org.jspecify.annotations.Nullable;
 
 sealed interface TemplateUploadResult
-		permits TemplateUploadResult.UnknownFormat, TemplateUploadResult.InvalidOldTemplate, TemplateMakeResult {
+		permits TemplateUploadResult.UnknownFormat, TemplateUploadResult.InvalidOldTemplate,
+		TemplateUploadResult.IncompleteOldTemplate, TemplateMakeResult {
 
 	record UnknownFormat() implements TemplateUploadResult {
 
@@ -16,6 +17,16 @@ sealed interface TemplateUploadResult
 		@Override
 		public String toString() {
 			return "InvalidOldTemplate[]";
+		}
+
+	}
+
+	record IncompleteOldTemplate(String index, String step) implements TemplateUploadResult {
+
+		/// Without the index and the step, which are texts of the file.
+		@Override
+		public String toString() {
+			return "IncompleteOldTemplate[]";
 		}
 
 	}

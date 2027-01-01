@@ -254,6 +254,32 @@ class FieldBindingConversionTest {
 		assertThat(converted.stopScripts()).isEmpty();
 	}
 
+	@Test
+	void convertGivesTheExpressionOfTheWebhookValueWhenTheListOfTheVariablesNamesOne() {
+		ObjectNode binding = withVariables(aCopyInto("body.$.title"), "//var VAR_0 = ${ticketId:string};");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\" }"), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).isEqualTo(WorkflowRequests.fieldsOf("""
+				{ "title": { "$oc_expr": "text({#webhook.body.$.ticketId} orElse {#webhook.query.$.ticketId})" } }"""));
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	/// Each of the 2 could be the correct one, and the other one would be lost without a warning.
+	@ParameterizedTest(name = "{0}, then a copy")
+	@ValueSource(strings = { "RESULT_VAR = VAR_0 + 1;", COPY })
+	void convertGivesAStopScriptWhenACopyFillsTheFieldOfAnEarlierFieldBinding(String scriptOfTheEarlierOne) {
+		ObjectNode earlier = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.name"), TARGET, "body.$.title",
+				scriptOfTheEarlierOne);
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"id\": 5 }"), earlier,
+					aCopyInto("body.$.title"), aCopyInto("body.$.id")));
+
+		assertStopScriptOnlyInTheTitle(converted);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@NullSource
 	@ValueSource(strings = " \n")
