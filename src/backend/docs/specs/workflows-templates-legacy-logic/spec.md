@@ -79,7 +79,6 @@ The converted reference is correct only when the LOOP and the reference read the
 - The old code stands between a declaration of `RESULT_VAR` and its `return`. Thus code that never writes `RESULT_VAR` gives `null`.
 - Each line `//var VAR_0 = ...;` of `expertVar` gives 1 input. Without these lines, the sequence of `from` gives `VAR_0`, `VAR_1` and so on.
 - Only `ref("...")` changes in the old code. It becomes the name of a new input, for example `REF_0`.
-- Where a field accepts no script, a `script` node with the code stands directly before the node. The field gets `{#script_1.result}`.
 
 These scripts get a stop script:
 
@@ -98,6 +97,7 @@ These scripts get a stop script:
 - Some rare forms have another meaning in the new language, for example the number `'+5'` or the pattern `[a-z&&[^b]]` of `RegExp`.
 - Without `[*]`, the converter does not know that a value is a list. Then `ContainsSubStr` finds only a full element.
 - A `null` in a text with references or in a `forin` LOOP stops the run, because `concat` and `entries` accept no `null`.
+- A `forin` LOOP over a list stops the run, because `entries` accepts only an object.
 - `<`, `<=`, `>` and `>=` compare only numbers. When 2 references give dates, the run stops at that condition.
 - A value of a reference in a pattern of `Like` can hold `%`, `_` or `*`. Then `like` can give another result than the old engine.
 - A typed credential in old code stays in the code, as in the old template file. Core does not find it.
