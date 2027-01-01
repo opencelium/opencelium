@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -48,12 +49,15 @@ class StartedRunTest {
 
 	private static final Instant END = Instant.parse("2030-01-02T02:00:09Z");
 
+	private static final Duration LONGEST_DOWNTIME = Duration.ofHours(24);
+
 	private final RunRepository runs = Mockito.mock(RunRepository.class);
 
-	private final StartedRun run = new StartedRun(RUN, START, List.of("getTickets_1", "createCI_1", "notify_1"));
+	private final StartedRun run = new StartedRun(RUN, START, List.of("getTickets_1", "createCI_1", "notify_1"),
+			LONGEST_DOWNTIME);
 
 	private final StartedRun withALoop = new StartedRun(RUN, START,
-			List.of("loop_1", "createCI_1", "notify_1", "sendReport_1"));
+			List.of("loop_1", "createCI_1", "notify_1", "sendReport_1"), LONGEST_DOWNTIME);
 
 	@BeforeEach
 	void theDatabaseAcceptsEachWrite() {
@@ -100,7 +104,7 @@ class StartedRunTest {
 	@Test
 	void writeReplacesAllNodesWhenManyNodesChanged() {
 		List<String> aliases = IntStream.range(0, 1_000).mapToObj(number -> "node_" + number).toList();
-		StartedRun large = new StartedRun(RUN, START, aliases);
+		StartedRun large = new StartedRun(RUN, START, aliases, LONGEST_DOWNTIME);
 		large.write(runs);
 
 		aliases.subList(0, 200).forEach(alias -> large.nodeStarted(alias, START));
@@ -116,7 +120,7 @@ class StartedRunTest {
 	@Test
 	void writeReplacesAllNodesWhenSomeNodesWithLongNamesChanged() {
 		List<String> aliases = IntStream.range(0, 40).mapToObj(number -> "aLongName".repeat(10) + "_" + number).toList();
-		StartedRun longNames = new StartedRun(RUN, START, aliases);
+		StartedRun longNames = new StartedRun(RUN, START, aliases, LONGEST_DOWNTIME);
 		longNames.write(runs);
 
 		aliases.subList(0, 30).forEach(alias -> longNames.nodeStarted(alias, START));
@@ -206,7 +210,8 @@ class StartedRunTest {
 
 	@Test
 	void writeHasTheExecutionsAndTheSumOfTheRoundsWhenALoopIsInALoop() {
-		StartedRun nested = new StartedRun(RUN, START, List.of("loop_1", "loop_2", "createPort_1"));
+		StartedRun nested = new StartedRun(RUN, START, List.of("loop_1", "loop_2", "createPort_1"),
+				LONGEST_DOWNTIME);
 		nested.nodeStarted("loop_1", START);
 		nested.loopHasRounds("loop_1", 2);
 		for (int rounds : new int[] { 2, 1 }) {
@@ -447,6 +452,30 @@ class StartedRunTest {
 					new RunNode(NodeState.FAILED, START, END, null, null, new NodeExecutions(0, 1, 1, 0), null))
 			.containsEntry("notify_1",
 					new RunNode(NodeState.DONE, START, LATER, null, null, new NodeExecutions(0, 1, 0, 0), null));
+	}
+
+	@Test
+	void isCutOffAtGivesTrue5MinutesBeforeTheEndOfTheLongestDowntimeWhenTheDatabaseGivesNoAnswerAfterTheStart() {
+		StartedRun withAnHour = new StartedRun(RUN, START, List.of("getTickets_1"), Duration.ofHours(1));
+
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T02:54:59Z"))).as("after 54 minutes and 59 seconds")
+			.isFalse();
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T02:55:01Z"))).as("after 55 minutes and 1 second")
+			.isTrue();
+	}
+
+	@Test
+	void isCutOffAtCountsAgainFromTheLastAnswerWhenTheDatabaseAnswersInTheMeantime() {
+		StartedRun withAnHour = new StartedRun(RUN, START, List.of("getTickets_1"), Duration.ofHours(1));
+
+		withAnHour.keepUpToDate(Instant.parse("2030-01-02T02:50:00Z"));
+
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T03:44:59Z")))
+			.as("54 minutes and 59 seconds after the answer")
+			.isFalse();
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T03:45:01Z")))
+			.as("55 minutes and 1 second after the answer")
+			.isTrue();
 	}
 
 	private void endDuringTheSecondRound() {

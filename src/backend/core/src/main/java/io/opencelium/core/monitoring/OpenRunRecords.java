@@ -75,6 +75,12 @@ public class OpenRunRecords {
 		return last == null || last.isAfter(now) || !now.isBefore(last.plus(SignOfLife.INTERVAL));
 	}
 
+	/** For a run that gets its end without the engine: the memory keeps nothing of it. */
+	public void forget(String run) {
+		openRuns.remove(run);
+		reports.forget(run);
+	}
+
 	public void writeStates() {
 		reports.writeChangesOf(currentTenant.get());
 	}

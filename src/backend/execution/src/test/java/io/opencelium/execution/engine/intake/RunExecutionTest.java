@@ -106,7 +106,7 @@ class RunExecutionTest {
 
 	private final RunExecution execution = new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS),
 			EVALUATION_THREADS, CalculationFixture.calculation(),
-			new ConnectorCounts(System::nanoTime, InstantSource.system()));
+			new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes());
 
 	@AfterAll
 	static void stopTheThreads() {
@@ -483,7 +483,7 @@ class RunExecutionTest {
 	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeEndsBeforeTheNextTryOfTheLastNode(
 			boolean duringTheWait) {
 		StopSign stop = new StopSign();
-		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40)));
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40), Duration.ZERO));
 
 		FlowEnd end = walkThroughANodeWithARepeat(stop, duringTheWait,
 				() -> clock.moveTo(Instant.parse("2030-01-02T02:00:41Z")));

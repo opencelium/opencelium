@@ -51,14 +51,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willAnswer;
 
 /**
- * The collection {@code run_queues} has 1 document for each tenant with waiting runs, in the database of the installation.
- * So each core instance finds these tenants, also after a restart.
+ * The collection {@code run_queues} has 1 document for each tenant with a waiting or an open run, in the database of the
+ * installation. So each core instance finds these tenants, also after a restart.
  * <ul>
  * <li>In the self-host mode, the document of the tenant {@code self-host-tenant} is there while a run waits. After the last
  * run, the collection is empty.</li>
  * <li>A start writes the document before the run record, so a crash between the 2 writes loses no run. Core removes a
- * document without a waiting run. This can come before the run record is there, so a start writes the document again after
- * it.</li>
+ * document without a waiting and without an open run. This can come before the run record is there, so a start writes the
+ * document again after it.</li>
  * <li>The tenant that waits longest for a turn comes first. Another start does not change its place while a run of it waits,
  * and a turn puts it behind the other tenants.</li>
  * <li>A remove has no effect when the tenant started a run after the read of the document, also when the tenant has a new

@@ -86,7 +86,7 @@ final class EngineReports implements RunReports {
 					+ " record does not show the start and the end.");
 			return;
 		}
-		StartedRun started = new StartedRun(run, timeOf(at), nodes);
+		StartedRun started = new StartedRun(run, timeOf(at), nodes, openRuns.longestDowntimeOf(run).orElseThrow());
 		// A run that continues started long ago. Without this, the watch stops it at once as cut off.
 		started.keepUpToDate(now());
 		startedRuns.put(run, started);
@@ -221,11 +221,18 @@ final class EngineReports implements RunReports {
 		runs.stream().map(startedRuns::get).filter(Objects::nonNull).forEach(run -> run.keepUpToDate(askedAt));
 	}
 
+	/** For a run that gets its end without the engine. A write that is open now changes no run that ended. */
+	void forget(String run) {
+		startedRuns.remove(run);
+		openWrites.remove(run);
+	}
+
 	private RunWrites addWrites(String run, TenantId tenant, BooleanSupplier write) {
 		RunWrites writes = new RunWrites(run, tenant, tenantRunner, writeThreads, () -> {
 			if (write.getAsBoolean()) {
 				// Before the removal, so that the planned stop, which waits for the open writes, waits for this call too.
 				ends.endIsStored(run);
+				openRuns.forgetSavedRun(run);
 				openWrites.remove(run);
 			}
 		});

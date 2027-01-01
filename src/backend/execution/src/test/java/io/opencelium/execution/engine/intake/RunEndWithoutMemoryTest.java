@@ -174,7 +174,7 @@ class RunEndWithoutMemoryTest {
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threads);
 	}
 

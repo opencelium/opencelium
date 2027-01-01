@@ -340,7 +340,7 @@ class RunScriptPreparationTest {
 			.withOrder(new Step("getTickets_1"), new Script("script_1"), new If("if_1", List.of(), List.of()),
 					new Step("sendReport_1"))
 			.withSecretVariable("token", MAIL)
-			.withLimits(new RunLimits(20, 5, 1000, 500, 5, 10_000, 7, 256))
+			.withLimits(new RunLimits(20, 5, 1000, 500, 5, 10_000, 7, 256, 24))
 			.withNode("script_1", """
 					{ "type": "script", "inputs": { "tickets": "{#getTickets_1.rs.body}", "limit": 5 }, "code": CODE }"""
 				.replace("CODE", jsonOf(code)))

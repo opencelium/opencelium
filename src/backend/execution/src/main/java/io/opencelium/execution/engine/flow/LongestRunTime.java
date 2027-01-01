@@ -27,14 +27,19 @@ public final class LongestRunTime {
 	 */
 	private volatile boolean over;
 
-	public LongestRunTime(InstantSource clock, Duration longest) {
+	/** {@code usedBefore} is the time that the run used in earlier processes. */
+	public LongestRunTime(InstantSource clock, Duration longest, Duration usedBefore) {
 		this.clock = clock;
-		this.start = clock.instant();
+		this.start = clock.instant().minus(usedBefore);
 		this.longest = longest;
 		this.error = new ReportedError(null, null, "run-too-long", null,
 				"The run did not end in its longest run time of " + longest.toSeconds() + " seconds, so OpenCelium stopped it."
 						+ " The field maxDurationSeconds of the workflow and the setting runs.max-duration-hours limit this"
 						+ " time.");
+	}
+
+	public Duration used() {
+		return Duration.between(start, clock.instant());
 	}
 
 	boolean isOver() {
@@ -46,7 +51,7 @@ public final class LongestRunTime {
 
 	private boolean isOverNow() {
 		try {
-			return Duration.between(start, clock.instant()).compareTo(longest) >= 0;
+			return used().compareTo(longest) >= 0;
 		}
 		catch (OutOfMemoryError noMemory) {
 			// The run can need its stop sign for exactly this fault. The next call compares the time again.
@@ -55,7 +60,7 @@ public final class LongestRunTime {
 	}
 
 	Duration left() {
-		return longest.minus(Duration.between(start, clock.instant()));
+		return longest.minus(used());
 	}
 
 	ReportedError error() {

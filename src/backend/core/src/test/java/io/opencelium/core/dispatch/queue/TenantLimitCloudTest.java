@@ -75,7 +75,7 @@ import static org.awaitility.Awaitility.await;
  * tenant begins with a start while no other run of it waits, and it begins again with each turn.</li>
  * <li>A run in its turn uses 1 place of its tenant, also before the database shows the turn. So no younger run gets the last
  * place before it.</li>
- * <li>A run whose process is lost counts until its last sign of life is 6 minutes old.</li>
+ * <li>A run whose process is lost counts until the end of its longest downtime, which is 24 hours.</li>
  * <li>A run that waits for its own workflow counts for no limit, and it stops no other run of its tenant. The choices
  * {@code wait} and {@code skip} of a tenant have no effect on another tenant.</li>
  * <li>With a broker host in the settings, core cannot execute a run, so a run fails at once, also at the limit.</li>
@@ -103,8 +103,7 @@ class TenantLimitCloudTest {
 	/** In this time, core would give a turn that it must not give, after a start or after the end of a run. */
 	private static final Duration TIME_OF_A_WRONG_TURN = Duration.ofSeconds(1);
 
-	/** After this time without a sign of life, the process of a run is lost. */
-	private static final Duration LOST = Duration.ofMinutes(6);
+	private static final Duration LONGEST_DOWNTIME = Duration.ofHours(24);
 
 	/** The pairs of turns at the same moment. */
 	private static final int PAIRS = 12;
@@ -118,6 +117,9 @@ class TenantLimitCloudTest {
 	private static final String ORDERS = "/orders";
 
 	private static final String REPORTS = "/reports";
+
+	/** In the system database, with 1 document for each tenant. */
+	private static final String LIST_OF_THE_TENANTS = "run_queues";
 
 	private static FakeExternalSystem external;
 
@@ -409,8 +411,33 @@ class TenantLimitCloudTest {
 		assertThat(findNextDuringTheTurnOf(older)).as("the next run after the write of the turn").contains(younger);
 	}
 
+	/**
+	 * A process that starts again finds the tenants of its open runs in this list. The run of GLOBEX shows that core removes
+	 * the document of a tenant without an open run.
+	 */
 	@Test
-	void theNextRunStartsWhenTheLastSignOfLifeOfTheOpenRunOfALostProcessIs6MinutesOld() {
+	void theListOfTheTenantsKeepsTheTenantUntilTheEndOfItsOpenRunWhenNoRunWaits() {
+		external.holdAnswersTo(TICKETS);
+		String open = start(acme, make(acme, aRequestTo(TICKETS)));
+		awaitTheRequestsTo(TICKETS, 1);
+		assertCompletes(globex, start(globex, make(globex, aRequestTo(REPORTS))));
+
+		await().during(TIME_OF_THE_NEXT_LOOK)
+			.atMost(LONGEST_WAIT.plus(TIME_OF_THE_NEXT_LOOK))
+			.untilAsserted(() -> assertThat(listedTenants()).as("the tenants during the open run")
+				.contains(acme.id().value())
+				.doesNotContain(globex.id().value()));
+		external.release();
+		assertCompletes(acme, open);
+
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(listedTenants()).as("the tenants after the open run")
+				.doesNotContain(acme.id().value()));
+	}
+
+	/** The next run starts 10 minutes before the end of the downtime, because a session JWT is valid for 15 minutes. */
+	@Test
+	void theNextRunStartsWhenTheLongestDowntimeOfTheProcessOfTheOpenRunEnds(@Autowired ApplicationContext application) {
 		setTheLimit(1);
 		external.holdAnswersTo(TICKETS);
 		String started = start(acme, make(acme, aRequestTo(TICKETS)));
@@ -423,18 +450,20 @@ class TenantLimitCloudTest {
 		String lost = StoredRuns.loseTheProcessOf(databaseOf(acme), started);
 		Instant lastSign = StoredRuns.signOfLifeOf(databaseOf(acme), lost);
 		external.release();
+		CLOCK.set(lastSign.plus(LONGEST_DOWNTIME).minus(Duration.ofMinutes(10)));
+		acme = acme.withANewSessionJwt(application);
 		String next = start(acme, make(acme, aRequestTo(ORDERS)));
 		assertWaits(acme, next);
 
-		CLOCK.set(lastSign.plus(LOST).minusMillis(1));
+		CLOCK.set(lastSign.plus(LONGEST_DOWNTIME).minusMillis(1));
 		await().during(TIME_OF_THE_NEXT_LOOK)
 			.atMost(LONGEST_WAIT)
-			.untilAsserted(() -> assertThat(read(acme, next)).as("the next run before the 6 minutes")
+			.untilAsserted(() -> assertThat(read(acme, next)).as("the next run before the 24 hours")
 				.containsEntry("state", "waiting"));
-		CLOCK.set(lastSign.plus(LOST));
+		CLOCK.set(lastSign.plus(LONGEST_DOWNTIME).plusSeconds(1));
 
 		assertCompletes(acme, next);
-		RunAssertions.assertProcessEnded(read(acme, lost), "request_1");
+		RunAssertions.assertDowntimeTooLong(read(acme, lost), "request_1");
 	}
 
 	/**
@@ -520,6 +549,15 @@ class TenantLimitCloudTest {
 		mongo.getCollection("settings")
 			.updateOne(new Document("_id", "installation"), new Document("$set", new Document(settingKey, value)),
 					new UpdateOptions().upsert(true));
+	}
+
+	private List<String> listedTenants() {
+		return mongo.getCollection(LIST_OF_THE_TENANTS)
+			.find()
+			.into(new ArrayList<>())
+			.stream()
+			.map(entry -> entry.getString("_id"))
+			.toList();
 	}
 
 	private MongoTemplate databaseOf(CloudTenant tenant) {

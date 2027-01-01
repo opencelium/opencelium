@@ -2,6 +2,7 @@ package io.opencelium.execution.testsupport.fixture;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import io.opencelium.execution.engine.SavedRunAnswer;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.engine.intake.UsedRunTimes;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
@@ -138,7 +140,7 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 		return new RunIntake(new JobMessageOpen(core.keys()), workingFile, reports, clock,
 				new RunPreparation(NodeFixture.actionWith(evaluations), scripts),
 				new RunExecution(NodeFixture.actionWith(evaluations, clock), evaluations, CalculationFixture.calculation(),
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				Thread.ofVirtual().factory());
 	}
 
@@ -248,6 +250,16 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 	/// Returns when [RecordedReports#steps()] has the line. The engine saves each step before its report.
 	public void awaitTheStep(String step) {
 		awaitThat(() -> step + ", after " + reports.steps() + reports.ended(), () -> reports.steps().contains(step));
+	}
+
+	/// Returns when the file has this used run time of the run [SealedJobMessages#RUN].
+	public void awaitTheUsedRunTime(Duration used) {
+		awaitThat(() -> "the used run time " + used + ", but the file has " + usedRunTime(),
+				() -> usedRunTime().equals(used));
+	}
+
+	private Duration usedRunTime() {
+		return workingFile.stateOf(SealedJobMessages.RUN).usedRunTime();
 	}
 
 	public void letTheHeldRequestGoOn() {

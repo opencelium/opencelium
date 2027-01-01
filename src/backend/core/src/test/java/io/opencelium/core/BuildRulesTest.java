@@ -235,7 +235,7 @@ class BuildRulesTest {
 		.haveFullyQualifiedName(SETTINGS + "TenantSettingsRepository")
 		.as("The settings collections only through the settings service");
 
-	/** The repository of the tenants with waiting runs, which are data of the installation. */
+	/** The repository of the tenants with a waiting or an open run, which are data of the installation. */
 	private static final String RUN_QUEUES = "io.opencelium.core.dispatch.queue.RunQueuesRepository";
 
 	/** The repository of the earliest next time of each tenant, which is data of the installation. */

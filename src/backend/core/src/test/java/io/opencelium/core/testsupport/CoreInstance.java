@@ -51,13 +51,15 @@ public final class CoreInstance implements AutoCloseable {
 
 	private MockMvcTester mvc;
 
-	/// Starts in a new data directory with the master key of `dataDir`, the one of the application of the test class.
-	public CoreInstance(MutableClock clock, Path dataDir, Class<?> testClass) {
+	/// Starts in a new data directory with the master key of `dataDir`, the one of the application of the test class. The
+	/// changes of the beans apply only to this first start.
+	public CoreInstance(MutableClock clock, Path dataDir, Class<?> testClass, BeanPostProcessor... beanChanges) {
 		this.clock = clock;
 		this.dataDir = dataDir;
 		this.testClass = testClass;
 		files = CoreStartup.dataDirectoryOfAnotherInstance(dataDir);
-		start();
+		start(() -> {
+		}, beanChanges);
 	}
 
 	public void start() {

@@ -281,7 +281,7 @@ class RunShutdownIntegrationTest {
 		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(okJson("""
 				{ "id": 9001 }""").withStatus(201)));
 
-		// The wait before the next try is over, and the last sign of life is less than 6 minutes old.
+		// The wait before the next try is over.
 		CLOCK.set(START.plusSeconds(301));
 		instance.start();
 

@@ -1,5 +1,6 @@
 package io.opencelium.core.testsupport;
 
+import java.text.ParseException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Set;
@@ -7,6 +8,7 @@ import java.util.Set;
 import com.mongodb.ConnectionString;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.nimbusds.jwt.SignedJWT;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
@@ -48,6 +50,18 @@ public record CloudTenant(TenantId id, String sessionJwt) {
 			.storeIn(application.getBean(TenantRunner.class), application.getBean(TenantDocuments.class));
 		return new CloudTenant(id, SessionJwtFixture.sessionJwt(application.getBean(TokenSignature.class), id, member.id(),
 				Set.of(Roles.MEMBER), application.getBean(Clock.class).instant()));
+	}
+
+	/** The same member with a session JWT of the current time, because a test moved the clock over the end of the last one. */
+	public CloudTenant withANewSessionJwt(ApplicationContext application) {
+		try {
+			String member = SignedJWT.parse(sessionJwt).getJWTClaimsSet().getSubject();
+			return new CloudTenant(id, SessionJwtFixture.sessionJwt(application.getBean(TokenSignature.class), id, member,
+					Set.of(Roles.MEMBER), application.getBean(Clock.class).instant()));
+		}
+		catch (ParseException ex) {
+			throw new IllegalStateException(ex);
+		}
 	}
 
 	/** @return the system database and the database of each tenant of the test class */

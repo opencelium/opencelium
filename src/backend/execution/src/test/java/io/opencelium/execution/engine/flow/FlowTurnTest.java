@@ -160,7 +160,7 @@ class FlowTurnTest {
 		useTheLimits(pace(1, 3_600));
 		addANode("getTickets_1", TICKETS, FlowTurnTest::send);
 		addANode("createCI_1", TICKETS, FlowTurnTest::send);
-		flow.stopSign().stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofMillis(300)));
+		flow.stopSign().stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofMillis(300), Duration.ZERO));
 
 		FlowEnd end = flow.walk(List.of(new Step("getTickets_1"), new Step("createCI_1")));
 

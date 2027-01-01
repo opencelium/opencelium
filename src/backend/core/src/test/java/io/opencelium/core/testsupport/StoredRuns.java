@@ -98,7 +98,7 @@ public final class StoredRuns {
 
 	/**
 	 * Keeps a copy of the run record as a process leaves it that ends during the request of a node: the run is open, and no
-	 * core instance has it.
+	 * core instance has it. Its longest downtime is the default of 24 hours.
 	 *
 	 * @param run  the run ID of a run that ended
 	 * @param node the alias of the node with the open request
@@ -108,7 +108,8 @@ public final class StoredRuns {
 	public static String keepALostCopy(MongoTemplate mongo, String run, String node, Instant at) {
 		String lost = UUID.randomUUID().toString().replace("-", "");
 		Document copy = find(mongo, run);
-		copy.append("_id", lost).append("state", "running").append("signOfLife", Date.from(at)).remove("endedAt");
+		copy.append("_id", lost).append("state", "running").append("signOfLife", Date.from(at))
+			.append("longestDowntimeEnd", Date.from(at.plus(Duration.ofHours(24)))).remove("endedAt");
 		copy.get("nodes", Document.class)
 			.append(node, new Document("state", "running").append("startedAt", Date.from(at)));
 		mongo.getCollection(COLLECTION).insertOne(copy);

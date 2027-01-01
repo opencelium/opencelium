@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -64,6 +65,45 @@ class SavedRunsTest {
 
 		try (EngineWithAWorkingFile next = afterACrash()) {
 			assertEquals(Set.of(RUN + " acme", OTHER_RUN + " globex"), textsOf(next.savedRuns()));
+		}
+	}
+
+	/// The last time in the file is the end of the first node, and the longest downtime of the job message is 24 hours.
+	@Test
+	void savedRunsGivesTheEndOfTheLongestDowntimeAfterTheLastTimeInTheFileWhenTheProcessCrashed() {
+		engine.duringTheRequestTo("/tickets", () -> engine.clock().moveTo(Instant.parse("2030-01-02T02:00:05Z")));
+		engine.startUntilTheHeldRequest(aRun().jobMessage());
+
+		try (EngineWithAWorkingFile next = afterACrash()) {
+			next.clock().moveTo(Instant.parse("2030-01-02T12:00:00Z"));
+
+			assertEquals(List.of(Instant.parse("2030-01-03T02:00:05Z")),
+					next.savedRuns().stream().map(SavedRun::longestDowntimeEnd).toList());
+		}
+	}
+
+	/// The latest start time of the run is 03:00:00.
+	@Test
+	void savedRunsGivesTheEndOfTheLongestDowntimeAfterTheLatestStartTimeWhenTheFlowDidNotStartBeforeTheCrash() {
+		engine.startUntilTheHeldRequest(aRun().jobMessage());
+
+		try (EngineWithAWorkingFile next = engine
+			.nextProcess(WorkingFileCopy.directlyAfterTheJobMessage(RUN, dataDirectory, copies))) {
+			assertEquals(List.of(Instant.parse("2030-01-03T03:00:00Z")),
+					next.savedRuns().stream().map(SavedRun::longestDowntimeEnd).toList());
+		}
+	}
+
+	/// A process with other keys does not open the saved job message. An operator can still correct its keys in this day.
+	@Test
+	void savedRunsGives1DayMoreWhenTheSavedJobMessageDoesNotOpen() {
+		engine.startUntilTheHeldRequest(aRun().jobMessage());
+
+		try (EngineWithAWorkingFile withOtherKeys = new EngineWithAWorkingFile(copyOf(dataDirectory))) {
+			withOtherKeys.clock().moveTo(Instant.parse("2030-01-09T12:00:00Z"));
+
+			assertEquals(List.of(Instant.parse("2030-01-10T12:00:00Z")),
+					withOtherKeys.savedRuns().stream().map(SavedRun::longestDowntimeEnd).toList());
 		}
 	}
 

@@ -155,6 +155,12 @@ public final class RunAssertions {
 		assertErrorsOfTheProcess(run, Stream.of(tuple("process-ended", null, null)), openNodes);
 	}
 
+	/** Asserts as {@link #assertProcessEnded}, but for a run whose process was down for longer than the longest downtime. */
+	public static void assertDowntimeTooLong(Map<String, Object> run, String... openNodes) {
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertErrorsOfTheProcess(run, Stream.of(tuple("downtime-too-long", null, null)), openNodes);
+	}
+
 	/** Asserts as {@link #assertProcessEnded}, but for a run that an OpenCelium user stopped before the end of its process. */
 	public static void assertStoppedBeforeTheProcessEnded(Map<String, Object> run, String... openNodes) {
 		assertThat(run).as("the run record").containsEntry("state", "stopped");

@@ -89,6 +89,21 @@ class WorkingFileTest {
 	}
 
 	@Test
+	void stateOfGivesTheUsedRunTimeOnlyForTheRunWithOneWhenAnEarlierProcessSavedIt() {
+		try (WorkingFile earlier = WorkingFile.open(dataDirectory, THREADS)) {
+			earlier.saveRun(RUN, "acme", jobMessage);
+			earlier.saveRun(OTHER_RUN, "globex", otherJobMessage);
+			earlier.saveUsedRunTime(RUN, Duration.ofSeconds(30));
+			earlier.saveUsedRunTime(RUN, Duration.ofMinutes(50));
+		}
+
+		try (WorkingFile next = WorkingFile.open(dataDirectory, THREADS)) {
+			assertEquals(Duration.ofMinutes(50), next.stateOf(RUN).usedRunTime(), "the run with a used run time");
+			assertEquals(Duration.ZERO, next.stateOf(OTHER_RUN).usedRunTime(), "the other run");
+		}
+	}
+
+	@Test
 	void deleteRunLeavesNoByteOfTheRunWhenAnEarlierProcessSavedIt() {
 		try (WorkingFile earlier = WorkingFile.open(dataDirectory, THREADS)) {
 			earlier.saveRun(RUN, "acme", jobMessage);

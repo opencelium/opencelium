@@ -78,6 +78,12 @@ class DamagedRunRecordIntegrationTest {
 
 	private static final MutableClock CLOCK = new MutableClock(Instant.parse(START));
 
+	/** The latest start time of a run that starts here comes after {@link #AFTER_THE_LONGEST_DOWNTIME}. */
+	private static final Instant HALF_AN_HOUR_BEFORE_THE_END_OF_THE_DOWNTIME = Instant.parse("2030-01-03T01:30:00Z");
+
+	/** The longest downtime is 24 hours, and the last sign of life of each lost run is from {@link #START}. */
+	private static final Instant AFTER_THE_LONGEST_DOWNTIME = Instant.parse("2030-01-03T02:00:01Z");
+
 	/** In this time, core examines its run queue again, also without a start and without an end of a run. */
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(10);
 
@@ -124,7 +130,7 @@ class DamagedRunRecordIntegrationTest {
 		jobMessages.letGo();
 	}
 
-	/** The process of the run is lost since 02:06:00. 2 runs of another workflow show 2 looks of core into the run queue. */
+	/** The longest downtime of the run is over. 2 runs of another workflow show 2 looks of core into the run queue. */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("damages")
 	void aLostRunWithADamagedRecordHoldsOnlyTheRunsOfItsWorkflowAndTheLogNamesIt1Time(
@@ -132,10 +138,11 @@ class DamagedRunRecordIntegrationTest {
 		String workflow = make("wait");
 		String lost = startAndLoseTheProcess(workflow);
 		damage.accept(mongo, lost);
+		CLOCK.set(HALF_AN_HOUR_BEFORE_THE_END_OF_THE_DOWNTIME);
 		String next = startALaterRun(workflow);
 		String another = make("wait");
 
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(AFTER_THE_LONGEST_DOWNTIME);
 
 		assertCompletes(startALaterRun(another));
 		assertCompletes(startALaterRun(another));
@@ -156,7 +163,7 @@ class DamagedRunRecordIntegrationTest {
 				Named.of("texts in place of the times", StoredRuns::damageTheTimes));
 	}
 
-	/** The process of the run is lost since 02:06:00, so without the damage, the first start after it would give a run. */
+	/** The longest downtime of the run is over, so without the damage, the first start after it would give a run. */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("damages")
 	void aLostRunWithADamagedRecordSkipsEachStartOfItsWorkflowUntilAnOperatorRemovesTheRecord(
@@ -165,7 +172,7 @@ class DamagedRunRecordIntegrationTest {
 		String lost = startAndLoseTheProcess(workflow);
 		damage.accept(mongo, lost);
 
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(AFTER_THE_LONGEST_DOWNTIME);
 
 		assertGivesRunSkipped(workflow);
 		assertGivesRunSkipped(workflow);
@@ -209,9 +216,12 @@ class DamagedRunRecordIntegrationTest {
 		String workflow = make("wait");
 		String lost = startAndLoseTheProcess(workflow);
 		with("signOfLife", START).accept(mongo, lost);
+		CLOCK.set(HALF_AN_HOUR_BEFORE_THE_END_OF_THE_DOWNTIME);
 		String next = startALaterRun(workflow);
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, next)).as("the next run before the end of the downtime")
+			.containsEntry("state", "waiting");
 
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(AFTER_THE_LONGEST_DOWNTIME);
 
 		assertCompletes(next);
 		assertThat(StoredRuns.find(mongo, lost)).as("the stored lost run")

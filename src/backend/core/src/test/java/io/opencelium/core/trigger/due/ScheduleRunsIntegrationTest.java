@@ -184,22 +184,27 @@ class ScheduleRunsIntegrationTest {
 			case LATEST_START_TIME -> {
 				RunRequests.holdTheTurns(mvc, jobMessages);
 				String waiting = openRunAt(workflow, FIRST_TIME, "waiting");
-				admin.awaitTheNextTime(schedule, "2030-01-02T03:01:00Z");
-				assertThat(admin.change(schedule, "{\"enabled\": false}")).as("the schedule without a later run")
-					.containsEntry("enabled", false);
+				switchOffAfterTheFirstTime(schedule);
 				CLOCK.set(Instant.parse("2030-01-02T03:01:00Z"));
 				yield waiting;
 			}
 			case LOST_PROCESS -> {
 				external.holdAnswers();
 				String lost = StoredRuns.loseTheProcessOf(mongo, openRunAt(workflow, FIRST_TIME, "running"));
-				CLOCK.set(Instant.parse("2030-01-02T02:07:00Z"));
+				switchOffAfterTheFirstTime(schedule);
+				CLOCK.set(Instant.parse("2030-01-03T02:02:00Z"));
 				yield lost;
 			}
 		};
 
 		assertShows(schedule, lastRun(run, FIRST_TIME, "failed"), 1);
 		assertThat(admin.list()).as("the list").containsExactly(admin.read(schedule));
+	}
+
+	private void switchOffAfterTheFirstTime(String schedule) {
+		admin.awaitTheNextTime(schedule, "2030-01-02T03:01:00Z");
+		assertThat(admin.change(schedule, "{\"enabled\": false}")).as("the schedule without a later run")
+			.containsEntry("enabled", false);
 	}
 
 	@Test

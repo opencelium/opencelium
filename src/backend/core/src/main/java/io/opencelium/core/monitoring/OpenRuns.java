@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,23 +24,45 @@ final class OpenRuns {
 
 	private final Map<String, OpenRun> runs = new ConcurrentHashMap<>();
 
-	void add(String run, TenantId tenant) {
-		add(run, tenant, null);
-	}
+	/**
+	 * The saved runs of this process that wait for the engine, which alone has the states of their nodes: core writes no
+	 * calculated end of them, also after their longest downtime.
+	 */
+	private final Set<String> savedRuns = ConcurrentHashMap.newKeySet();
 
 	/** {@code givenEnd} is the time of the end of a run that gets no work in this process. */
-	void add(String run, TenantId tenant, @Nullable Instant givenEnd) {
-		runs.put(run, new OpenRun(tenant, false, givenEnd));
+	void add(String run, TenantId tenant, Duration longestDowntime, @Nullable Instant givenEnd) {
+		runs.put(run, new OpenRun(tenant, false, longestDowntime, givenEnd));
 	}
 
 	Optional<Instant> givenEndOf(String run) {
 		return Optional.ofNullable(runs.get(run)).map(OpenRun::givenEnd);
 	}
 
+	Optional<Duration> longestDowntimeOf(String run) {
+		return Optional.ofNullable(runs.get(run)).map(OpenRun::longestDowntime);
+	}
+
+	boolean has(String run) {
+		return runs.containsKey(run);
+	}
+
+	void keepSavedRuns(Set<String> saved) {
+		savedRuns.addAll(saved);
+	}
+
+	boolean isASavedRun(String run) {
+		return savedRuns.contains(run);
+	}
+
+	void forgetSavedRun(String run) {
+		savedRuns.remove(run);
+	}
+
 	Optional<TenantId> start(String run) {
 		return Optional
 			.ofNullable(runs.computeIfPresent(run,
-					(_, waiting) -> new OpenRun(waiting.tenant(), true, waiting.givenEnd())))
+					(_, waiting) -> new OpenRun(waiting.tenant(), true, waiting.longestDowntime(), waiting.givenEnd())))
 			.map(OpenRun::tenant);
 	}
 
@@ -61,7 +84,7 @@ final class OpenRuns {
 		return Optional.ofNullable(runs.remove(run)).map(OpenRun::tenant);
 	}
 
-	private record OpenRun(TenantId tenant, boolean started, @Nullable Instant givenEnd) {
+	private record OpenRun(TenantId tenant, boolean started, Duration longestDowntime, @Nullable Instant givenEnd) {
 
 	}
 

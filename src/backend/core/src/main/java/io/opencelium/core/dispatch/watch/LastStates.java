@@ -117,7 +117,8 @@ final class LastStates {
 		int others = runs.size() - MOST_NAMED_RUNS;
 		log.warn("Core ends, and it did not write the last states of its runs, because the database did not do it in "
 				+ LIMIT.toSeconds() + " seconds. The next start of core on this data directory gives them again. Without a"
-				+ " start in some minutes, core shows each of these runs as failed. The run IDs: " + named
+				+ " start before the end of the longest downtime of a run, core shows it as failed, and a run with a stop"
+				+ " as stopped. The run IDs: " + named
 				+ (others > 0 ? " and " + others + " others" : "") + ".");
 	}
 

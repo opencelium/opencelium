@@ -16,9 +16,9 @@ import io.opencelium.common.transport.IfBranch;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * A run that ended only because of the time still has the state {@code waiting} or {@code running} here, until
- * {@link RunService#findWorkflowsWithAnOpenRun} or {@link RunService#hasWaitingOrOpenRun} writes its end. So a query by
- * the state needs the times too, or 1 of these calls before it.
+ * A run that ended only because of the time is still {@code waiting} or {@code running} here, until
+ * {@link RunService#findWorkflowsWithAnOpenRun} or {@link RunService#hasWaitingOrOpenRun} writes its end. They write
+ * none while core expects the end of a saved run from the engine. So a query by the state needs the times and stop too.
  */
 @Document(RunDocument.COLLECTION)
 // Of 2 core instances that reserve 1 workflow or 1 place at the same time, the database refuses 1. The indexes are
@@ -43,8 +43,9 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		String startedByKind, @Nullable String startedByUsername, @Nullable StoredSchedule startedBySchedule,
 		@Nullable StoredWebhook startedByWebhook, @Nullable String senderId, String state, Instant requestedAt,
 		Instant startBefore, Instant turnAt, String reservedWorkflow, Integer reservedPlace, Instant startedAt,
-		Instant signOfLife, Instant endedAt, StoredStop stop, @Nullable Integer restarts, Map<String, StoredNode> nodes,
-		List<StoredError> errors) implements TenantDocument {
+		Instant signOfLife, @Nullable Instant longestDowntimeEnd, @Nullable String processId, Instant endedAt,
+		StoredStop stop, @Nullable Integer restarts, Map<String, StoredNode> nodes, List<StoredError> errors)
+		implements TenantDocument {
 
 	static final String COLLECTION = "runs";
 
@@ -87,6 +88,10 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String STOP = "stop";
 
 	static final String RESTARTS = "restarts";
+
+	static final String LONGEST_DOWNTIME_END = "longestDowntimeEnd";
+
+	static final String PROCESS_ID = "processId";
 
 	static final String NODES = "nodes";
 

@@ -27,6 +27,7 @@ import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.engine.intake.UsedRunTimes;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -400,7 +401,7 @@ class RunStopTest {
 				Clock.fixed(Instant.parse("2030-01-02T02:00:00Z"), ZoneOffset.UTC),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threadsOfTheRun);
 	}
 

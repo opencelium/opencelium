@@ -84,7 +84,7 @@ The names are assumptions (assumption). The run record has no entry for each rou
 | `not-started` | The LOOP did not start. | The node has no execution. |
 | `running` | The engine calculates the list, or a round is open. | The node has an execution, and a LOOP around it is open. |
 | `done` | Each round came to the end of `body`, or the LOOP has 0 rounds. | Each execution is done. |
-| `failed` | The list has an error, or the run got `process-ended` during the LOOP. | 1 execution or more failed. |
+| `failed` | The list has an error, or the process ended during the LOOP and the run did not continue. | 1 execution or more failed. |
 | `stopped` | The stop procedure ended the LOOP before its list, or before each round came to the end of `body`. | No execution failed, and 1 or more stopped. |
 
 - The last 3 states of a node in a LOOP apply after the end of each LOOP around it. This also applies to a LOOP in a LOOP.

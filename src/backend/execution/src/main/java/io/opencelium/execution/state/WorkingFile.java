@@ -41,7 +41,7 @@ public final class WorkingFile implements AutoCloseable {
 
 	private static final List<String> SCHEMA = List.of(
 			"CREATE TABLE IF NOT EXISTS run (id TEXT NOT NULL PRIMARY KEY, tenant TEXT NOT NULL, job_message BLOB NOT NULL,"
-					+ " started_at INTEGER, restarts INTEGER NOT NULL DEFAULT 0)",
+					+ " started_at INTEGER, restarts INTEGER NOT NULL DEFAULT 0, used_run_time INTEGER NOT NULL DEFAULT 0)",
 			"CREATE TABLE IF NOT EXISTS step (run TEXT NOT NULL, number INTEGER NOT NULL, alias TEXT NOT NULL,"
 					+ " rounds TEXT NOT NULL, started_at INTEGER NOT NULL, loop_rounds INTEGER, open_request INTEGER,"
 					+ " state TEXT, status_code INTEGER, branch TEXT, repeats INTEGER, requests INTEGER, done INTEGER,"
@@ -103,6 +103,15 @@ public final class WorkingFile implements AutoCloseable {
 	public void saveRestart(String run, int restarts) {
 		writes.write(Kind.STEP, connection -> {
 			update(connection, "UPDATE run SET restarts = ? WHERE id = ?", restarts, run);
+			return true;
+		});
+	}
+
+	/// How much of its longest run time the run used, also in earlier processes. Not forced: after a power failure, the
+	/// run can get a short part of it again.
+	public void saveUsedRunTime(String run, Duration used) {
+		writes.write(Kind.STEP, connection -> {
+			update(connection, "UPDATE run SET used_run_time = ? WHERE id = ?", used.toMillis(), run);
 			return true;
 		});
 	}

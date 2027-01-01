@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -62,12 +63,15 @@ public final class RunExecution {
 
 	private final ConnectorCounts counts;
 
+	private final UsedRunTimes usedRunTimes;
+
 	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation,
-			ConnectorCounts counts) {
+			ConnectorCounts counts, UsedRunTimes usedRunTimes) {
 		this.nodes = nodes;
 		this.evaluations = evaluations;
 		this.calculation = calculation;
 		this.counts = counts;
+		this.usedRunTimes = usedRunTimes;
 	}
 
 	/** With a {@code saved} state, the run continues: its start is reported already. */
@@ -96,8 +100,10 @@ public final class RunExecution {
 					end = stop.endBeforeTheFlow(List.of(LatestStart.TOO_LATE));
 				}
 				else {
-					stop.stopAfter(new LongestRunTime(clock,
-							Duration.ofSeconds(message.settings().maxDurationSeconds())));
+					LongestRunTime longestRunTime = new LongestRunTime(clock,
+							Duration.ofSeconds(message.settings().maxDurationSeconds()),
+							saved.map(SavedState::usedRunTime).orElse(Duration.ZERO));
+					stop.stopAfter(longestRunTime);
 					SavedValueCipher cipher = new SavedValueCipher(message.run(), opened.key());
 					SavedSteps earlier = saved.map(state -> new SavedSteps(message.run(), state, cipher, clock))
 						.orElse(null);
@@ -123,7 +129,13 @@ public final class RunExecution {
 								workflow.stream().collect(Collectors.toMap(WorkflowNode::alias, Function.identity())),
 								reports, data, runConditions, steps));
 					}
-					end = flow.walk(message.order());
+					Future<?> writes = usedRunTimes.keepWriting(message.run(), longestRunTime, workingFile);
+					try {
+						end = flow.walk(message.order());
+					}
+					finally {
+						writes.cancel(false);
+					}
 				}
 			}
 		}

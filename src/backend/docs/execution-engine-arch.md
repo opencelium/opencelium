@@ -712,7 +712,7 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 
 | Part of the working file | Content | Encrypted |
 |---|---|---|
-| The run | The run ID, the tenant ID, the number of crashes and of restarts, the used run time, the end of the longest downtime and the job message | The job message |
+| The run | The run ID, the tenant ID, the number of crashes and of restarts, the used run time and the job message, which has the longest downtime | The job message |
 | The steps | 1 entry for each event of a node or of a round, with the kept values | The kept values |
 | The open requests | The calculated values of an open node with `retry` or `split`, without a secret. For a node with `continue`, the values of its request that later nodes read | The values |
 | The reports | The masked reports that core did not confirm | Each report |

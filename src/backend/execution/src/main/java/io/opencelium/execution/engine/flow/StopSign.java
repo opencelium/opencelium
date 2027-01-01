@@ -84,7 +84,7 @@ public final class StopSign {
 			case DATABASE_LOST -> {
 				if (!hasAReason()) {
 					stoppedWith = new ReportedError(null, null, "database-lost", null,
-							"OpenCelium could not write the run record for some minutes, so it stopped the run.");
+							"OpenCelium could not write the run record for too long, so it stopped the run.");
 					requests.endTheRun();
 				}
 			}

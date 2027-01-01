@@ -43,7 +43,7 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
-import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.assertDowntimeTooLong;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -52,8 +52,9 @@ import static org.awaitility.Awaitility.await;
  * The choice {@code skip} with 2 core instances: only 1 run of the workflow waits or is open, whichever instance has it.
  * <ul>
  * <li>When both instances get a start at the same moment, 1 of them gives a run, and the other one skips its start.</li>
- * <li>After a crash of the instance with the open run, this run is open until its last sign of life is 6 minutes old. Until
- * then, each instance skips a start. From then on, a start gives a run, and the lost run shows {@code process-ended}.</li>
+ * <li>After a crash of the instance with the open run, this run is open until the end of the longest downtime of 24 hours.
+ * Until then, each instance skips a start. From then on, a start gives a run, and the lost run shows
+ * {@code downtime-too-long}.</li>
  * </ul>
  * The first instance is the application of the test class. The test class starts the second one on the same database, the
  * same data directory and the same clock. Each of them can give a run its turn, whichever instance got the start. The clock
@@ -161,7 +162,7 @@ class SecondStartSkipInstancesTest {
 	 * instance. So only the start itself can write the end of the lost run.
 	 */
 	@Test
-	void eachInstanceSkipsAStartUntilTheLastSignOfLifeOfTheOpenRunIs6MinutesOldWhenItsProcessCrashed() {
+	void eachInstanceSkipsAStartUntilTheEndOfTheLongestDowntimeWhenTheProcessOfTheOpenRunCrashed() {
 		SettingsRequests.set(mvc, "runs.max-parallel", "1");
 		String workflow = aWorkflowWithSkip();
 		external.holdAnswersTo(TICKETS);
@@ -170,14 +171,14 @@ class SecondStartSkipInstancesTest {
 		awaitTheOpenRequestOf(start(instances.getLast(), aWorkflowWithSkip()));
 		String lost = StoredRuns.loseTheProcessOf(mongo, open);
 
-		CLOCK.set(Instant.parse("2030-01-02T02:05:59.999Z"));
+		CLOCK.set(Instant.parse("2030-01-03T01:59:59.999Z"));
 		assertThat(instances).allSatisfy(instance -> assertGivesRunSkipped(instance, workflow));
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(Instant.parse("2030-01-03T02:00:01Z"));
 		String next = start(instances.getLast(), workflow);
 
 		external.release();
 		Map<String, Object> ended = read(lost);
-		assertProcessEnded(ended, "getTickets_1");
+		assertDowntimeTooLong(ended, "getTickets_1");
 		assertThat(ended).as("the run of the crashed process").containsEntry("endedAt", START);
 		assertCompletes(next);
 	}

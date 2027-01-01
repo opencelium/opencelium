@@ -361,7 +361,7 @@ class JobMessageFormTest {
 				{
 				  "max-response-size-mb": 20, "max-path-seconds": 5, "max-path-memory-mb": 1000,
 				  "max-expression-memory-mb": 500, "max-expression-seconds": 6, "max-pages": 10000,
-				  "max-script-seconds": 5, "max-script-memory-mb": 128
+				  "max-script-seconds": 5, "max-script-memory-mb": 128, "max-downtime-hours": 24
 				}
 				"""), json.path("limits"));
 	}
@@ -369,7 +369,7 @@ class JobMessageFormTest {
 	/** Each limit has its own number, so the test finds a limit in the field of another one. */
 	@Test
 	void writeAndReadKeepEachLimitInItsOwnFieldWhenAllLimitsAreDifferent() throws IOException {
-		JobMessage message = aJobMessage(new RunLimits(1, 2, 3, 4, 5, 6, 7, 8));
+		JobMessage message = aJobMessage(new RunLimits(1, 2, 3, 4, 5, 6, 7, 8, 9));
 
 		byte[] json = textOf(message);
 
@@ -377,7 +377,7 @@ class JobMessageFormTest {
 				{
 				  "max-response-size-mb": 1, "max-path-seconds": 2, "max-path-memory-mb": 3,
 				  "max-expression-memory-mb": 4, "max-expression-seconds": 5, "max-pages": 6,
-				  "max-script-seconds": 7, "max-script-memory-mb": 8
+				  "max-script-seconds": 7, "max-script-memory-mb": 8, "max-downtime-hours": 9
 				}
 				"""), JSON.readTree(json).path("limits"));
 		assertEquals(Optional.of(message), read(json));
@@ -404,7 +404,7 @@ class JobMessageFormTest {
 			"/limits",
 			"/limits/max-response-size-mb", "/limits/max-path-seconds", "/limits/max-path-memory-mb",
 			"/limits/max-expression-memory-mb", "/limits/max-expression-seconds", "/limits/max-pages",
-			"/limits/max-script-seconds", "/limits/max-script-memory-mb" })
+			"/limits/max-script-seconds", "/limits/max-script-memory-mb", "/limits/max-downtime-hours" })
 	void readGivesNothingWhenAFieldOfTheFormIsMissing(String field) throws IOException {
 		JobMessage message = aJobMessage(nodes(NODES));
 		JsonNode json = JSON.readTree(textOf(message));
@@ -634,7 +634,7 @@ class JobMessageFormTest {
 			Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy) {
 		return aJobMessage(nodes, order, connectors, operations, globalVariables, globalProxy,
-				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128));
+				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24));
 	}
 
 	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order,
@@ -649,7 +649,7 @@ class JobMessageFormTest {
 	private static JobMessage aJobMessageWithStartData() {
 		return new JobMessage(RUN, TenantId.of("acme"), "webhook", Instant.parse("2030-01-02T03:00:00Z"), nodes(NODES),
 				ORDER, Map.of(), Map.of(), Map.of(), null, new RunSettings("Europe/Berlin", 86_400, false),
-				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128),
+				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24),
 				new RunStartData(Map.of("host", List.of("srv1"), "tag", List.of("a", "b"), "empty", List.of("")),
 						Map.of("X-Event", List.of("ticket-created"), "Accept",
 								List.of("text/html", "application/json")),

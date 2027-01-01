@@ -43,6 +43,9 @@ public final class RunIntake {
 
 	private static final Duration LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS = Duration.ofSeconds(30);
 
+	/** With a wrong key, no saved job message opens, so the data must stay until somebody can give the right one. */
+	private static final Duration TIME_TO_REPAIR_A_WRONG_KEY = Duration.ofDays(1);
+
 	private final JobMessageOpen jobMessages;
 
 	private final WorkingFile workingFile;
@@ -129,22 +132,22 @@ public final class RunIntake {
 	}
 
 	private SavedRun savedRunOf(StoredRun stored) {
-		Instant lastSavedAt = stored.lastSavedAt() != null ? stored.lastSavedAt() : latestStartOf(stored.id());
 		return new SavedRun(stored.id(), TenantId.of(stored.tenant()), withThisContinuation(stored.restarts()),
-				lastSavedAt);
+				longestDowntimeEndOf(stored));
 	}
 
 	private static int withThisContinuation(int restarts) {
 		return restarts + 1;
 	}
 
-	/** Now, when the job message does not open: then the data stays for some minutes more. */
-	private Instant latestStartOf(String run) {
-		return jobMessages.open(workingFile.jobMessageOf(run)).map(opened -> {
+	private Instant longestDowntimeEndOf(StoredRun stored) {
+		return jobMessages.open(workingFile.jobMessageOf(stored.id())).map(opened -> {
 			try (RunKey _ = opened.key()) {
-				return opened.message().startBefore();
+				JobMessage message = opened.message();
+				Instant last = stored.lastSavedAt() != null ? stored.lastSavedAt() : message.startBefore();
+				return last.plus(Duration.ofHours(message.limits().maxDowntimeHours()));
 			}
-		}).orElseGet(clock::instant);
+		}).orElseGet(() -> clock.instant().plus(TIME_TO_REPAIR_A_WRONG_KEY));
 	}
 
 	private void continueTheSavedRun(String run) {

@@ -347,7 +347,7 @@ class RunLoopScriptTest {
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(engine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threadsOfTheRun);
 	}
 

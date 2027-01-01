@@ -41,6 +41,8 @@ public class RunLimitSettings {
 
 	public static final String MAX_PAGES = "runs.max-pages";
 
+	public static final String MAX_DOWNTIME_HOURS = "runs.max-downtime-hours";
+
 	@Bean
 	SettingDefinition runMaxParallelSetting() {
 		return new SettingDefinition(MAX_PARALLEL, SettingType.INTEGER, 20, 1, Integer.MAX_VALUE);
@@ -113,6 +115,11 @@ public class RunLimitSettings {
 	@Bean
 	SettingDefinition runMaxPagesSetting() {
 		return new SettingDefinition(MAX_PAGES, SettingType.INTEGER, 10_000, 1, 100_000);
+	}
+
+	@Bean
+	SettingDefinition runMaxDowntimeSetting() {
+		return new SettingDefinition(MAX_DOWNTIME_HOURS, SettingType.INTEGER, 24, 1, Integer.MAX_VALUE);
 	}
 
 }

@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -55,8 +56,11 @@ final class StartedRun {
 
 	private Instant now;
 
-	StartedRun(String run, Instant startedAt, List<String> aliases) {
+	private final Duration longestDowntime;
+
+	StartedRun(String run, Instant startedAt, List<String> aliases, Duration longestDowntime) {
 		this.run = run;
+		this.longestDowntime = longestDowntime;
 		this.startedAt = startedAt;
 		this.lastSignOfLife = startedAt;
 		this.upToDateAt = startedAt;
@@ -210,7 +214,8 @@ final class StartedRun {
 	}
 
 	synchronized boolean isCutOffAt(Instant time) {
-		return end == null && (closed || !time.isBefore(upToDateAt.plus(SignOfLife.LONGEST_TIME_OUT_OF_DATE)));
+		return end == null && (closed || !time.isBefore(
+				upToDateAt.plus(longestDowntime).minus(SignOfLife.TIME_BEFORE_THE_END_OF_THE_DOWNTIME)));
 	}
 
 	private record Unwritten(Set<String> aliases, ChangedNodes nodes, End end) {

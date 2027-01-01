@@ -32,6 +32,7 @@ import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.engine.intake.UsedRunTimes;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -70,9 +71,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The time starts with the flow, so the wait of the run and the examination of its workflow do not count.
  * <p>
  * The clock moves only when a test moves it, to 1 second before or after the end of the time. In the tests of the flow, a
- * fake executes the nodes, and a node moves the clock while it is open. The 2 tests with a wait of
- * the flow until the end of the time are exceptions. They have a longest run time of 1 second and of 5 milliseconds, and
- * the wait uses the real time.
+ * fake executes the nodes, and a node moves the clock while it is open. The 3 tests with a wait of
+ * the flow until the end of the time are exceptions. 1 second or 5 milliseconds of their longest run time remain, and the
+ * wait uses the real time.
  */
 @Timeout(60)
 class LongestRunTimeTest {
@@ -183,7 +184,7 @@ class LongestRunTimeTest {
 		LongestRunTime time = new LongestRunTime(() -> {
 			int look = looks.getAndIncrement();
 			return look == 0 ? START : look <= looksBeforeTheEnd ? BEFORE_THE_END : AFTER_THE_END;
-		}, Duration.ofSeconds(40));
+		}, Duration.ofSeconds(40), Duration.ZERO);
 		stop.stopAfter(time);
 
 		FlowEnd end = flow.walk(List.of(new Step("notify_1")));
@@ -205,7 +206,7 @@ class LongestRunTimeTest {
 				throw new OutOfMemoryError("No space for a time.");
 			}
 			return START;
-		}, Duration.ofSeconds(40)));
+		}, Duration.ofSeconds(40), Duration.ZERO));
 		flow.nodes().with("createCI_1", () -> {
 			noMemory.set(true);
 			throw new OutOfMemoryError("No space for a node.");
@@ -324,10 +325,48 @@ class LongestRunTimeTest {
 		assertRunTooLong(end.state(), end.errors());
 	}
 
+	@Test
+	void walkGivesRunTooLongWhenTheTimesBeforeAndAfterTheRestartTogetherAreLongerThanTheLongestRunTime()
+			throws Exception {
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40), Duration.ofSeconds(30)));
+		flow.nodes()
+			.with("getTickets_1", endingAt(Instant.parse("2030-01-02T02:00:09Z"), new NodeOutcome.Done(200)))
+			.with("createCI_1", endingAt(Instant.parse("2030-01-02T02:00:11Z"), new NodeOutcome.Done(201)));
+
+		FlowEnd end = flow.walk(List.of(new Step("getTickets_1"), new Step("createCI_1"), new Step("notify_1")));
+
+		assertRunTooLong(end.state(), end.errors());
+		assertEquals(List.of("node-started getTickets_1", "node-ended getTickets_1 done 200", "node-started createCI_1",
+				"node-ended createCI_1 done 201"), flow.steps());
+	}
+
+	@Test
+	void usedGivesTheTimesOfBothProcessesWithoutTheDowntimeWhenTheRunContinuesAfterARestart() {
+		LongestRunTime first = new LongestRunTime(clock, Duration.ofSeconds(40), Duration.ZERO);
+		clock.moveTo(Instant.parse("2030-01-02T02:00:30Z"));
+		Duration usedBefore = first.used();
+		clock.moveTo(Instant.parse("2030-01-02T05:00:00Z"));
+
+		LongestRunTime second = new LongestRunTime(clock, Duration.ofSeconds(40), usedBefore);
+
+		assertEquals(Duration.ofSeconds(30), second.used(), "directly after the restart");
+		clock.moveTo(Instant.parse("2030-01-02T05:00:04Z"));
+		assertEquals(Duration.ofSeconds(34), second.used(), "4 seconds later");
+	}
+
+	/** In real time, as the next test. */
+	@Test
+	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLastSecondAfterARestartEndsDuringAWait() throws Exception {
+		stop.stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofSeconds(300), Duration.ofSeconds(299)));
+		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
+
+		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
+	}
+
 	/** In real time, because nothing wakes the flow when a clock of a test moves. The wait of the node is 300 seconds. */
 	@Test
 	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeOf1SecondEndsDuringAWait() throws Exception {
-		stop.stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofSeconds(1)));
+		stop.stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofSeconds(1), Duration.ZERO));
 		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
 
 		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
@@ -351,7 +390,7 @@ class LongestRunTimeTest {
 	void walkStartsNoNextTryWhenTheTimerOfTheWaitIsAheadOfTheClockAtTheEndOfTheLongestRunTime() throws Exception {
 		AtomicInteger looks = new AtomicInteger();
 		InstantSource behind = () -> looks.incrementAndGet() <= 30 ? START : AFTER_THE_END;
-		stop.stopAfter(new LongestRunTime(behind, Duration.ofMillis(5)));
+		stop.stopAfter(new LongestRunTime(behind, Duration.ofMillis(5), Duration.ZERO));
 		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
 
 		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
@@ -366,7 +405,7 @@ class LongestRunTimeTest {
 
 	/** The flow starts at the current time of the clock. */
 	private void limitTheRunTime() {
-		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40)));
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40), Duration.ZERO));
 	}
 
 	/** The node is open until the time, and then it has the outcome. */
@@ -410,7 +449,7 @@ class LongestRunTimeTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threads);
 	}
 
