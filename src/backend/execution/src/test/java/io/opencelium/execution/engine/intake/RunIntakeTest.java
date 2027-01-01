@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -48,6 +50,7 @@ import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
+import io.opencelium.execution.state.WorkingFile;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
@@ -55,10 +58,12 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fake.TimeZoneWithAFullMemory;
 import io.opencelium.execution.testsupport.fake.WatchedRequests;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -72,6 +77,7 @@ import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.aJob
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.newRunKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -101,6 +107,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A script is such a
  * mistake, because the engine cannot run it. A run without a mistake executes on this thread, also with an IF and a
  * Parallel. A mistake after an IF or a Parallel fails the run before its first node.
+ * <p>
+ * The job message is in the working file before the run has a thread. The data of the run stays there until the confirmation
+ * of its end, also when its flow never starts. A job message that the intake does not accept, and a run without a thread,
+ * leave no data: nobody confirms their end.
  */
 @Timeout(60)
 class RunIntakeTest {
@@ -126,6 +136,9 @@ class RunIntakeTest {
 	private final RecordedReports reports = new RecordedReports();
 
 	private final HeldThreads threads = new HeldThreads();
+
+	@TempDir
+	private Path dataDirectory;
 
 	@BeforeAll
 	static void startTheExternalSystem() {
@@ -501,6 +514,97 @@ class RunIntakeTest {
 		return singleEnd();
 	}
 
+	@Test
+	void startSavesTheJobMessageBeforeItMakesTheThreadOfTheRun() {
+		byte[] jobMessage = core.seal(aCorrectSequence());
+		AtomicReference<Long> savedParts = new AtomicReference<>();
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, work -> {
+				savedParts.set(DataDirectoryFiles.partsIn(dataDirectory, jobMessage));
+				return threads.newThread(work);
+			}).start(jobMessage.clone());
+		}
+
+		assertEquals(jobMessage.length / 16, savedParts.get(), "the saved parts of 16 bytes when the thread is made");
+	}
+
+	@Test
+	void startSavesNothingWhenTheJobMessageIsChanged() {
+		byte[] jobMessage = core.seal(aCorrectSequence());
+		jobMessage[jobMessage.length - 1] ^= 1;
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads).start(jobMessage);
+
+			assertEquals(List.of(RUN), reports.refused());
+			assertFalse(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID in the files");
+		}
+	}
+
+	@Test
+	void startSavesNothingWhenTheLatestStartTimeIsThere() {
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, "2030-01-02T03:00:00Z", threads).start(core.seal(aCorrectSequence()));
+
+			assertOnlyTheFailedRunWith("start-too-late", "createCI_1", "notify_1");
+			assertFalse(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID in the files");
+		}
+	}
+
+	/** The caller gets the failure and ends the run, so the engine gets no confirmation. */
+	@Test
+	void startLeavesNoDataOfTheRunWhenTheRunGetsNoThread() {
+		try (WorkingFile file = openTheWorkingFile()) {
+			RunIntake intake = intakeWith(file, BEFORE_THE_LATEST_START_TIME, _ -> {
+				throw new OutOfMemoryError("The test gives no thread.");
+			});
+
+			assertThrows(OutOfMemoryError.class, () -> intake.start(core.seal(aCorrectSequence())));
+
+			assertFalse(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID in the files");
+		}
+	}
+
+	@Test
+	void confirmEndDeletesTheDataOfTheRunWhenItsWorkflowHasAMistake() throws Exception {
+		try (WorkingFile file = openTheWorkingFile()) {
+			RunIntake intake = intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads);
+			intake.start(core.seal(aWorkflowWith2Mistakes()));
+			threads.runToTheEnd();
+			assertEquals(RunEndState.FAILED, singleEnd().state());
+			assertTrue(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID before the confirmation");
+
+			intake.confirmEnd(RUN);
+
+			assertFalse(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID after the confirmation");
+		}
+	}
+
+	@Test
+	void confirmEndChangesNothingWhenTheEngineDoesNotHaveTheRun() {
+		try (WorkingFile file = openTheWorkingFile()) {
+			RunIntake intake = intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads);
+			intake.start(core.seal(aCorrectSequence()));
+
+			intake.confirmEnd(SECOND_RUN);
+
+			assertTrue(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID of the open run");
+		}
+	}
+
+	private WorkingFile openTheWorkingFile() {
+		return WorkingFile.open(dataDirectory, Thread.ofPlatform().daemon().factory());
+	}
+
+	private RunIntake intakeWith(WorkingFile file, String now, ThreadFactory threads) {
+		return new RunIntake(new JobMessageOpen(core.keys()), file, reports,
+				Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
+				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
+						CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+				threads);
+	}
+
 	/** Each node of the order gets 1 page from the connector {@code tickets}. */
 	private static WorkflowFixture aWorkflowWith(ConnectorLimits limits, Step... order) {
 		NodeConnectorFixture connector = aConnector();
@@ -588,7 +692,7 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeWith(Clock clock, Optional<RunScriptEngine> scriptEngine, ThreadFactory threads) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),

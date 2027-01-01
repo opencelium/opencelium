@@ -17,6 +17,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -159,6 +160,19 @@ public final class ExecutionData implements AutoCloseable {
 		Objects.requireNonNull(request, "request");
 		values.endReads(alias, rounds);
 		values.keep(alias, rounds, results.read(values.readsOf(alias, rounds), request, response, failed));
+	}
+
+	/**
+	 * The values that the run keeps from the node after its end, so that the caller can save them. A stream, so that only
+	 * 1 text is in the memory before the caller encrypts it.
+	 */
+	public Stream<SavedText> textsToSave(String alias, List<Integer> rounds) {
+		return values.keptOf(alias, rounds).stream().map(SavedResult::of);
+	}
+
+	/** The elements of a LOOP that has started, so that the caller can save them. */
+	public Optional<SavedText> listToSave(String loop, List<Integer> rounds) {
+		return values.elementsOfTheList(loop, rounds).map(elements -> SavedResult.ofTheList(loop, rounds, elements));
 	}
 
 	/** For a LOOP that does not execute, this also ends the nodes in it: the caller must not end them too. */

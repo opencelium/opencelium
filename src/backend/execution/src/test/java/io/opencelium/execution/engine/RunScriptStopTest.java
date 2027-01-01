@@ -41,6 +41,7 @@ import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.LargeCalculation;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -447,7 +448,7 @@ class RunScriptStopTest {
 
 	/** Starts the run and does not wait for its end. Each thread ends with the JVM, so an open run does not hold the build. */
 	private void start(WorkflowFixture workflow, FakeRunScriptEngine engine, Calculation calculation) {
-		intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		intake = new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(engine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
 						new ConnectorCounts(System::nanoTime, InstantSource.system())),

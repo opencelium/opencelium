@@ -1,6 +1,10 @@
 package io.opencelium.core.testsupport;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -23,6 +27,7 @@ import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoConnectionResolver;
+import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 
 /**
@@ -63,8 +68,8 @@ public final class CoreStartup {
 	}
 
 	/**
-	 * Starts the application with its web server on a random port of 127.0.0.1. The first core instance made the keys of the
-	 * installation, so all instances have the same data directory.
+	 * Starts the application with its web server on a random port of 127.0.0.1. This instance has a data directory of its own
+	 * ({@link #dataDirectoryOfAnotherInstance}), so it can run at the same time as the other instances of the test.
 	 *
 	 * @param mongoUri the database of the installation: {@link LocalMongo#uriFor}, or {@link LocalMongo#uriThrough} so that a
 	 *                 test takes the database away from this instance only
@@ -87,7 +92,7 @@ public final class CoreStartup {
 
 	/**
 	 * Starts the application in the cloud mode, and else as {@link #runAsAnInstance(Clock, Path, String, RecordedJobMessages)}
-	 * does. The first instance gets a new master key file in the data directory, and the next ones use the same file.
+	 * does. The first instance makes a new master key file in {@code dataDir}, and each instance has a copy of it.
 	 *
 	 * @param mongoUri  the system database
 	 * @param databases gives the application the database of each tenant, for example {@link CloudTenant#databasesFor}
@@ -101,7 +106,7 @@ public final class CoreStartup {
 			beans.registerBean("databasesOfTheTenants", MongoConnectionResolver.class, () -> databases,
 					definition -> definition.setPrimary(true));
 		});
-		return application.run(argsOfAnInstance(CloudStart.withMasterKey(dataDir), mongoUri,
+		return application.run(argsOfAnInstance(dataDir, mongoUri,
 				arg(OpenCeliumProperties.DEPLOYMENT_MODE, DeploymentMode.CLOUD.propertyValue())));
 	}
 
@@ -150,7 +155,24 @@ public final class CoreStartup {
 		List<String> args = new ArrayList<>(List.of(mongoUri(mongoUri), arg("spring.main.web-application-type", "servlet"),
 				arg("server.port", "0"), arg("server.address", HttpCalls.SERVER_ADDRESS)));
 		args.addAll(List.of(moreArgs));
-		return withDataDir(dataDir, args.toArray(String[]::new));
+		return withDataDir(dataDirectoryOfAnotherInstance(dataDir), args.toArray(String[]::new));
+	}
+
+	/**
+	 * Makes a new data directory below {@code dataDir}, with a copy of the master key of {@code dataDir}. 2 core instances of
+	 * 1 installation have the same master key, but only 1 process can use a data directory. When {@code dataDir} has no master
+	 * key, this method first puts a new one into it.
+	 */
+	public static Path dataDirectoryOfAnotherInstance(Path dataDir) {
+		try {
+			Path ofTheInstance = Files.createTempDirectory(dataDir, "instance-");
+			Files.copy(CloudStart.withMasterKey(dataDir).resolve(RootKeyResolver.DATA_DIR_FILE_NAME),
+					ofTheInstance.resolve(RootKeyResolver.DATA_DIR_FILE_NAME), StandardCopyOption.COPY_ATTRIBUTES);
+			return ofTheInstance;
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
 	}
 
 	private static SpringApplication application(Map<String, String> environmentVariables) {

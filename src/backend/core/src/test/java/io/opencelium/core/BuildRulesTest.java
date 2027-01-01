@@ -458,6 +458,13 @@ class BuildRulesTest {
 		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
 				+ " execution.script");
 
+	static final ArchRule SQLITE_ONLY_IN_STATE = noClasses().should()
+		.dependOnClassesThat()
+		.resideInAnyPackage("org.sqlite..", "java.sql..")
+		.as("SQLite and java.sql only in execution.state")
+		.because("another class can open the working file without its lock, or save a value that is not encrypted; use the"
+				+ " working file of execution.state");
+
 	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
 			"the make of the script engine with QuickJS",
 			access -> access.getTargetOwner().isEquivalentTo(QuickJsScriptEngine.class)
@@ -994,6 +1001,16 @@ class BuildRulesTest {
 			.map(String::valueOf)
 			.anyMatch(text -> text.matches("/api/(workflows|invokers)(/.*)?"));
 		return path && !OUTSIDE_THE_LINES.contains(method.getOwner().getName() + "." + method.getName());
+	}
+
+	@Test
+	void sqliteOnlyInStatePassesWhenTheCodeOfCoreIsImported() {
+		SQLITE_ONLY_IN_STATE.check(CORE);
+	}
+
+	@Test
+	void sqliteOnlyInStateFailsWhenAClassOpensADatabase() {
+		assertFails(SQLITE_ONLY_IN_STATE, "io.opencelium.buildrules.SqlSample");
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

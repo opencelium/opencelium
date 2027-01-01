@@ -178,6 +178,12 @@ public final class WorkflowFixture {
 		return this;
 	}
 
+	/** Gives the run a secret global variable whose ciphertext the run can decrypt. */
+	public WorkflowFixture withSecretVariable(String name, GlobalVariableData variable) {
+		globalVariables.put(name, variable);
+		return this;
+	}
+
 	/** Gives the run other limits than the ones of {@link SealedJobMessages#aJobMessage()}. */
 	public WorkflowFixture withLimits(RunLimits newLimits) {
 		limits = newLimits;

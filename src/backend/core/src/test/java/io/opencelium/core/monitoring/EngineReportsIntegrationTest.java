@@ -434,7 +434,7 @@ class EngineReportsIntegrationTest {
 	}
 
 	private EngineReports reports(ThreadFactory writeThreads) {
-		return new EngineReports(runs, openRuns, tenantRunner, CLOCK, writeThreads, () -> {
+		return new EngineReports(runs, openRuns, tenantRunner, CLOCK, writeThreads, _ -> {
 		});
 	}
 

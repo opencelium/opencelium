@@ -207,8 +207,9 @@ final class EngineReports implements RunReports {
 	private RunWrites addWrites(String run, TenantId tenant, BooleanSupplier write) {
 		RunWrites writes = new RunWrites(run, tenant, tenantRunner, writeThreads, () -> {
 			if (write.getAsBoolean()) {
+				// Before the removal, so that the planned stop, which waits for the open writes, waits for this call too.
+				ends.endIsStored(run);
 				openWrites.remove(run);
-				ends.endIsStored();
 			}
 		});
 		openWrites.put(run, writes);

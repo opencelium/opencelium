@@ -71,7 +71,8 @@ class SessionJwtInstancesTest {
 	}
 
 	private static ConfigurableApplicationContext start() {
-		return CoreStartup.run(Map.of(), dataDir, CoreStartup.mongoUri(LocalMongo.uri(DATABASE)),
+		return CoreStartup.run(Map.of(), CoreStartup.dataDirectoryOfAnotherInstance(dataDir),
+				CoreStartup.mongoUri(LocalMongo.uri(DATABASE)),
 				CoreStartup.arg("spring.main.web-application-type", "servlet"), CoreStartup.arg("server.port", "0"));
 	}
 

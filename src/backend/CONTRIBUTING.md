@@ -249,6 +249,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - in `execution`, only `execution.path` uses the library Jayway JsonPath
   - in `execution`, a static field holds each regular expression of the JDK; for the text of a user, use RE2/J or `indexOf`
   - only `execution.script.quickjs` uses the libraries QuickJS4J and Endive, and only `core.config.script` makes the script engine with QuickJS
+  - only `execution.state` uses the library sqlite-jdbc and the package `java.sql`
 - The feature packages of `core` have boundaries (decision 36). The `package-info.java` of a feature lists each other feature that it can use. To use another feature, add it to the list. To open a type of a sub-package to other features, give it a name with `@NamedInterface`. A feature that uses a named type adds `<feature>::<name>` to its list. `FeatureBoundariesTest` fails `./gradlew build` in these cases:
   - a feature package has no list, or it is open
   - a feature uses a feature that its list does not name
@@ -286,7 +287,7 @@ Tests without a database are kept separate from tests that use MongoDB:
 
 > All tests are in `src/test` and run with `./gradlew test`. The project has no separate integration source root and does not use Testcontainers. The complete `core` suite runs in about 35 s against a local MongoDB.
 
-**Unit tests** — pure Java: no Spring context, no database, no network. Instantiate the class under test with `new` (or `@InjectMocks`), mock collaborators with `@ExtendWith(MockitoExtension.class)` + `@Mock`. These run in milliseconds and should cover the bulk of the logic — the engine, IF/LOOP operators, mapping, validation, exception paths. Never use `@SpringBootTest` or slice annotations in a unit test.
+**Unit tests** — pure Java: no Spring context, no database, no network. Instantiate the class under test with `new` (or `@InjectMocks`), mock collaborators with `@ExtendWith(MockitoExtension.class)` + `@Mock`. These run in milliseconds and should cover the bulk of the logic — the engine, IF/LOOP operators, mapping, validation, exception paths. Never use `@SpringBootTest` or slice annotations in a unit test. The 1 exception: a test of `execution` that needs the working file uses a real file in a temporary directory.
 
 **Slice tests** — load exactly one Spring layer: `@WebMvcTest(MyController.class)` for controllers, `@JsonTest` for serialization. No `@DataMongoTest` in `core`: slices ignore `CoreApplication`'s exclusion of Boot's Mongo auto-configuration, so Mongo code is tested in a full `@SpringBootTest` integration test. Declare `@ActiveProfiles("test")` on every slice test.
 

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -14,7 +15,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -31,6 +34,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.MongoRelay;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -54,6 +58,8 @@ import static org.awaitility.Awaitility.await;
  * already shows {@code process-ended}, and the later write does not change it, also after a successful last node.</li>
  * <li>The same applies to a run that is still open when the database comes back. It does not change into a running one, and
  * it sends no new request.</li>
+ * <li>Core confirms the end of a run to the engine only when the run record has it. The engine deletes the data of the run
+ * then.</li>
  * </ul>
  * A relay stands between the application and MongoDB. It takes the database away and gives it back. The workflow has the 3
  * {@code request} nodes {@code getTickets_1}, {@code createCI_1} and {@code notify_1} in sequence. The clock of the
@@ -105,6 +111,9 @@ class RunDatabaseLossTest {
 	@Autowired
 	OpenRunRecords records;
 
+	@Autowired
+	RecordedJobMessages jobMessages;
+
 	@BeforeAll
 	static void startTheExternalSystem() {
 		external = new FakeExternalSystem();
@@ -116,8 +125,9 @@ class RunDatabaseLossTest {
 	}
 
 	@BeforeEach
-	void resetTheClockAndTheExternalSystem() {
+	void resetTheClockAndTheFakes() {
 		CLOCK.set(START);
+		jobMessages.reset();
 		external.server().resetAll();
 		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(okJson("""
 				{ "id": 4711, "title": "Printer" }""")));
@@ -179,17 +189,8 @@ class RunDatabaseLossTest {
 	 */
 	@Test
 	void readKeepsProcessEndedWhenTheDatabaseComesBack6MinutesAfterTheLastNodeWasDoneWithoutIt() {
-		external.holdAnswersTo(MESSAGES);
-		String run = start(aWorkflow());
-		awaitTheRequestTo(MESSAGES);
-		awaitTheOpenNode(run, "notify_1");
-
-		RELAY.cut();
-		external.releaseAnswersTo(MESSAGES);
-		CLOCK.set(Instant.parse("2030-01-02T02:06:01Z"));
-		await().during(Duration.ofSeconds(4))
-			.atMost(LONGEST_RETURN_OF_THE_DATABASE)
-			.untilAsserted(() -> assertThat(records.tenants()).as("the tenants with a write that is open").hasSize(1));
+		String run = startUntilTheLastRequest();
+		endTheRunWithoutTheDatabase(Instant.parse("2030-01-02T02:06:01Z"));
 		RELAY.restore();
 
 		await().atMost(LONGEST_RETURN_OF_THE_DATABASE)
@@ -219,6 +220,59 @@ class RunDatabaseLossTest {
 		assertStaysProcessEnded(run, "createCI_1");
 		assertNoRequestDuring(Duration.ofSeconds(1), MESSAGES);
 		assertThat(records.tenants()).as("the tenants with a write that is open").isEmpty();
+	}
+
+	@Test
+	void coreConfirmsTheEndOnlyAfterTheRunRecordHasItWhenTheFirstWritesOfTheEndFail() {
+		String run = startUntilTheLastRequest();
+		Map<String, List<Object>> statesAtTheConfirmation = recordTheStateAtEachConfirmation();
+
+		endTheRunWithoutTheDatabase(START);
+		assertThat(jobMessages.confirmations()).as("the confirmations without a stored end").doesNotContain(run);
+		RELAY.restore();
+
+		await().atMost(LONGEST_RETURN_OF_THE_DATABASE)
+			.untilAsserted(() -> assertThat(statesAtTheConfirmation.getOrDefault(run, List.of()))
+				.as("the state in the run record at the confirmation")
+				.containsOnly("completed"));
+	}
+
+	/** The engine has the data of this run too, and no later write changes the run record. */
+	@Test
+	void coreConfirmsTheEndWhenTheRunRecordAlreadyHasAnEndAtTheLateWrite() {
+		String run = startUntilTheLastRequest();
+		Map<String, List<Object>> statesAtTheConfirmation = recordTheStateAtEachConfirmation();
+		endTheRunWithoutTheDatabase(Instant.parse("2030-01-02T02:06:01Z"));
+		RELAY.restore();
+
+		await().atMost(LONGEST_RETURN_OF_THE_DATABASE)
+			.untilAsserted(() -> assertThat(statesAtTheConfirmation.getOrDefault(run, List.of()))
+				.as("the state in the run record at the confirmation")
+				.containsOnly("failed"));
+		assertProcessEnded(RunRequests.readAsTheDefaultAdmin(mvc, run), "notify_1");
+	}
+
+	private String startUntilTheLastRequest() {
+		external.holdAnswersTo(MESSAGES);
+		String run = start(aWorkflow());
+		awaitTheRequestTo(MESSAGES);
+		awaitTheOpenNode(run, "notify_1");
+		return run;
+	}
+
+	/** A call of the database fails after 2 seconds of real time, so at least 1 write of the end fails in these 4 seconds. */
+	private void endTheRunWithoutTheDatabase(Instant time) {
+		RELAY.cut();
+		external.releaseAnswersTo(MESSAGES);
+		CLOCK.set(time);
+		await().during(Duration.ofSeconds(4))
+			.atMost(LONGEST_RETURN_OF_THE_DATABASE)
+			.untilAsserted(() -> assertThat(records.tenants()).as("the tenants with a write that is open").hasSize(1));
+	}
+
+	private Map<String, List<Object>> recordTheStateAtEachConfirmation() {
+		return jobMessages.readAtEachConfirmation(
+				confirmed -> RunRequests.readAsTheDefaultAdmin(mvc, confirmed).get("state"));
 	}
 
 	/** The watch of the application writes some times in these 3 seconds of real time. */
@@ -260,6 +314,16 @@ class RunDatabaseLossTest {
 
 	private String start(String workflow) {
 		return RunRequests.runOf(RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow));
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordTheJobMessages {
+
+		@Bean
+		static RecordedJobMessages recordedJobMessages() {
+			return new RecordedJobMessages();
+		}
+
 	}
 
 }

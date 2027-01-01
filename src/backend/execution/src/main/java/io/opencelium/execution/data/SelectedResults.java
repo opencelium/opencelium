@@ -2,6 +2,7 @@ package io.opencelium.execution.data;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -97,6 +98,27 @@ final class SelectedResults {
 				deleteTheRequestBefore(rounds);
 			}
 			results.put(rounds, result);
+		}
+	}
+
+	/** The result in these rounds, or 1 for each request that the node sent in them. */
+	Map<List<Integer>, KeptResult> keptAt(List<Integer> rounds) {
+		Map<List<Integer>, KeptResult> found = new LinkedHashMap<>();
+		if (selectsARequest) {
+			for (int request = 0; request < numbersOfRounds.getOrDefault(rounds, 0); request++) {
+				addTo(found, inRound(rounds, request));
+			}
+		}
+		else {
+			addTo(found, rounds);
+		}
+		return found;
+	}
+
+	private void addTo(Map<List<Integer>, KeptResult> found, List<Integer> rounds) {
+		KeptResult result = results.get(rounds);
+		if (result != null) {
+			found.put(rounds, result);
 		}
 	}
 

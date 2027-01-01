@@ -8,6 +8,8 @@ import javax.crypto.spec.GCMParameterSpec;
 
 public final class AesGcm {
 
+	static final int IV_LENGTH = 12;
+
 	private static final String TRANSFORMATION = "AES/GCM/NoPadding";
 
 	private static final int TAG_BITS = 128;

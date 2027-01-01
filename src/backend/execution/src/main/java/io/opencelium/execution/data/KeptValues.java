@@ -5,7 +5,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.path.PathValue;
@@ -129,6 +131,28 @@ final class KeptValues {
 			NodeRead read = plan.readOf(key);
 			resultsOf(read, alias, levels).keep(selectedRounds(read, levels), result);
 		});
+	}
+
+	/** Each result that the run keeps from the node in its current rounds. */
+	synchronized List<KeptValue> keptOf(String alias, List<Integer> rounds) {
+		if (closed) {
+			return List.of();
+		}
+		List<KeptValue> kept = new ArrayList<>();
+		Stream.of(plan.resultsOfNode(alias), plan.resultsOfARequest(alias), plan.resultsOfScript(alias))
+			.flatMap(references -> references.keySet().stream())
+			.forEach(key -> {
+				NodeRead read = plan.readOf(key);
+				resultsOf(read, alias, rounds).keptAt(selectedRounds(read, rounds))
+					.forEach((selected, result) -> kept
+						.add(new KeptValue(key, read.commonLoops(), selected, result)));
+			});
+		return kept;
+	}
+
+	/** Empty after the close, as the start of the LOOP then keeps no element. */
+	synchronized Optional<List<PathValue>> elementsOfTheList(String loop, List<Integer> rounds) {
+		return closed ? Optional.empty() : Optional.of(roundOf(loop, rounds).elementsOf(loop));
 	}
 
 	synchronized KeptResult read(String reader, List<Integer> rounds, WorkflowReference reference) {

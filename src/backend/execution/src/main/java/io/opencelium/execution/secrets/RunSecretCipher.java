@@ -17,8 +17,6 @@ import io.opencelium.common.transport.CiphertextPlace;
  */
 public final class RunSecretCipher {
 
-	private static final int IV_LENGTH = 12;
-
 	private static final int TAG_LENGTH = 16;
 
 	private static final SecureRandom RANDOM = new SecureRandom();
@@ -28,13 +26,13 @@ public final class RunSecretCipher {
 
 	/** The caller must zero {@code plaintext}. */
 	public static String encrypt(SecretKey key, String run, CiphertextPlace place, byte[] plaintext) {
-		byte[] iv = new byte[IV_LENGTH];
+		byte[] iv = new byte[AesGcm.IV_LENGTH];
 		RANDOM.nextBytes(iv);
 		try {
 			byte[] encrypted = AesGcm.cipher(Cipher.ENCRYPT_MODE, key, iv, associatedData(run, place))
 				.doFinal(plaintext);
 			return Base64.getEncoder()
-				.encodeToString(ByteBuffer.allocate(IV_LENGTH + encrypted.length).put(iv).put(encrypted).array());
+				.encodeToString(ByteBuffer.allocate(AesGcm.IV_LENGTH + encrypted.length).put(iv).put(encrypted).array());
 		}
 		catch (GeneralSecurityException ex) {
 			throw new IllegalStateException("AES-GCM is not available in this JVM.", ex);
@@ -45,15 +43,15 @@ public final class RunSecretCipher {
 	public static byte[] decrypt(SecretKey key, String run, CiphertextPlace place, String ciphertext)
 			throws GeneralSecurityException {
 		byte[] bytes = bytesOf(ciphertext);
-		if (bytes.length < IV_LENGTH + TAG_LENGTH) {
+		if (bytes.length < AesGcm.IV_LENGTH + TAG_LENGTH) {
 			throw new GeneralSecurityException("The text is too short for the ciphertext of a secret.");
 		}
-		return AesGcm.cipher(Cipher.DECRYPT_MODE, key, Arrays.copyOf(bytes, IV_LENGTH), associatedData(run, place))
-			.doFinal(bytes, IV_LENGTH, bytes.length - IV_LENGTH);
+		return AesGcm.cipher(Cipher.DECRYPT_MODE, key, Arrays.copyOf(bytes, AesGcm.IV_LENGTH), associatedData(run, place))
+			.doFinal(bytes, AesGcm.IV_LENGTH, bytes.length - AesGcm.IV_LENGTH);
 	}
 
 	public static long lengthOf(int plaintextLength) {
-		return (IV_LENGTH + (long) plaintextLength + TAG_LENGTH + 2) / 3 * 4;
+		return (AesGcm.IV_LENGTH + (long) plaintextLength + TAG_LENGTH + 2) / 3 * 4;
 	}
 
 	private static byte[] bytesOf(String ciphertext) throws GeneralSecurityException {

@@ -35,6 +35,7 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
@@ -169,7 +170,7 @@ class RunEndWithoutMemoryTest {
 	}
 
 	private RunIntake intakeWith(RunReports reports, Optional<RunScriptEngine> scriptEngine, ThreadFactory threads) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, CLOCK,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, CLOCK,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),

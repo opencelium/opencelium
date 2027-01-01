@@ -46,6 +46,7 @@ import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -406,7 +407,7 @@ class LongestRunTimeTest {
 	private RunIntake intake(SealedJobMessages core, RecordedReports reports, RunScriptEngine scriptEngine,
 			HeldThreads threads) {
 		Calculation calculation = CalculationFixture.calculation();
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
 						new ConnectorCounts(System::nanoTime, InstantSource.system())),

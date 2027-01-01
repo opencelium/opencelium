@@ -37,6 +37,7 @@ import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -342,7 +343,7 @@ class RunLoopScriptTest {
 	}
 
 	private RunIntake intake(FakeRunScriptEngine engine, ThreadFactory threadsOfTheRun) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, AN_HOUR_BEFORE,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, AN_HOUR_BEFORE,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(engine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),

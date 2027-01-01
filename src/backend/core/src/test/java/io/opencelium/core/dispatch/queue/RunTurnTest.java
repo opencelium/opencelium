@@ -309,6 +309,11 @@ class RunTurnTest {
 			throw new UnsupportedOperationException("A turn stops no run.");
 		}
 
+		@Override
+		public void confirmEnd(String run) {
+			throw new UnsupportedOperationException("A turn confirms no end of a run.");
+		}
+
 	}
 
 }

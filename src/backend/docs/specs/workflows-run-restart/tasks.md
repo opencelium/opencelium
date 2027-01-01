@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(execution): keep the open runs in a working file
-- **Criteria:** WRR-09
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the files in the data directory, the reports), Test strategy (the order of the disk for a job message, the logs, the helper for 2 core instances), Risks, Definition of done, decisions 4, 5, 6, 7; engine document: 3, 14, 16; architecture: 3.3, 4.1, 6.4, 6.8, 6.9, decisions 3, 13, 73, 74
-- **Function:** The data directory holds the encrypted data of each open run until the end of the run, and a second process with this directory stops. Until task 2, a start deletes this data, and the open runs fail as in the workflows-run spec. The root build file sets the version of the SQLite library for all modules. The PR corrects architecture sections 3.3, 4.1, 6.4, 6.8 and 6.9, and CONTRIBUTING sections 8 and 9.1.
-- **Tests:** `WorkingFolderTest`, `WorkingFileTest`, `WorkingFileWriteTest`, `WorkingFileBytesTest`, `SavedValueCipherTest`, `SavedResultTest`, `SavedStepsTest`, `RunIntakeTest`, `SqliteVersionTest`, `BuildRulesTest` (unit); `WorkingFileIntegrationTest`, `RunValueLogTest` (full application)
-- **Hand test:**
-  1. Start `oc-app.jar` in a container that permits no program in `/tmp`.
-  2. Start a workflow. Node 1 gets a ticket, and the test server holds the request of node 2.
-  3. Read the working file as another system user, and start a second core with the same data directory.
-  4. As root, search all files of the folder for the title of the ticket, also after the run.
-  5. The log has no native-access warning. The host refuses the read, core 2 stops, and no file has the title.
-- **Size:** approximately 750 lines, above 700 lines, the reviewer decides. Without the write thread, the encryption or the steps, a person cannot examine the file.
-- **Depends on:** no task of this list. Tasks 3 and 4 of workflows-run-split and tasks 2, 3 and 4 of connectors-limits must be on `next`, because they change the same code.
-- **Status:** open
+- **Criteria:** WRR-09. **Status:** done
 
 ## Task 2: feat(core): continue an open run after a restart
 - **Criteria:** WRR-01 for a run without an open LOOP, WRR-02 for a node without `retry`, `continue` and `split`, WRR-03, WRR-06 for the start of core

@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -17,9 +18,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -41,6 +44,7 @@ import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOf;
@@ -54,6 +58,7 @@ import static org.awaitility.Awaitility.await;
  * <li>A mistake fails the run. The run record names each mistake, 100 or less, and shows {@code not-started} for each node
  * of the workflow, also for a node in a block. The external system gets no request.</li>
  * <li>The run record and the application log hold no value of the workflow.</li>
+ * <li>Core confirms the end to the engine when the run record has it, because the engine already saved the job message.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record. A
  * save refuses most mistakes, so the tests use an XML body and the method TRACE, which a save accepts, or they change the
@@ -105,6 +110,9 @@ class RunPreparationIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
+	@Autowired
+	RecordedJobMessages jobMessages;
+
 	@BeforeAll
 	static void startTheExternalSystem() {
 		external = new FakeExternalSystem();
@@ -116,8 +124,9 @@ class RunPreparationIntegrationTest {
 	}
 
 	@BeforeEach
-	void resetTheClockAndTheExternalSystem() {
+	void resetTheClockAndTheFakes() {
 		CLOCK.set(START);
+		jobMessages.reset();
 		external.server().resetRequests();
 	}
 
@@ -249,6 +258,23 @@ class RunPreparationIntegrationTest {
 		assertThat(output.getAll()).as("the application log").doesNotContain(hidden);
 	}
 
+	@Test
+	void coreConfirmsTheEndAfterTheRunRecordHasItWhenTheRunEndsBeforeItsFlowStarts() {
+		ObjectNode workflow = WorkflowFixture.withASequence();
+		giveAnXmlBody(workflow, "createCI_1", "<ci/>");
+		String key = make(workflow);
+		Map<String, List<Object>> statesAtTheConfirmation = jobMessages.readAtEachConfirmation(
+				confirmed -> RunRequests.readAsTheDefaultAdmin(mvc, confirmed).get("state"));
+
+		String run = start(key);
+
+		assertThat(readTheFailed(run)).as("the run record").containsEntry("startedAt", null);
+		await().atMost(LONGEST_EXAMINATION)
+			.untilAsserted(() -> assertThat(statesAtTheConfirmation.getOrDefault(run, List.of()))
+				.as("the state in the run record at the confirmation")
+				.containsOnly("failed"));
+	}
+
 	private static void giveAnXmlBody(ObjectNode workflow, String alias, String body) {
 		ObjectNode node = (ObjectNode) workflow.at("/draft/nodes/" + alias);
 		node.put("contentType", "application/xml").putObject("request").put("body", body);
@@ -288,6 +314,16 @@ class RunPreparationIntegrationTest {
 		MvcTestResult read = RunRequests.read(mvc, sessionJwt, run);
 		assertThat(read).as("the read of the run").hasStatusOk();
 		return WorkflowRequests.fieldsOf(read);
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordTheJobMessages {
+
+		@Bean
+		static RecordedJobMessages recordedJobMessages() {
+			return new RecordedJobMessages();
+		}
+
 	}
 
 }
