@@ -15,7 +15,21 @@ The workflows-templates-legacy-logic spec converts the conditions, some LOOPs an
 
 1. The `version` is below 4.4, or it is missing. The code is `unknown-template-format`. An OpenCelium 5 installation can convert such a file (assumption).
 2. The steps give no order: an index is missing or incorrect, occurs 2 times, or has no IF or LOOP above it. Or the `to` of a field binding names no known method, or no field of its body (assumption). The code is `invalid-old-template`. The error has the `index` of the step, or `null` without one.
-3. The converted template file still breaks a rule of the upload, for example with its name or a number of its parts. The error has the path there.
+3. A field binding fills a method without a body, or with a body without `fields`. Such a file is damaged, and core cannot know the other fields of the body. The code is `incomplete-old-template`.
+4. The converted template file still breaks a rule of the upload, for example with its name or a number of its parts. The error has the path there.
+
+The error `incomplete-old-template` tells the OpenCelium user the step, the cause and the repair (assumption):
+
+```json
+{
+  "code": "incomplete-old-template",
+  "detail": "This step has no body in the old template file, so the file is not complete. Make the template again in the earlier OpenCelium version, and upload the new file.",
+  "index": "1_0",
+  "step": "Create ticket"
+}
+```
+
+The field `step` is the old `label` of the method, or else its old name, cut to 100 characters.
 
 **The stop script.** Some old parts have no equal part in a workflow. The converter puts a **stop script** there: a script that always stops with an error. A wrong value can damage data in an external system.
 
@@ -116,6 +130,7 @@ The converted `draft` has no `layout`, because most old files have no positions 
   1. The error has the index.
   2. A `version` below 4.4 gets `unknown-template-format`.
   3. A field binding without a known method gets `invalid-old-template`.
+  4. Without a body, it gets `incomplete-old-template`.
 
 ### The stop script
 
