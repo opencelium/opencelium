@@ -218,8 +218,9 @@ class WorkflowTemplateController {
 			+ WorkflowRules.ORDER_MAX_LEVELS + " levels. Or the field connection, a connector in it, a list of steps, a"
 			+ " step or the list of the field bindings has an incorrect JSON type. Or a field binding names no known"
 			+ " method, or no field of the body of its method. The field index has the index of the step, or null"
-			+ " without one. invalid-workflow-template:"
-			+ " the template file has an error. The field errors"
+			+ " without one. incomplete-old-template: a field binding of an old template file fills a method without a"
+			+ " body, or with a body without fields, so the file is not complete. The fields index and step name that"
+			+ " method. invalid-workflow-template: the template file has an error. The field errors"
 			+ " names each error with its path. invalid-workflow-body: the body is not exactly 1 JSON object, or "
 			+ WorkflowError.READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
@@ -549,6 +550,8 @@ class WorkflowTemplateController {
 			case TemplateUploadResult.UnknownFormat _ -> WorkflowError.UNKNOWN_TEMPLATE_FORMAT.response();
 			case TemplateUploadResult.InvalidOldTemplate invalid ->
 				WorkflowError.INVALID_OLD_TEMPLATE.responseWithIndex(invalid.index());
+			case TemplateUploadResult.IncompleteOldTemplate incomplete ->
+				WorkflowError.INCOMPLETE_OLD_TEMPLATE.responseWithStep(incomplete.index(), incomplete.step());
 			case TemplateMakeResult made -> responseOf(made);
 		};
 	}
@@ -603,9 +606,13 @@ class WorkflowTemplateController {
 		};
 	}
 
-	@Schema(name = "OldTemplateProblem", description = "The more field of the error invalid-old-template.")
-	record OldTemplateProblem(@Schema(description = "Only in the error invalid-old-template: the index of the step, cut"
-			+ " to 100 characters, or null without one.") @Nullable String index) {
+	@Schema(name = "OldTemplateProblem",
+			description = "The more fields of the errors invalid-old-template and incomplete-old-template.")
+	record OldTemplateProblem(
+			@Schema(description = "Only in the errors invalid-old-template and incomplete-old-template: the index of the"
+					+ " step, cut to 100 characters, or null without one.") @Nullable String index,
+			@Schema(description = "Only in the error incomplete-old-template: the label of the method, or else its old"
+					+ " name, cut to 100 characters.") @Nullable String step) {
 
 	}
 

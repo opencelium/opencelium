@@ -1,0 +1,430 @@
+package io.opencelium.core.workflow.legacy;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.WorkflowRequests;
+
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.COPY;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOver;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/// `#FFCFB5` is the color of `tickets_read_1`, and `#9EC798` that of `objects_make_1`, whose body the field bindings
+/// fill.
+class FieldBindingConversionTest {
+
+	private static final String OLD_REFERENCE = "#FFCFB5.(response).body.$.id";
+
+	private static final String REFERENCE = "{#tickets_read_1.rs.body.$.id}";
+
+	private static final String TARGET = "#9EC798";
+
+	private static final String OTHER_COLOR = "#E6A8D7";
+
+	private static final String LIST = "#FFCFB5.(response).body.$.result[]";
+
+	private static final String ALIAS = "objects_make_1";
+
+	private static final String BODY = "/draft/nodes/" + ALIAS + "/request/body";
+
+	private static final String TITLE = BODY + "/title";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bindingsThatOnlyCopy")
+	void convertGivesTheReferenceWhenTheFieldBindingOnlyCopiesAValue(String rule, ObjectNode binding) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"limit\": 50 }"), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS))
+			.isEqualTo(WorkflowRequests.fieldsOf("{ \"title\": \"{#tickets_read_1.rs.body.$.id}\", \"limit\": 50 }"));
+		assertThat(converted.stopScripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	static Stream<Arguments> bindingsThatOnlyCopy() {
+		ObjectNode withoutAnEnhancement = aCopyInto("body.$.title");
+		withoutAnEnhancement.remove("enhancement");
+		ObjectNode withoutAListOfTheVariables = aCopyInto("body.$.title");
+		((ObjectNode) withoutAListOfTheVariables.get("enhancement")).remove("expertVar");
+		return Stream.of(arguments("the script of a copy", aCopyInto("body.$.title")),
+				arguments("null as the script", fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, "body.$.title", null)),
+				arguments("null as the enhancement", aCopyInto("body.$.title").putNull("enhancement")),
+				arguments("no enhancement", withoutAnEnhancement),
+				arguments("null as the list of the variables", withVariables(aCopyInto("body.$.title"), null)),
+				arguments("a blank list of the variables", withVariables(aCopyInto("body.$.title"), " \n")),
+				arguments("no list of the variables", withoutAListOfTheVariables),
+				arguments("a list with only the variable of the result",
+						withVariables(aCopyInto("body.$.title"), "//var RESULT_VAR = #9EC798.(request).body.$.title;")),
+				arguments("an empty script", aBindingWithTheScript("")),
+				arguments("a blank script", aBindingWithTheScript(" \n")),
+				arguments("the script of a copy between line feeds",
+						aBindingWithTheScript("\nRESULT_VAR = VAR_0;\n")),
+				arguments("the script of a copy between carriage returns and line feeds",
+						aBindingWithTheScript("\r\nRESULT_VAR = VAR_0;\r\n")));
+	}
+
+	private static ObjectNode aBindingWithTheScript(String script) {
+		return fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, "body.$.title", script);
+	}
+
+	/// `copy` stands for the reference in the expected body.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("targets")
+	void convertGivesTheReferenceInPlaceOfOnlyTheTargetWhenTheBodyShowsAnotherValueThere(String target, String field,
+			String fields, String body) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withATarget(fields), aCopyInto(field)));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS))
+			.isEqualTo(WorkflowRequests.fieldsOf(body.replace("copy", "{#tickets_read_1.rs.body.$.id}")));
+		assertThat(converted.stopScripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	static Stream<Arguments> targets() {
+		return Stream.of(
+				arguments("null in the body", "body.$.title", "{ \"title\": null, \"limit\": 50 }",
+						"{ \"title\": \"copy\", \"limit\": 50 }"),
+				arguments("an object in the body", "body.$.title", "{ \"title\": { \"text\": \"a\" }, \"limit\": 50 }",
+						"{ \"title\": \"copy\", \"limit\": 50 }"),
+				arguments("another reference in the body", "body.$.title",
+						"{ \"title\": \"#FFCFB5.(response).body.$.a\" }", "{ \"title\": \"copy\" }"),
+				arguments("a reference without a rule in the body", "body.$.title",
+						"{ \"title\": \"#00AA11.(response).body.$.a\" }", "{ \"title\": \"copy\" }"),
+				arguments("a paging value in the body", "body.$.page", "{ \"page\": \"@{page}\", \"limit\": 50 }",
+						"{ \"page\": \"copy\", \"limit\": 50 }"),
+				arguments("the key of a script in the body", "body.$.title",
+						"{ \"title\": { \"$oc_script\": { \"code\": \"a\" } } }", "{ \"title\": \"copy\" }"),
+				arguments("a field of an object", "body.$.params.title",
+						"{ \"title\": \"a\", \"params\": { \"title\": \"b\", \"sort\": \"id\" } }",
+						"{ \"title\": \"a\", \"params\": { \"title\": \"copy\", \"sort\": \"id\" } }"),
+				arguments("a name in quotes", "body.$.['@scope.name']", "{ \"@scope.name\": \"a\", \"limit\": 50 }",
+						"{ \"@scope.name\": \"copy\", \"limit\": 50 }"),
+				arguments("a name with a colon", "body.$.ns:Name", "{ \"Name\": \"a\", \"ns:Name\": \"b\" }",
+						"{ \"Name\": \"a\", \"ns:Name\": \"copy\" }"),
+				arguments("an element of a list", "body.$.ids[1]", "{ \"ids\": [ 5, 6, 7 ] }",
+						"{ \"ids\": [ 5, \"copy\", 7 ] }"),
+				arguments("a field of an element of a list", "body.$.items[0].id",
+						"{ \"items\": [ { \"id\": 5, \"count\": 1 }, { \"id\": 6 } ] }",
+						"{ \"items\": [ { \"id\": \"copy\", \"count\": 1 }, { \"id\": 6 } ] }"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$.ids[]", "body.$.ids[*]" })
+	void convertGivesTheReferenceToTheListWhenTheFieldBindingCopiesAListIntoAListThatTheBodyShowsAsAText(
+			String field) {
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.result[].id"), TARGET, field, COPY);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(
+				withATarget("{ \"ids\": \"#FFCFB5.(response).body.$.result[].id\", \"limit\": 50 }"), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).isEqualTo(WorkflowRequests
+			.fieldsOf("{ \"ids\": \"{#tickets_read_1.rs.body.$.result[*].id}\", \"limit\": 50 }"));
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			a field of the request   | #FFCFB5.(request).body.$.title         | {#tickets_read_1.rq.body.$.title}
+			a header of the response | #FFCFB5.(response).header.$.Location   | {#tickets_read_1.rs.header.$.Location}
+			the status code          | #FFCFB5.(response).status              | {#tickets_read_1.rs.status}
+			success                  | #FFCFB5.(response).success.result[].id | {#tickets_read_1.rs.body.$.result[*].id}
+			a name in quotes         | #FFCFB5.(response).body.$.$poolId      | {#tickets_read_1.rs.body.$['$poolId']}
+			""")
+	void convertFollowsTheRulesOfTheReferencesWhenTheFieldBindingCopiesAnotherPartOfAnEarlierStep(String part,
+			String old, String reference) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withATarget("{ \"title\": \"New\" }"),
+				fieldBindingFrom(List.of(old), TARGET, "body.$.title", COPY)));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("title", reference);
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("readersInABlock")
+	void convertReadsTheReferenceFromThePlaceOfTheFilledStepWhenIfsAndLoopsAreAroundTheSteps(String rule,
+			ObjectNode file, String old, String reference) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(file, fieldBindingFrom(List.of(old), TARGET, "body.$.title", COPY)));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("title", reference);
+	}
+
+	static Stream<Arguments> readersInABlock() {
+		String ofTheOtherMethod = "#E6A8D7.(response).body.$.id";
+		return Stream.of(
+				arguments("the letter of the LOOP around the filled step",
+						withSteps(tickets(), loopOver("1", "i", LIST), target("1_0")),
+						"#FFCFB5.(response).body.$.result[i].id",
+						"{#tickets_read_1.rs.body.$.result[{#loop_1.index}].id}"),
+				arguments("a method in a finished LOOP",
+						withSteps(tickets(), loopOver("1", "i", LIST), otherMethod("1_0"), loopOver("2", "i", LIST),
+								target("2_0")),
+						ofTheOtherMethod, "{#tickets_close_1[{#loop_2.index}].rs.body.$.id?}"),
+				arguments("a method in an IF that is not around the filled step",
+						withSteps(tickets(), condition("1"), otherMethod("1_0"), target("2")), ofTheOtherMethod,
+						"{#tickets_close_1.rs.body.$.id?}"));
+	}
+
+	@Test
+	void convertGivesEachTargetItsOwnReferenceWhen1FieldBindingFillsStepsIn2Loops() {
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.result[i].id"), TARGET, "body.$.title",
+				COPY);
+		((ArrayNode) binding.get("to")).addObject()
+			.put("color", OTHER_COLOR)
+			.put("type", "request")
+			.put("field", "body.$.limit");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withSteps(tickets(),
+				loopOver("1", "i", LIST), target("1_0"), loopOver("2", "i", LIST), otherMethod("2_0")), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("title",
+				"{#tickets_read_1.rs.body.$.result[{#loop_1.index}].id}");
+		assertThat(converted.fieldsOfTheBody("tickets_close_1")).containsEntry("limit",
+				"{#tickets_read_1.rs.body.$.result[{#loop_2.index}].id}");
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	@Test
+	void convertGivesTheFirstReferenceWhenTheScriptOnlyCopiesIt() {
+		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE, "#FFCFB5.(response).body.$.name"), TARGET,
+				"body.$.title", COPY);
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\" }"), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("title", REFERENCE);
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	/// Some old files have the letter of the LOOP only in the list of the variables, which the old engine reads.
+	@Test
+	void convertGivesTheReferenceOfTheListOfTheVariablesWhenTheFieldBindingNamesAnotherPath() {
+		ObjectNode withAListAsTheResponse = tickets();
+		((ObjectNode) withAListAsTheResponse.at("/response/success/body")).put("type", "array");
+		ObjectNode binding = withVariables(
+				fieldBindingFrom(List.of("#FFCFB5.(response).body.$.number"), TARGET, "body.$.title", COPY), """
+						//var RESULT_VAR = #9EC798.(request).body.$.title;
+						//var VAR_0 = #FFCFB5.(response).body.$.[i].number;""");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withSteps(withAListAsTheResponse,
+					loopOver("1", "i", "#FFCFB5.(response).body.$.[]"), target("1_0")), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("title",
+				"{#tickets_read_1.rs.body.$[{#loop_1.index}].number}");
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	/// A global variable has no color, so only the list of the variables can name it.
+	@Test
+	void convertGivesTheReferenceToTheGlobalVariableWhenTheListOfTheVariablesNamesOne() {
+		ObjectNode binding = withVariables(aCopyInto("body.$.title"), """
+				//var RESULT_VAR = #9EC798.(request).body.$.title;
+				//var VAR_0 = {{global.limit.max}};
+				//var VAR_1 = #FFCFB5.(response).body.$.id;""");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\" }"), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("title", "{#global.limit.$.max}");
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	@Test
+	void convertGivesTheExpressionOfTheWebhookValueWhenTheListOfTheVariablesNamesOne() {
+		ObjectNode binding = withVariables(aCopyInto("body.$.title"), "//var VAR_0 = ${ticketId:string};");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\" }"), binding));
+
+		assertThat(converted.fieldsOfTheBody(ALIAS)).isEqualTo(WorkflowRequests.fieldsOf("""
+				{ "title": { "$oc_expr": "text({#webhook.body.$.ticketId} orElse {#webhook.query.$.ticketId})" } }"""));
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	/// Each of the 2 could be the correct one, and the other one would be lost without a warning.
+	@ParameterizedTest(name = "{0}, then a copy")
+	@ValueSource(strings = { "RESULT_VAR = VAR_0 + 1;", COPY })
+	void convertGivesAStopScriptWhenACopyFillsTheFieldOfAnEarlierFieldBinding(String scriptOfTheEarlierOne) {
+		ObjectNode earlier = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.name"), TARGET, "body.$.title",
+				scriptOfTheEarlierOne);
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"id\": 5 }"), earlier,
+					aCopyInto("body.$.title"), aCopyInto("body.$.id")));
+
+		assertStopScriptOnlyInTheTitle(converted);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@NullSource
+	@ValueSource(strings = " \n")
+	void convertGivesAStopScriptWithTheOldReferencesWhenAFieldBindingWithoutAScriptHas2References(
+			@Nullable String script) {
+		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE, "#FFCFB5.(response).body.$.name"), TARGET,
+				"body.$.title", script);
+
+		ConvertedTemplate converted = convertWithACopyIntoTheId(binding);
+
+		assertStopScriptOnlyInTheTitle(converted);
+		assertThat(converted.stopScripts().get(TITLE)).as("the code").isEqualTo("""
+				// #FFCFB5.(response).body.$.id
+				// #FFCFB5.(response).body.$.name
+				throw new Error('Not converted: a field binding. Replace this script.');""");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "RESULT_VAR = VAR_1;", "RESULT_VAR = VAR_0.id;", "RESULT_VAR = VAR_0 + VAR_1;",
+			"RESULT_VAR = VAR_0;\nRESULT_VAR = 5;", "// RESULT_VAR = VAR_0;", "if (VAR_1) RESULT_VAR = VAR_0;" })
+	void convertGivesAStopScriptWithTheOldScriptWhenTheScriptDoesMoreThanACopy(String script) {
+		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE, "#FFCFB5.(response).body.$.name"), TARGET,
+				"body.$.title", script);
+
+		ConvertedTemplate converted = convertWithACopyIntoTheId(binding);
+
+		assertStopScriptOnlyInTheTitle(converted);
+		assertThat(script.lines()).allSatisfy(
+				line -> assertThat(converted.stopScripts().get(TITLE)).as("the code").contains("// " + line + "\n"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "5", "{}",
+			"\"//var RESULT_VAR = #9EC798.(request).body.$.title;\\n//var VAR_1 = #FFCFB5.(response).body.$.id;\"",
+			"\"//var VAR_0 = FFCFB5.(response).body.$.id;\"",
+			"\"// var VAR_0 = #FFCFB5.(response).body.$.name;\"" })
+	void convertGivesAStopScriptWhenTheListOfTheVariablesGivesNoReferenceForTheCopy(String variables) {
+		ObjectNode binding = aCopyInto("body.$.title");
+		((ObjectNode) binding.get("enhancement")).set("expertVar", JSON.readTree(variables));
+
+		assertStopScriptOnlyInTheTitle(convertWithACopyIntoTheId(binding));
+	}
+
+	/// A text that only looks like a reference would go to the external system as it is.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "null", "[]", "[ 5 ]", "[ {} ]",
+			"[ { \"color\": null, \"type\": \"response\", \"field\": \"body.$.id\" } ]",
+			"[ { \"color\": \"FFCFB5\", \"type\": \"response\", \"field\": \"body.$.id\" } ]",
+			"[ { \"color\": \"#FFCFB5\", \"type\": \"query\", \"field\": \"body.$.id\" } ]",
+			"[ { \"color\": \"#FFCFB5\", \"type\": \"response\", \"field\": null } ]" })
+	void convertGivesAStopScriptWithoutAnOldTextWhenTheReferenceOfTheFieldBindingHasAnIncorrectForm(String from) {
+		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, "body.$.title", null);
+		binding.set("from", JSON.readTree(from));
+
+		ConvertedTemplate converted = convertWithACopyIntoTheId(binding);
+
+		assertStopScriptOnlyInTheTitle(converted);
+		assertThat(converted.stopScripts().get(TITLE)).as("the code").doesNotContain("//");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"RESULT_VAR = VAR_0;\"", "[]", "{ \"expertCode\": 5 }", "{ \"expertCode\": {} }" })
+	void convertGivesAStopScriptWhenTheScriptOfTheFieldBindingHasAnIncorrectForm(String enhancement) {
+		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, "body.$.title", null);
+		binding.set("enhancement", JSON.readTree(enhancement));
+
+		assertStopScriptOnlyInTheTitle(convertWithACopyIntoTheId(binding));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			an unknown color                | #00AA11.(response).body.$.id
+			a webhook step                  | #7A7A7A.(response).body.$.id
+			a later method                  | #B3E5FC.(response).body.$.id
+			the method with the filled body | #9EC798.(response).body.$.id
+			a path into an XML response     | #E6A8D7.(response).body.$.id
+			the response of an error        | #FFCFB5.(response).fail.message
+			a letter without a LOOP         | #FFCFB5.(response).body.$.result[i].id
+			""")
+	void convertGivesAStopScriptWithTheOldReferenceWhenTheCopiedReferenceHasNoRule(String rule, String old) {
+		ObjectNode file = withSteps(tickets(), webhook("1", "start.billing").put("color", "#7A7A7A"),
+				withXmlResponse(otherMethod("2")), target("3"), method("4", "tickets.find").put("color", "#B3E5FC"));
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(file, fieldBindingFrom(List.of(old), TARGET, "body.$.title", COPY),
+					aCopyInto("body.$.id")));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1", TITLE);
+		assertThat(converted.stopScripts().get(TITLE)).contains("// " + old + "\n");
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
+	}
+
+	/// 1 value in place of the list would remove its other values, and without the list the copied value is lost.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			each element with []                 | body.$.list[]    | { "list": [ 5, 6 ], "id": 5 }
+			each element with [*]                | body.$.list[*]   | { "list": [ 5, 6 ], "id": 5 }
+			a field of each element              | body.$.list[].id | { "list": [ { "id": 5, "count": 1 } ], "id": 5 }
+			an element beside a paging value     | body.$.list[0]   | { "list": [ 5, "@{page}" ], "id": 5 }
+			""")
+	void convertGivesAStopScriptInPlaceOfTheFullListWhenTheReferenceCannotStandInIt(String target, String field,
+			String fields) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget(fields), aCopyInto(field), aCopyInto("body.$.id")));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/list");
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/list", "stop-script"));
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
+	}
+
+	/// The copy into `id` shows that the stop script is only for the other field binding.
+	private static ConvertedTemplate convertWithACopyIntoTheId(ObjectNode bindingOfTheTitle) {
+		return ConvertedTemplate.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"id\": 5 }"),
+				bindingOfTheTitle, aCopyInto("body.$.id")));
+	}
+
+	private static void assertStopScriptOnlyInTheTitle(ConvertedTemplate converted) {
+		assertThat(converted.stopScripts()).containsOnlyKeys(TITLE);
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, TITLE, "stop-script"));
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
+	}
+
+	private static ObjectNode aCopyInto(String field) {
+		return fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, field, COPY);
+	}
+
+	private static ObjectNode withVariables(ObjectNode binding, @Nullable String variables) {
+		((ObjectNode) binding.get("enhancement")).put("expertVar", variables);
+		return binding;
+	}
+
+	private static ObjectNode withATarget(String fields) {
+		return withSteps(tickets(), withFields(target("1"), fields));
+	}
+
+	private static ObjectNode target(String index) {
+		return withFields(method(index, "objects.make").put("color", TARGET), "{ \"title\": \"New\", \"id\": 5 }");
+	}
+
+	private static ObjectNode tickets() {
+		return method("0", "tickets.read").put("color", "#FFCFB5");
+	}
+
+	private static ObjectNode otherMethod(String index) {
+		return method(index, "tickets.close").put("color", OTHER_COLOR);
+	}
+
+}

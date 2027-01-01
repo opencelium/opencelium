@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "name": "Sample 4: orders of a webhook",
+  "description": "Makes a ticket from the values of a webhook.",
+  "connectors": {
+    "connector_1": { "invoker": "Service Desk" },
+    "connector_2": { "invoker": null }
+  },
+  "draft": {
+    "nodes": {
+      "script_1": {
+        "type": "script",
+        "code": "throw new Error('Not converted: a webhook step. Replace this script.');"
+      },
+      "tickets_create_1": {
+        "type": "operation",
+        "name": "Create a ticket",
+        "connector": "connector_1",
+        "operation": "tickets_create",
+        "method": "POST",
+        "url": "{url}/tickets",
+        "request": {
+          "query": {
+            "source": { "$oc_expr": "text({#webhook.body.$.source} orElse {#webhook.query.$.source})" }
+          },
+          "header": {
+            "Content-Type": "application/json",
+            "X-Order": { "$oc_expr": "text({#webhook.body.$.order.id})" }
+          },
+          "body": {
+            "title": { "$oc_expr": "text({#webhook.body.$.title} orElse {#webhook.query.$.title})" },
+            "count": { "$oc_expr": "number({#webhook.body.$.count} orElse {#webhook.query.$.count})" },
+            "weight": { "$oc_expr": "number({#webhook.body.$.weight} orElse {#webhook.query.$.weight})" },
+            "urgent": { "$oc_expr": "boolean({#webhook.body.$.urgent} orElse {#webhook.query.$.urgent})" },
+            "tags": { "$oc_expr": "{#webhook.body.$.tags} orElse {#webhook.query.$.tags}" },
+            "first": { "$oc_expr": "{#webhook.body.$.items[0].name}" },
+            "state": { "$oc_expr": "{#webhook.body.$.state} orElse {#webhook.query.$.state}" }
+          }
+        }
+      },
+      "loop_1": { "type": "loop", "items": "{#webhook.body.$.items} orElse {#webhook.query.$.items}" },
+      "positions_create_1": {
+        "type": "operation",
+        "name": "positions.create",
+        "connector": "connector_2",
+        "operation": "positions_create",
+        "method": "POST",
+        "url": "{url}/positions",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "ticket": "{#tickets_create_1.rs.body.$.id}",
+            "name": { "$oc_expr": "text({#webhook.body.$.items[{#loop_1.index}].name})" }
+          }
+        }
+      },
+      "loop_2": { "type": "loop", "items": "{#webhook.body.$.order.notes}" },
+      "notes_create_1": {
+        "type": "operation",
+        "name": "notes.create",
+        "connector": "connector_1",
+        "operation": "notes_create",
+        "method": "POST",
+        "url": "{url}/notes",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": { "text": { "$oc_expr": "{#webhook.body.$.order.notes[{#loop_2.index}]}" } }
+        }
+      },
+      "loop_3": {
+        "type": "loop",
+        "items": {
+          "$oc_script": {
+            "code": "// for ${states:string}\nthrow new Error('Not converted: the items of a loop. Replace this script.');"
+          }
+        }
+      },
+      "states_create_1": {
+        "type": "operation",
+        "name": "states.create",
+        "connector": "connector_1",
+        "operation": "states_create",
+        "method": "POST",
+        "url": "{url}/states",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": { "kind": "order" }
+        }
+      }
+    },
+    "order": [
+      { "alias": "script_1" },
+      { "alias": "tickets_create_1" },
+      { "alias": "loop_1", "body": [ { "alias": "positions_create_1" } ] },
+      { "alias": "loop_2", "body": [ { "alias": "notes_create_1" } ] },
+      { "alias": "loop_3", "body": [ { "alias": "states_create_1" } ] }
+    ]
+  }
+}

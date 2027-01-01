@@ -41,6 +41,9 @@ public final class OldTemplateConverter {
 		catch (InvalidOldTemplateException refused) {
 			return new OldTemplateResult.InvalidOldTemplate(refused.index());
 		}
+		catch (IncompleteOldTemplateException refused) {
+			return new OldTemplateResult.IncompleteOldTemplate(refused.index(), refused.step());
+		}
 		catch (ResultTooLargeException refused) {
 			return new OldTemplateResult.TooLarge();
 		}

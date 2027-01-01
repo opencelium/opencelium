@@ -106,8 +106,9 @@ The converted `draft` has no `layout`, because most old files have no positions 
 **The LOOPs and the field bindings.**
 
 - A LOOP `for` with a reference gets this reference in `items`.
+- A LOOP `for` with a webhook value gets its expression in `items`, for example `{#webhook.body.$.ids} orElse {#webhook.query.$.ids}`. With the type `string`, `number`, `integer` or `boolean`, it gets a stop script, because such a value is no list (assumption).
 - A field binding fills the field of `to` from the references of `from`, also when the body shows another value there.
-- Without a script, or with only `RESULT_VAR = VAR_0;`, the field gets the reference of `VAR_0`. A binding without a script and with 2 references gives a stop script.
+- Without a script, or with only `RESULT_VAR = VAR_0;`, the field gets the reference of `VAR_0`. The line `//var VAR_0 = ...;` of `expertVar` gives this reference, as in the old engine. Without lines for the variables, `from` gives it (assumption). A binding without a script and with 2 references gives a stop script.
 
 **The sample files.** The repository holds sample files of OpenCelium 4 and 5 with each kind of old part, and their expected files. The reviewer makes sure that they have no customer data, host name or credential.
 
@@ -152,6 +153,7 @@ The converted `draft` has no `layout`, because most old files have no positions 
 - **WTL-07** Given an old reference, when core converts the file, then the new reference must follow the table.
   1. In another LOOP, it reads the round with the same number.
   2. An unknown color gives a stop script.
+  3. A LOOP over a webhook value without a type, or with the type `array`, gets its expression in `items`.
 - **WTL-08** Given a field binding that only copies a value, when core converts it, then the field must get the reference.
 
 ### The sample files

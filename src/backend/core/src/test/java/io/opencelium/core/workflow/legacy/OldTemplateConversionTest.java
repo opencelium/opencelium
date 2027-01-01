@@ -31,15 +31,18 @@ import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.container;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOver;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.methodOfOpenCelium4;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFromAndTo;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -283,8 +286,6 @@ class OldTemplateConversionTest {
 	}
 
 	static Stream<Arguments> bindingsWithoutAFieldOfTheBody() {
-		ObjectNode withoutABody = aTarget();
-		((ObjectNode) withoutABody.get("request")).putNull("body");
 		ObjectNode withAListAsTheBody = aTarget();
 		((ObjectNode) withAListAsTheBody.at("/request/body")).put("type", "array");
 		ObjectNode ofAResponse = fieldBinding(TARGET, "body.$.title");
@@ -293,17 +294,53 @@ class OldTemplateConversionTest {
 				arguments("an unknown name in an object", aTarget(), fieldBinding(TARGET, "body.$.params.other")),
 				arguments("an element after the end of the list", aTarget(),
 						fieldBinding(TARGET, "body.$.items[5].id")),
-				arguments("no body", withoutABody, fieldBinding(TARGET, "body.$.title")),
-				arguments("a body without fields", withFields(aTarget(), "null"),
-						fieldBinding(TARGET, "body.$.title")),
-				arguments("an element of no body", withoutABody, fieldBinding(TARGET, "body.$.[0].id")),
-				arguments("each element of a body without fields", withFields(aTarget(), "null"),
-						fieldBinding(TARGET, "body.$.[*].id")),
+				arguments("a body with no name", withFields(aTarget(), "{}"), fieldBinding(TARGET, "body.$.title")),
 				arguments("each element of a body that is no list", aTarget(), fieldBinding(TARGET, "body.$.[*].id")),
 				arguments("an unknown name in an element of a list as the body", withAListAsTheBody,
 						fieldBinding(TARGET, "body.$.[0].other")),
 				arguments("a header", aTarget(), fieldBinding(TARGET, "header.$.Accept")),
 				arguments("a field of the response", aTarget(), ofAResponse));
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("bindingsIntoADamagedMethod")
+	void convertRefusesTheFileAsIncompleteAndNamesTheStepWhenAFieldBindingFillsAMethodWithoutABodyOrItsFields(
+			String damage, String field, ObjectNode method) {
+		ObjectNode file = withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), method);
+
+		assertThat(convert(withFieldBindings(file, fieldBinding(TARGET, field))))
+			.isEqualTo(new OldTemplateResult.IncompleteOldTemplate("1", "tickets.make"));
+	}
+
+	static Stream<Arguments> bindingsIntoADamagedMethod() {
+		ObjectNode withoutTheFieldBody = aTarget();
+		((ObjectNode) withoutTheFieldBody.get("request")).remove("body");
+		ObjectNode withoutTheFieldFields = aTarget();
+		((ObjectNode) withoutTheFieldFields.at("/request/body")).remove("fields");
+		ObjectNode withNullInEachField = aTarget();
+		((ObjectNode) withNullInEachField.at("/request/body")).putNull("type")
+			.putNull("format")
+			.putNull("data")
+			.putNull("fields");
+		return Stream.of(arguments("null as the body", "body.$.title", OldTemplateFiles.withoutABody(aTarget())),
+				arguments("null as the body", "body.$.[0].id", OldTemplateFiles.withoutABody(aTarget())),
+				arguments("no body", "body.$.title", withoutTheFieldBody),
+				arguments("null as the fields", "body.$.title", withFields(aTarget(), "null")),
+				arguments("null as the fields", "body.$.[*].id", withFields(aTarget(), "null")),
+				arguments("null in each part of the body", "body.$.title", withNullInEachField),
+				arguments("no fields", "body.$.title", withoutTheFieldFields));
+	}
+
+	/// In OpenCelium 4, 2 steps can have the same index.
+	@Test
+	void convertNamesTheLabelOfTheStepWhenTheMethodWithoutABodyHasOne() {
+		ObjectNode from = container(OldTemplateFiles.DESK, "Service Desk",
+				methodOfOpenCelium4("0", "tickets.read").put("color", "#FFCFB5"));
+		ObjectNode to = container(OldTemplateFiles.CMDB, "CMDB", OldTemplateFiles
+			.withoutABody(methodOfOpenCelium4("0", "objects.make").put("color", TARGET).put("label", "Make the object")));
+
+		assertThat(convert(withFieldBindings(withFromAndTo(from, to), fieldBinding(TARGET, "body.$.title"))))
+			.isEqualTo(new OldTemplateResult.IncompleteOldTemplate("0", "Make the object"));
 	}
 
 	private static ObjectNode aTarget() {
@@ -362,6 +399,17 @@ class OldTemplateConversionTest {
 		assertThat(converted.toString()).doesNotContain(MARKER);
 		assertThat(refused).isEqualTo(new OldTemplateResult.InvalidOldTemplate(MARKER));
 		assertThat(refused.toString()).doesNotContain(MARKER);
+	}
+
+	@Test
+	void convertGivesTheRefusalOfADamagedFileWithoutTheIndexAndTheStepInItsTextFormWhenAMethodHasNoBody() {
+		ObjectNode file = withSteps(OldTemplateFiles
+			.withoutABody(method("4711", "tickets.make").put("color", TARGET).put("label", MARKER)));
+
+		OldTemplateResult refused = convert(withFieldBindings(file, fieldBinding(TARGET, "body.$.title")));
+
+		assertThat(refused).isEqualTo(new OldTemplateResult.IncompleteOldTemplate("4711", MARKER));
+		assertThat(refused.toString()).doesNotContain("4711");
 	}
 
 	private static OldTemplateResult convert(ObjectNode file) {

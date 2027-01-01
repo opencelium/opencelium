@@ -13,7 +13,7 @@ import io.opencelium.core.config.IfMatch;
 
 /**
  * An HTTP client compares the code, so a code must not change. The texts are fixed and hold no value of the body, which
- * can be a credential. Only the field {@code index} of an error repeats a text of the body.
+ * can be a credential. Only the fields {@code index} and {@code step} of an error repeat texts of the body.
  */
 public enum WorkflowError {
 
@@ -51,6 +51,10 @@ public enum WorkflowError {
 	INVALID_OLD_TEMPLATE(HttpStatus.BAD_REQUEST, "invalid-old-template",
 			"The steps of the old template file give no order, or a field binding names no method or no field. The field"
 					+ " index has the index of the step, or null without one."),
+
+	INCOMPLETE_OLD_TEMPLATE(HttpStatus.BAD_REQUEST, "incomplete-old-template",
+			"This step has no body in the old template file, so the file is not complete. Make the template again in the"
+					+ " earlier OpenCelium version, and upload the new file."),
 
 	POSSIBLE_CREDENTIAL(HttpStatus.BAD_REQUEST, "possible-credential",
 			"A value can be a typed credential, and a template file has no place for a warning. The field warnings names"
@@ -125,6 +129,8 @@ public enum WorkflowError {
 
 	static final String INDEX_FIELD = "index";
 
+	static final String STEP_FIELD = "step";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -177,6 +183,13 @@ public enum WorkflowError {
 	public ResponseEntity<ProblemDetail> responseWithIndex(@Nullable String index) {
 		ProblemDetail problem = problem();
 		problem.setProperty(INDEX_FIELD, new TextOfTheFile(index));
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	public ResponseEntity<ProblemDetail> responseWithStep(String index, String step) {
+		ProblemDetail problem = problem();
+		problem.setProperty(INDEX_FIELD, new TextOfTheFile(index));
+		problem.setProperty(STEP_FIELD, new TextOfTheFile(step));
 		return ResponseEntity.status(status).body(problem);
 	}
 

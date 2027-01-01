@@ -1,0 +1,155 @@
+{
+  "format": 1,
+  "name": "Sample 1: tickets to objects",
+  "description": "Makes an object for each ticket.",
+  "connectors": {
+    "connector_1": { "invoker": "Service Desk" },
+    "connector_2": { "invoker": "CMDB" }
+  },
+  "draft": {
+    "nodes": {
+      "tickets_list_1": {
+        "type": "operation",
+        "name": "List the open tickets",
+        "connector": "connector_1",
+        "operation": "tickets_list",
+        "method": "GET",
+        "url": "{url}/tickets",
+        "request": {
+          "query": { "state": "open", "tag": [ "network", "server" ] },
+          "header": { "Accept": "application/json", "Authorization": "Bearer {token}" }
+        }
+      },
+      "loop_1": { "type": "loop", "items": "{#tickets_list_1.rs.body.$.result[*]}" },
+      "ticket_read_1": {
+        "type": "operation",
+        "name": "ticket.read",
+        "connector": "connector_1",
+        "operation": "ticket_read",
+        "method": "GET",
+        "url": "{url}/tickets/{#tickets_list_1.rs.body.$.result[{#loop_1.index}].id}",
+        "request": { "header": { "Accept": "application/json" } }
+      },
+      "teams_list_1": {
+        "type": "operation",
+        "name": "teams.list",
+        "connector": "connector_1",
+        "operation": "teams_list",
+        "method": "GET",
+        "url": "{url}/teams",
+        "request": { "header": { "Accept": "application/json" } }
+      },
+      "loop_2": { "type": "loop", "items": "{#tickets_list_1.rs.body.$.result[*]}" },
+      "objects_find_1": {
+        "type": "operation",
+        "name": "objects.find",
+        "connector": "connector_2",
+        "operation": "objects_find",
+        "method": "GET",
+        "url": "{url}/objects",
+        "request": {
+          "query": { "name": "{#tickets_list_1.rs.body.$.result[{#loop_2.index}].number}" },
+          "header": { "Accept": "application/json" }
+        }
+      },
+      "if_1": {
+        "type": "if",
+        "condition": {
+          "$oc_script": {
+            "code": "// #C7E8AC.(response).body.$.count = 0\nthrow new Error('Not converted: a condition. Replace this script.');"
+          }
+        }
+      },
+      "objects_create_1": {
+        "type": "operation",
+        "name": "Create the object",
+        "connector": "connector_2",
+        "operation": "objects_create",
+        "method": "POST",
+        "url": "{url}/objects",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "title": "{#tickets_list_1.rs.body.$.result[{#loop_2.index}].title}",
+            "reference": "{#ticket_read_1[{#loop_2.index}].rs.body.$.reference?}",
+            "summary": {
+              "$oc_script": {
+                "code": "// #FFCFB5.(response).body.$.result[i].title\n// #E6A8D7.(response).body.$.reference\nthrow new Error('Not converted: a field binding. Replace this script.');"
+              }
+            },
+            "owner": {
+              "name": {
+                "$oc_script": {
+                  "code": "// RESULT_VAR = VAR_0.toUpperCase();\nthrow new Error('Not converted: a field binding. Replace this script.');"
+                }
+              },
+              "kind": "team"
+            },
+            "kind": "server",
+            "count": 1
+          }
+        }
+      },
+      "objects_link_1": {
+        "type": "operation",
+        "name": "objects.link",
+        "connector": "connector_2",
+        "operation": "objects_link",
+        "method": "PUT",
+        "url": "{url}/objects/{#objects_find_1.rs.body.$.result[0].id}/links",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": { "child": "{#objects_create_1.rs.body.$.id?}" }
+        }
+      },
+      "reports_create_1": {
+        "type": "operation",
+        "name": "reports.create",
+        "connector": "connector_2",
+        "operation": "reports_create",
+        "method": "POST",
+        "url": "{url}/reports",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "status": "{#tickets_list_1.rs.status}",
+            "request": "{#tickets_list_1.rs.header.$.X-Request-Id}",
+            "last": {
+              "$oc_script": {
+                "code": "// #F5D491.(response).body.$.id\nthrow new Error('Not converted: a reference. Replace this script.');"
+              }
+            }
+          }
+        }
+      },
+      "loop_3": { "type": "loop", "items": "{#teams_list_1.rs.body.$[*]}" },
+      "groups_create_1": {
+        "type": "operation",
+        "name": "groups.create",
+        "connector": "connector_2",
+        "operation": "groups_create",
+        "method": "POST",
+        "url": "{url}/groups",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": { "name": "{#teams_list_1.rs.body.$[{#loop_3.index}].name}", "kind": "team" }
+        }
+      }
+    },
+    "order": [
+      { "alias": "tickets_list_1" },
+      { "alias": "loop_1", "body": [ { "alias": "ticket_read_1" } ] },
+      { "alias": "teams_list_1" },
+      {
+        "alias": "loop_2",
+        "body": [
+          { "alias": "objects_find_1" },
+          { "alias": "if_1", "then": [ { "alias": "objects_create_1" } ], "else": [] },
+          { "alias": "objects_link_1" }
+        ]
+      },
+      { "alias": "reports_create_1" },
+      { "alias": "loop_3", "body": [ { "alias": "groups_create_1" } ] }
+    ]
+  }
+}

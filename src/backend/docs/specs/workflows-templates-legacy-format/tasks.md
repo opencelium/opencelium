@@ -17,16 +17,4 @@ After each task, a part that only a later task converts has a stop script. Thus 
 - **Criteria:** WTL-07. **Status:** done
 
 ## Task 4: feat(core): convert the field bindings of an old template file
-- **Criteria:** WTL-02.4, WTL-08, WTL-09
-- **Read:** plan: Test strategy (WTL-08, WTL-09), Risks (the sample files), Definition of done, decision 4; architecture: 3.4, 6.8
-- **Function:** A field binding that only copies a value fills its field in the new workflow. The refusal of a file with a missing body names the step, the cause and the repair. The repository has the sample files and their expected files. Until the workflows-templates-legacy-logic feature, each condition and each other script has a stop script.
-- **Tests:** `FieldBindingConversionTest`, `OldTemplateConversionTest`, `SampleTemplateFilesTest` (unit); `WorkflowTemplateControllerTest` (slice); `LegacyTemplateLogTest`, `LegacyTemplateUseIntegrationTest`, `LegacyTemplateRunIntegrationTest` (full application)
-- **Hand test:**
-  1. Read each sample file, and look for customer data, a host name or a credential.
-  2. Upload each of your own old template files of OpenCelium 5. A file with a missing body gets `incomplete-old-template`.
-  3. Compare the nodes and the warnings of 3 of them with their old files.
-  4. Make a workflow from a file without a condition and without a script, and start it.
-  5. Each complete file with a method gives 201. The run completes, and the external system gets the correct values.
-- **Size:** approximately 300 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WTL-02.4, WTL-07.3, WTL-08, WTL-09. **Status:** done

@@ -72,8 +72,12 @@ final class OldPath {
 		return !text.isEmpty() && text.chars().allMatch(digit -> digit >= '0' && digit <= '9');
 	}
 
+	static boolean isEachElement(String selector) {
+		return selector.isEmpty() || EACH_ELEMENT.equals(selector);
+	}
+
 	private static @Nullable String selectorOf(String selector, Function<String, @Nullable String> indexOfALetter) {
-		if (selector.isEmpty() || EACH_ELEMENT.equals(selector)) {
+		if (isEachElement(selector)) {
 			return EACH_ELEMENT;
 		}
 		return isNumber(selector) ? selector : indexOfALetter.apply(selector);

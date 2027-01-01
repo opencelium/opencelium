@@ -250,6 +250,23 @@ class LegacyTemplateRunIntegrationTest {
 				equalToJson("{ \"id\": \"4711\", \"count\": 5, \"open\": true, \"team\": \"eu\" }")));
 	}
 
+	@Test
+	void runSendsTheValueOfTheEarlierResponseWhenAnOldFieldBindingOnlyCopiesIt() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode note = withPost(OldTemplateFiles.withFields(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1", "notes.make"), "{url}/notes"),
+				"{ \"ticket\": \"Old value\", \"kind\": \"sync\" }"))
+			.put("color", "#9EC798");
+
+		Map<String, Object> run = runOf(owner,
+				OldTemplateFiles.withFieldBindings(OldTemplateFiles.withSteps(theListOf2Tickets(), note),
+						OldTemplateFiles.fieldBinding("#9EC798", "body.$.ticket")));
+
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/notes"))
+			.withRequestBody(equalToJson("{ \"ticket\": 11, \"kind\": \"sync\" }")));
+	}
+
 	private static ObjectNode theListOf2Tickets() {
 		external.server().stubFor(get(urlPathEqualTo("/queue"))
 			.willReturn(okJson("{ \"result\": [ { \"id\": 11 }, { \"id\": 12 } ] }")));

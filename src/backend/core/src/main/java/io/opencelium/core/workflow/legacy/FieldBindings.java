@@ -35,7 +35,7 @@ final class FieldBindings {
 			throw new InvalidOldTemplateException(null);
 		}
 		Map<String, List<OldStep>> methods = OldSteps.methodsByColor(steps);
-		list.forEach(binding -> bindings.add(binding, methods));
+		list.forEach(entry -> bindings.add(entry, methods));
 		return bindings;
 	}
 
@@ -44,15 +44,12 @@ final class FieldBindings {
 		return targetsByMethod.get(method.fields());
 	}
 
-	private void add(Object binding, Map<String, List<OldStep>> methods) {
-		if (!(binding instanceof Map<?, ?> fields && fields.get("to") instanceof List<?> targets)
-				|| targets.isEmpty()) {
+	private void add(Object entry, Map<String, List<OldStep>> methods) {
+		if (!(entry instanceof Map<?, ?> fields && fields.get("to") instanceof List<?> targets) || targets.isEmpty()) {
 			throw new InvalidOldTemplateException(null);
 		}
-		Object script = fields.get("enhancement") instanceof Map<?, ?> enhancement ? enhancement.get("expertCode")
-				: null;
-		// 1 object for all targets: a copy for each one would need many times the memory of the file.
-		Map<String, Object> stopScript = StopScript.field("a field binding", script);
+		// 1 object for all targets: a stop script for each one would need many times the memory of the file.
+		OldFieldBinding binding = OldFieldBinding.of(fields);
 		for (Object target : targets) {
 			if (!(target instanceof Map<?, ?> to && to.get("color") instanceof String color)) {
 				throw new InvalidOldTemplateException(null);
@@ -62,19 +59,29 @@ final class FieldBindings {
 			if (named.size() != 1) {
 				throw new InvalidOldTemplateException(null);
 			}
-			bind(named.getFirst(), to, stopScript);
+			bind(named.getFirst(), to, binding);
 		}
 	}
 
-	private void bind(OldStep method, Map<?, ?> to, Map<String, Object> stopScript) {
-		Object fields = bodyFieldsOf(method);
-		List<Object> path = "request".equals(to.get("type")) && to.get("field") instanceof String field
-				&& field.startsWith(PATH_START) ? pathIn(fields, field.substring(PATH_START.length())) : null;
-		// An empty path is the full body, which names a field only in a list.
-		if (path == null || path.isEmpty() && !(fields instanceof List)) {
-			throw new InvalidOldTemplateException((String) method.fields().get("index"));
+	private void bind(OldStep method, Map<?, ?> to, OldFieldBinding binding) {
+		if (!("request".equals(to.get("type")) && to.get("field") instanceof String field
+				&& field.startsWith(PATH_START))) {
+			throw noFieldOf(method);
 		}
-		targetsByMethod.computeIfAbsent(method.fields(), _ -> new Target()).bind(path, stopScript);
+		Object fields = bodyFieldsOf(method);
+		if (fields == null) {
+			throw new IncompleteOldTemplateException(method);
+		}
+		Place place = placeIn(fields, field.substring(PATH_START.length()));
+		// An empty path is the full body, which names a field only in a list.
+		if (place == null || place.path().isEmpty() && !(fields instanceof List)) {
+			throw noFieldOf(method);
+		}
+		targetsByMethod.computeIfAbsent(method.fields(), _ -> new Target()).bind(place, binding);
+	}
+
+	private static InvalidOldTemplateException noFieldOf(OldStep method) {
+		return new InvalidOldTemplateException((String) method.fields().get("index"));
 	}
 
 	private static @Nullable Object bodyFieldsOf(OldStep method) {
@@ -87,9 +94,9 @@ final class FieldBindings {
 		return "array".equals(body.get("type")) && fields instanceof Map ? List.of(fields) : fields;
 	}
 
-	/// The names and the numbers of the path, `null` when the path does not fit the fields. At a selector that is no
-	/// number, and at a selector on a value that is no list, the path ends with the value before it.
-	private static @Nullable List<Object> pathIn(@Nullable Object fields, String path) {
+	/// Null when the path does not fit the fields. At a selector that is no number, and at a selector on a value that is
+	/// no list, the path ends with the value before it.
+	private static @Nullable Place placeIn(Object fields, String path) {
 		List<Object> steps = new ArrayList<>();
 		Object value = fields;
 		int i = 0;
@@ -100,9 +107,13 @@ final class FieldBindings {
 				if (end < 0) {
 					return null;
 				}
-				int number = numberOf(path.substring(i + 1, end));
+				String selector = path.substring(i + 1, end);
+				int number = numberOf(selector);
 				if (number < 0 || !(value instanceof List<?> list)) {
-					return steps;
+					// 1 value cannot stand for some elements of a list. A text there can stand for each element.
+					boolean takesAValue = end == path.length() - 1 && OldPath.isEachElement(selector)
+							&& !(value instanceof List);
+					return new Place(steps, takesAValue);
 				}
 				if (number >= list.size()) {
 					return null;
@@ -135,7 +146,7 @@ final class FieldBindings {
 				return null;
 			}
 		}
-		return steps;
+		return new Place(steps, true);
 	}
 
 	private static int endOfName(String path, int start) {
@@ -154,12 +165,26 @@ final class FieldBindings {
 		return selector.length() > MAX_DIGITS_OF_A_NUMBER ? Integer.MAX_VALUE : Integer.parseInt(selector);
 	}
 
+	/// The names and the numbers down to the value that a binding fills. `takesAValue` is false when 1 value cannot
+	/// stand there.
+	private record Place(List<Object> path, boolean takesAValue) {
+
+		/// Without the path, which repeats texts of the file.
+		@Override
+		public String toString() {
+			return "Place[takesAValue=" + takesAValue + "]";
+		}
+
+	}
+
 	/// The fields of 1 body that the bindings fill, as a tree of the names and the numbers of their paths.
 	static final class Target {
 
 		private final Map<Object, Target> below = new HashMap<>();
 
 		private @Nullable Map<String, Object> stopScript;
+
+		private @Nullable String copied;
 
 		private boolean bound;
 
@@ -172,18 +197,25 @@ final class FieldBindings {
 			return bound;
 		}
 
+		/// The old reference that this value gets, or null when it gets the stop script. A copy would lose another binding
+		/// that fills this value or a value in it, and no warning would show it.
+		@Nullable String copied() {
+			return below.isEmpty() ? copied : null;
+		}
+
 		/// The stop script of the last binding that fills this value or a value in it.
 		@Nullable Map<String, Object> stopScript() {
 			return stopScript;
 		}
 
-		private void bind(List<Object> path, Map<String, Object> script) {
+		private void bind(Place place, OldFieldBinding binding) {
 			Target target = this;
-			for (Object step : path) {
-				target.stopScript = script;
+			for (Object step : place.path()) {
+				target.stopScript = binding.stopScript();
 				target = target.below.computeIfAbsent(step, _ -> new Target());
 			}
-			target.stopScript = script;
+			target.stopScript = binding.stopScript();
+			target.copied = place.takesAValue() && !target.bound ? binding.copied() : null;
 			target.bound = true;
 		}
 

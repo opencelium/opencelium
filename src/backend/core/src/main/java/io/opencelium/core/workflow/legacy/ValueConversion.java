@@ -73,7 +73,7 @@ final class ValueConversion {
 	private @Nullable Object converted(@Nullable Object value, FieldBindings.@Nullable Target target) {
 		// First: a field binding fills its field, also when the body shows another value there.
 		if (target != null && target.isBound()) {
-			return size.add(target.stopScript());
+			return size.add(boundValueOf(target));
 		}
 		return switch (value) {
 			case Map<?, ?> object when isMarked(object) -> size.add(StopScript.field(StopScript.MARKED_VALUE, null));
@@ -82,6 +82,19 @@ final class ValueConversion {
 			case String text -> textOf(text);
 			case null, default -> size.add(value);
 		};
+	}
+
+	/// The reference is a text of its own for each target: the LOOPs around the reader change it.
+	private @Nullable Object boundValueOf(FieldBindings.Target target) {
+		String copied = target.copied();
+		Object value = copied == null ? null : expressionOrTextOf(copied);
+		return value != null ? value : target.stopScript();
+	}
+
+	/// Null when a reference has no rule.
+	private @Nullable Object expressionOrTextOf(String text) {
+		Map<String, Object> expression = references.webhookExpressionOf(text);
+		return expression != null ? expression : references.textOf(text, false);
 	}
 
 	private Object objectOf(Map<?, ?> object, FieldBindings.@Nullable Target target) {
@@ -128,11 +141,7 @@ final class ValueConversion {
 		if (isPaging(text)) {
 			return PAGING;
 		}
-		Map<String, Object> expression = references.webhookExpressionOf(text);
-		if (expression != null) {
-			return size.add(expression);
-		}
-		String converted = references.textOf(text, false);
+		Object converted = expressionOrTextOf(text);
 		return size.add(converted != null ? converted : StopScript.ofAReference(text));
 	}
 

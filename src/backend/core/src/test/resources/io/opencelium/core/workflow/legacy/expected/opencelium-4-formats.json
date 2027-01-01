@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "name": "Sample 2: assets with other formats",
+  "description": "Has a form body, an XML body and 2 other kinds of a loop.",
+  "connectors": {
+    "connector_1": { "invoker": "Inventory" },
+    "connector_2": { "invoker": "Asset Import" }
+  },
+  "draft": {
+    "nodes": {
+      "session_open_1": {
+        "type": "operation",
+        "name": "session.open",
+        "connector": "connector_1",
+        "operation": "session_open",
+        "method": "POST",
+        "url": "{url}/sessions",
+        "request": {
+          "header": { "Content-Type": "application/x-www-form-urlencoded" },
+          "body": { "user": "{username}", "scope": "read" }
+        }
+      },
+      "assets_list_1": {
+        "type": "operation",
+        "name": "assets list",
+        "connector": "connector_1",
+        "operation": "assets_list",
+        "method": "POST",
+        "url": "{url}/assets",
+        "request": {
+          "query": { "limit": "100", "filter": "kind=server" },
+          "header": { "Content-Type": "application/json", "X-Group": "{#session_open_1.rs.body.$.group}" },
+          "body": { "sort": "name" }
+        }
+      },
+      "loop_1": {
+        "type": "loop",
+        "items": {
+          "$oc_script": {
+            "code": "// forin #E6A8D7.(response).body.$.groups\nthrow new Error('Not converted: the items of a loop. Replace this script.');"
+          }
+        }
+      },
+      "groups_import_1": {
+        "type": "operation",
+        "name": "groups.import",
+        "connector": "connector_2",
+        "operation": "groups_import",
+        "method": "POST",
+        "url": "{url}/groups",
+        "request": {
+          "header": { "Accept": "application/xml" },
+          "body": {
+            "$oc_script": {
+              "code": "throw new Error('Not converted: an XML body. Replace this script.');"
+            }
+          }
+        }
+      },
+      "loop_2": {
+        "type": "loop",
+        "items": {
+          "$oc_script": {
+            "code": "// #E6A8D7.(response).body.$.names SplitString ';'\nthrow new Error('Not converted: the items of a loop. Replace this script.');"
+          }
+        }
+      },
+      "assets_mark_1": {
+        "type": "operation",
+        "name": "assets.mark",
+        "connector": "connector_2",
+        "operation": "assets_mark",
+        "method": "PUT",
+        "url": "{url}/assets/marks\\:new",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "mark": "new",
+            "pool": "{#assets_list_1.rs.body.$['$poolId']}",
+            "access": "{#assets_list_1.rs.body.$['amp:ap']}",
+            "asset": {
+              "$oc_script": {
+                "code": "// #E6A8D7.(response).body.$.result[s].id\nthrow new Error('Not converted: a reference. Replace this script.');"
+              }
+            }
+          }
+        }
+      },
+      "loop_3": { "type": "loop", "items": "{#assets_list_1.rs.body.$.result[*]}" },
+      "loop_4": { "type": "loop", "items": "{#assets_list_1.rs.body.$.result[{#loop_3.index}].parts[*]}" },
+      "parts_import_1": {
+        "type": "operation",
+        "name": "parts.import",
+        "connector": "connector_2",
+        "operation": "parts_import",
+        "method": "POST",
+        "url": "{url}/parts",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "asset": "{#assets_list_1.rs.body.$.result[{#loop_3.index}].id}",
+            "serials": "{#assets_list_1.rs.body.$.result[{#loop_3.index}].parts[{#loop_4.index}].serials[*]}",
+            "@import.sort": "{#assets_list_1.rq.body.$.sort}",
+            "positions": [
+              { "number": "1", "count": 1 },
+              { "number": "{#assets_list_1.rs.body.$['$poolId']}", "count": 1 }
+            ]
+          }
+        }
+      }
+    },
+    "order": [
+      { "alias": "session_open_1" },
+      { "alias": "assets_list_1" },
+      { "alias": "loop_1", "body": [ { "alias": "groups_import_1" } ] },
+      { "alias": "loop_2", "body": [ { "alias": "assets_mark_1" } ] },
+      { "alias": "loop_3", "body": [ { "alias": "loop_4", "body": [ { "alias": "parts_import_1" } ] } ] }
+    ]
+  }
+}

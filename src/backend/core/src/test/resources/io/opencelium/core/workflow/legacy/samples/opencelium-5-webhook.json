@@ -1,0 +1,170 @@
+{
+  "templateId": "sample-4",
+  "name": "Sample 4: orders of a webhook",
+  "description": "Makes a ticket from the values of a webhook.",
+  "license": null,
+  "version": "5.3.1",
+  "link": null,
+  "connection": {
+    "nodeId": null,
+    "connectionId": null,
+    "title": "Sample title 4",
+    "description": "Sample text 4",
+    "fromConnector": {
+      "nodeId": null,
+      "connectorId": -1,
+      "title": "Sample container",
+      "invoker": null,
+      "methods": [
+        {
+          "id": "sample-method-1",
+          "name": "order.received",
+          "index": "0",
+          "label": null,
+          "color": "#FFCFB5",
+          "methodType": "WEBHOOK",
+          "dataAggregator": null,
+          "connector": null,
+          "request": {
+            "endpoint": "https://hooks.example.org/orders",
+            "method": "POST",
+            "header": null,
+            "body": null
+          },
+          "response": {
+            "responseId": "sample-response-1",
+            "success": { "id": null, "status": "200", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-2",
+          "name": "tickets.create",
+          "index": "1",
+          "label": "Create a ticket",
+          "color": "#E6A8D7",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "connector": { "connectorId": 7, "title": "Sample connector", "icon": null, "invoker": "Service Desk" },
+          "request": {
+            "endpoint": "{url}/tickets?source=${source:string}",
+            "method": "POST",
+            "header": { "Content-Type": "application/json", "X-Order": "${order.id:string}" },
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "title": "${title:string}",
+                "count": "${count:integer}",
+                "weight": "${weight:number}",
+                "urgent": "${urgent:boolean}",
+                "tags": "${tags:array}",
+                "first": "${items[0].name}",
+                "state": "${state}"
+              }
+            }
+          },
+          "response": {
+            "responseId": "sample-response-2",
+            "success": {
+              "id": null, "status": "201", "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "id": "sample response" } }
+            },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-3",
+          "name": "positions.create",
+          "index": "2_0",
+          "label": null,
+          "color": "#C7E8AC",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "connector": { "connectorId": 9, "title": "Sample connector", "icon": null },
+          "request": {
+            "endpoint": "{url}/positions",
+            "method": "POST",
+            "header": { "Content-Type": "application/json" },
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "ticket": "#E6A8D7.(response).success.id", "name": "${items[i].name:string}" }
+            }
+          },
+          "response": {
+            "responseId": "sample-response-3",
+            "success": { "id": null, "status": "201", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-4",
+          "name": "notes.create",
+          "index": "3_0",
+          "label": null,
+          "color": "#9EC798",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "connector": { "connectorId": 7, "title": "Sample connector", "icon": null, "invoker": "Service Desk" },
+          "request": {
+            "endpoint": "{url}/notes",
+            "method": "POST",
+            "header": { "Content-Type": "application/json" },
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "text": "${order.notes[n]}" }
+            }
+          },
+          "response": {
+            "responseId": "sample-response-4",
+            "success": { "id": null, "status": "201", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-5",
+          "name": "states.create",
+          "index": "4_0",
+          "label": null,
+          "color": "#F5D491",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "connector": { "connectorId": 7, "title": "Sample connector", "icon": null, "invoker": "Service Desk" },
+          "request": {
+            "endpoint": "{url}/states",
+            "method": "POST",
+            "header": { "Content-Type": "application/json" },
+            "body": { "type": "object", "format": "json", "data": "raw", "fields": { "kind": "order" } }
+          },
+          "response": {
+            "responseId": "sample-response-5",
+            "success": { "id": null, "status": "201", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        }
+      ],
+      "operators": [
+        { "id": "sample-operator-1", "index": "2", "type": "loop", "iterator": "i", "expression": "for ${items:array}" },
+        { "id": "sample-operator-2", "index": "3", "type": "loop", "iterator": "n", "expression": "for ${order.notes}" },
+        { "id": "sample-operator-3", "index": "4", "type": "loop", "iterator": "i", "expression": "for ${states:string}" }
+      ]
+    },
+    "toConnector": null,
+    "fieldBinding": [
+      {
+        "from": [ { "color": "#E6A8D7", "type": "response", "field": "success.id" } ],
+        "to": [ { "color": "#C7E8AC", "type": "request", "field": "body.$.ticket" } ],
+        "enhancement": {
+          "name": null, "description": "", "language": "js",
+          "expertCode": null, "expertVar": null, "simpleCode": null
+        }
+      }
+    ],
+    "ui": {
+      "viewport": { "x": 0, "y": 0, "zoom": 1 },
+      "workflowNodes": [],
+      "workflowEdges": [],
+      "flowcharts": [ { "flowId": "0", "x": 120, "y": 80 } ]
+    }
+  },
+  "ops": 0
+}
