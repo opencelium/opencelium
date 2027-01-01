@@ -1,11 +1,15 @@
 package io.opencelium.core.workflow.template;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -111,6 +115,75 @@ class WorkflowTemplateViewIntegrationTest {
 		assertThat(read).hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(read)).containsEntry("key", key)
 			.containsEntry("owner", LoginRequests.usernameOf(mongo, owner));
+	}
+
+	@Test
+	void readGivesAdminInAccessWhenTheOwnerOrTheTenantAdminReads() {
+		LoggedInUser owner = aMember();
+		String key = WorkflowTemplateRequests.makeWithName(mvc, owner, "Tickets to CMDB");
+
+		for (LoggedInUser reader : List.of(owner, anAdmin())) {
+			MvcTestResult read = WorkflowTemplateRequests.read(mvc, reader.sessionJwt(), key);
+
+			assertThat(read).hasStatusOk();
+			assertThat(WorkflowRequests.fieldsOf(read)).containsEntry("access", "admin");
+		}
+	}
+
+	@ParameterizedTest(name = "for everyone: {0}, {1}")
+	@CsvSource({ "false, view", "false, edit", "false, delete", "false, admin", "true, view", "true, edit",
+			"true, delete" })
+	void readGivesTheFormOfTheOwnerWithTheLevelOfTheReaderWhenAnEntryGivesIt(boolean everyone, String level) {
+		LoggedInUser owner = aMember();
+		LoggedInUser reader = aMember();
+		String connector = ConnectorRequests.makeWithANewInvoker(mvc, owner);
+		String key = WorkflowTemplateRequests
+			.keyOf(make(owner, makeWorkflow(owner, WorkflowFixture.withEachNodeType(connector))));
+		Map<String, Object> expected = new LinkedHashMap<>(
+				WorkflowRequests.fieldsOf(WorkflowTemplateRequests.read(mvc, owner.sessionJwt(), key)));
+		expected.put("access", level);
+		if (everyone) {
+			WorkflowTemplateRequests.shareWithEveryone(mvc, owner, level, key);
+		}
+		else {
+			WorkflowTemplateRequests.shareWith(mvc, mongo, owner, reader, level, key);
+		}
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, reader.sessionJwt(), key);
+
+		assertThat(read).hasStatusOk();
+		assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly(FIRST_ETAG);
+		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(expected);
+	}
+
+	@ParameterizedTest(name = "{0} for the reader and {1} for everyone give {2}")
+	@CsvSource({ "view, edit, edit", "delete, view, delete" })
+	void readGivesTheHigherLevelWhenTheReaderAndEveryoneHaveAnEntry(String ofTheReader, String ofEveryone,
+			String higher) {
+		LoggedInUser owner = aMember();
+		LoggedInUser reader = aMember();
+		String key = WorkflowTemplateRequests.makeWithName(mvc, owner, "Tickets to CMDB");
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, reader, ofTheReader, key);
+		WorkflowTemplateRequests.shareWithEveryone(mvc, owner, ofEveryone, key);
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, reader.sessionJwt(), key);
+
+		assertThat(read).hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(read)).containsEntry("access", higher);
+	}
+
+	@Test
+	void fileGivesTheTemplateFileOfTheOwnerWhenTheEntryOfTheReaderIsView() {
+		LoggedInUser owner = aMember();
+		LoggedInUser reader = aMember();
+		String key = WorkflowTemplateRequests.makeWithName(mvc, owner, "Tickets to CMDB");
+		MvcTestResult ofTheOwner = WorkflowTemplateRequests.downloadFile(mvc, owner.sessionJwt(), key);
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, reader, "view", key);
+
+		MvcTestResult ofTheReader = WorkflowTemplateRequests.downloadFile(mvc, reader.sessionJwt(), key);
+
+		assertThat(WorkflowTemplateRequests.fileOf(ofTheReader, "Tickets to CMDB.json"))
+			.isEqualTo(WorkflowTemplateRequests.fileOf(ofTheOwner, "Tickets to CMDB.json"));
 	}
 
 	/// The test removes the workflow template after the first read, so that the 2 responses for 1 key can be equal.

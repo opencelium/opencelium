@@ -80,7 +80,7 @@ class WorkflowTemplateUploadIntegrationTest {
 		assertThat(upload).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(upload.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
 		assertThat(WorkflowRequests.fieldsOf(upload)).isEqualTo(Map.of("key", key, "name", NAME, "description",
-				DESCRIPTION, "owner", LoginRequests.usernameOf(mongo, sender), "connectors",
+				DESCRIPTION, "owner", LoginRequests.usernameOf(mongo, sender), "access", "admin", "connectors",
 				Map.of("ticketSystem", Map.of("invoker", "Connector Desk"), "connector_1",
 						Map.of("invoker", "Connector Desk")),
 				"globalVariables", List.of(), "draft",

@@ -35,6 +35,8 @@ public final class WorkflowTemplateRequests {
 
 	public static final String DELETE_PATH = PATH + "/delete";
 
+	public static final String ACCESS_PATH = PATH + "/{key}/access";
+
 	public static final String COLLECTION = "workflow_templates";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -133,6 +135,29 @@ public final class WorkflowTemplateRequests {
 	public static MvcTestResult downloadDirectly(MockMvcTester mvc, String sessionJwt, String mediaType, String body) {
 		return mvc.post().uri(DIRECT_DOWNLOAD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	public static MvcTestResult readAccess(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(ACCESS_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return mvc.put().uri(ACCESS_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	/// Core must accept the share. The level `none` removes the ACL entry.
+	public static void shareWith(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser sender, LoggedInUser user,
+			String level, String key) {
+		String body = InvokerRequests.shareBody(LoginRequests.usernameOf(mongo, user), level);
+		assertThat(share(mvc, sender.sessionJwt(), key, body)).as("the share of the workflow template").hasStatusOk();
+	}
+
+	/// Core must accept the share. The level `none` removes the ACL entry.
+	public static void shareWithEveryone(MockMvcTester mvc, LoggedInUser sender, String level, String key) {
+		assertThat(share(mvc, sender.sessionJwt(), key, InvokerRequests.shareWithEveryoneBody(level)))
+			.as("the share of the workflow template with everyone")
+			.hasStatusOk();
 	}
 
 	/// The template file of the draft of a workflow, whose nodes name the places. An invoker name can be `null`.

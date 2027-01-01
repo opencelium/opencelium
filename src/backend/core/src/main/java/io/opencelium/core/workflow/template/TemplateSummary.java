@@ -6,12 +6,16 @@ import java.util.Map;
 import org.bson.Document;
 import org.jspecify.annotations.Nullable;
 
-record TemplateSummary(String key, String name, String nameKey, @Nullable String description, String owner,
+import io.opencelium.common.acl.AccessRule;
+import io.opencelium.core.authz.StoredAclMapping;
+
+record TemplateSummary(String key, String name, String nameKey, @Nullable String description, AccessRule rule,
 		Map<String, @Nullable String> invokersByPlace) {
 
 	static String[] fields() {
 		return new String[] { WorkflowTemplateDocument.NAME, WorkflowTemplateDocument.NAME_KEY,
-				WorkflowTemplateDocument.DESCRIPTION, WorkflowTemplateDocument.OWNER, WorkflowTemplateDocument.PLACES };
+				WorkflowTemplateDocument.DESCRIPTION, WorkflowTemplateDocument.OWNER, WorkflowTemplateDocument.ACL,
+				WorkflowTemplateDocument.PLACES };
 	}
 
 	static TemplateSummary of(Document fields) {
@@ -24,12 +28,11 @@ record TemplateSummary(String key, String name, String nameKey, @Nullable String
 			.toList();
 		return new TemplateSummary(fields.getString(WorkflowTemplateDocument.ID),
 				fields.getString(WorkflowTemplateDocument.NAME), fields.getString(WorkflowTemplateDocument.NAME_KEY),
-				fields.getString(WorkflowTemplateDocument.DESCRIPTION),
-				fields.getString(WorkflowTemplateDocument.OWNER),
+				fields.getString(WorkflowTemplateDocument.DESCRIPTION), StoredAclMapping.toRule(fields),
 				WorkflowTemplateDocument.invokersByPlaceOf(places));
 	}
 
-	/// Without the user ID, the name and the description: a log line can show the text of a record.
+	/// Without the user IDs, the name and the description: a log line can show the text of a record.
 	@Override
 	public String toString() {
 		return "TemplateSummary[key=" + key + "]";

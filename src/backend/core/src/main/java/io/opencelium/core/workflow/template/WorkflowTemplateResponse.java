@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.template;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -21,6 +22,8 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 		@Schema(description = "The description, or null.") @Nullable String description,
 		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 		@Nullable String owner,
+		@Schema(description = "The access level of the OpenCelium user on the workflow template: view, edit, delete or"
+				+ " admin.") String access,
 		@Schema(description = "The places of the connectors, by the name of the place.") Map<String, Place> connectors,
 		@Schema(description = "The names of the global variables in the references of the nodes.")
 		List<String> globalVariables,
@@ -35,7 +38,8 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 		return ResponseEntity.status(status)
 			.eTag("\"" + template.revision() + "\"")
 			.body(new WorkflowTemplateResponse(template.key(), template.name(), template.description(),
-					template.owner(), placesOf(template.content().invokersByPlace()), template.globalVariables(),
+					template.owner(), template.access().name().toLowerCase(Locale.ROOT),
+					placesOf(template.content().invokersByPlace()), template.globalVariables(),
 					template.content().draft(), template.warnings()));
 	}
 

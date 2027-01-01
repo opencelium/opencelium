@@ -21,6 +21,10 @@ public interface SharedResource {
 	 */
 	boolean replaceAcl(UserPrincipal sender, String key, List<Document> expected, List<Document> entries);
 
+	/** For a resource that does not run. */
+	Set<AccessLevel> LEVELS_WITHOUT_EXECUTE = Set.of(AccessLevel.VIEW, AccessLevel.EDIT, AccessLevel.DELETE,
+			AccessLevel.ADMIN);
+
 	Set<AccessLevel> levels();
 
 	String noun();

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -370,6 +371,116 @@ class WorkflowTemplateDeleteIntegrationTest {
 		assertDeleted(deleteList(formerAdmin, second));
 	}
 
+	@ParameterizedTest(name = "{0}, for everyone: {1}, {2}")
+	@CsvSource({ "ONE, false, delete", "ONE, true, delete", "ONE, false, admin", "LIST, false, delete",
+			"LIST, true, delete", "LIST, false, admin" })
+	void deleteGivesNoContentWhenTheEntryIsDeleteOrAdmin(Delete kind, boolean everyone, String level) {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String key = makeTemplate(owner, "Tickets to CMDB");
+		if (everyone) {
+			WorkflowTemplateRequests.shareWithEveryone(mvc, owner, level, key);
+		}
+		else {
+			share(owner, sender, level, key);
+		}
+
+		MvcTestResult delete = send(kind, sender, key);
+
+		assertDeleted(delete);
+		assertGone(key);
+	}
+
+	@ParameterizedTest(name = "{0}, {1}")
+	@CsvSource({ "ONE, view", "ONE, edit", "LIST, view", "LIST, edit" })
+	void deleteGivesAccessDeniedAndDeletesNothingWhenTheEntryIsBelowDelete(Delete kind, String level) {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String key = makeTemplate(owner, "Tickets to CMDB");
+		share(owner, sender, level, key);
+		Document before = WorkflowTemplateRequests.stored(mongo, key);
+
+		MvcTestResult delete = send(kind, sender, key);
+
+		LoginRequests.assertProblem(delete, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(WorkflowTemplateRequests.stored(mongo, key)).as("the stored workflow template").isEqualTo(before);
+	}
+
+	@Test
+	void deleteListGivesAccessDeniedThatNamesEachKeyBelowDeleteAndDeletesNothingWhenTheListHasThem() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String own = makeTemplate(sender, "Own");
+		String withDelete = makeTemplate(owner, "With delete");
+		String withEdit = makeTemplate(owner, "With edit");
+		String withView = makeTemplate(owner, "With view");
+		share(owner, sender, "delete", withDelete);
+		share(owner, sender, "edit", withEdit);
+		share(owner, sender, "view", withView);
+
+		MvcTestResult delete = deleteList(sender, own, withDelete, withEdit, withView);
+
+		LoginRequests.assertProblem(delete, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(keysOf(delete)).containsExactlyInAnyOrder(withEdit, withView);
+		assertKept(own, withDelete, withEdit, withView);
+	}
+
+	/// The key with `view` is the first one, so an examination that stops at the first refusal gives 403.
+	@Test
+	void deleteListGivesNotFoundThatNamesOnlyTheKeysWithoutAccessWhenTheListAlsoHasAKeyBelowDelete() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String withView = makeTemplate(owner, "With view");
+		String withoutAccess = makeTemplate(owner, "Without access");
+		String own = makeTemplate(sender, "Own");
+		share(owner, sender, "view", withView);
+
+		MvcTestResult delete = deleteList(sender, withView, withoutAccess, UNKNOWN_KEY, own);
+
+		LoginRequests.assertProblem(delete, HttpStatus.NOT_FOUND, NOT_FOUND);
+		assertThat(keysOf(delete)).containsExactlyInAnyOrder(withoutAccess, UNKNOWN_KEY);
+		assertKept(withView, withoutAccess, own);
+	}
+
+	@Test
+	void deleteListGivesNoContentAndDeletesTheOthersWhenTheEntryOf1IsLoweredDirectlyBeforeTheDelete() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String first = makeTemplate(owner, "First");
+		String second = makeTemplate(owner, "Second");
+		String third = makeTemplate(sender, "Third");
+		share(owner, sender, "delete", first);
+		share(owner, sender, "delete", second);
+		AtomicBoolean done = OtherWrite.beforeTheDelete(documents, WorkflowTemplateDocument.class,
+				() -> share(owner, sender, "edit", second));
+
+		MvcTestResult delete = deleteList(sender, first, second, third);
+
+		assertDeleted(delete);
+		assertThat(done).as("the lower access level came").isTrue();
+		assertGone(first);
+		assertGone(third);
+		assertKept(second);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "edit, FORBIDDEN, access-denied", "none, NOT_FOUND, workflow-template-not-found" })
+	void deleteOf1IsRefusedAndDeletesNothingWhenTheEntryIsLoweredDirectlyBeforeTheDelete(String level,
+			HttpStatus status, String code) {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String key = makeTemplate(owner, "Tickets to CMDB");
+		share(owner, sender, "delete", key);
+		AtomicBoolean done = OtherWrite.beforeTheDelete(documents, WorkflowTemplateDocument.class,
+				() -> share(owner, sender, level, key));
+
+		MvcTestResult delete = delete(sender, key);
+
+		assertThat(done).as("the lower access level came").isTrue();
+		assertKept(key);
+		LoginRequests.assertProblem(delete, status, code);
+	}
+
 	private LoggedInUser aMember() {
 		return LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 	}
@@ -402,6 +513,15 @@ class WorkflowTemplateDeleteIntegrationTest {
 
 	private MvcTestResult send(Delete kind, LoggedInUser sender, String key) {
 		return kind == Delete.ONE ? delete(sender, key) : deleteList(sender, key);
+	}
+
+	private void share(LoggedInUser owner, LoggedInUser user, String level, String key) {
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, user, level, key);
+	}
+
+	private void assertKept(String... keys) {
+		assertThat(keys).as("the kept workflow templates")
+			.allSatisfy(key -> assertThat(WorkflowTemplateRequests.find(mongo, key)).isNotNull());
 	}
 
 	private void assertGone(String key) {

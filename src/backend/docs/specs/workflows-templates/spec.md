@@ -56,6 +56,7 @@ The workflow template holds no workflow key, no connector key, no connector name
   "name": "Tickets to CMDB",
   "description": "Makes a CI for each open ticket.",
   "owner": "anna@acme.com",
+  "access": "admin",
   "connectors": {
     "ticketSystem": { "invoker": "Jira" },
     "connector_1": { "invoker": null }
@@ -66,9 +67,10 @@ The workflow template holds no workflow key, no connector key, no connector name
 }
 ```
 
+- `access` has the access level of the sender (workflows-templates-access spec).
 - `globalVariables` has the names of the global variables in the references of the nodes. The use needs them. But a workflow template is no use of a global variable, so it does not stop a delete or a new name.
 - The make and the upload get 201 with this form. The change gets 200 with it.
-- The list has `key`, `name`, `description`, `owner` and `connectors` of each entry, without pages. The order and `all=true` follow the connector list (connectors spec, connectors-access spec).
+- The list has `key`, `name`, `description`, `owner`, `access` and `connectors` of each entry, without pages. The order and `all=true` follow the connector list (connectors spec, connectors-access spec).
 
 **The template file.** The download gives the file `<name>.json`, with the file name rule of the invokers spec. It has `format`, `name`, `description`, `connectors` and `draft` in the form of the read. `format` is the number `1`. A later form of the file gets another number.
 
@@ -109,9 +111,9 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 **The change.** `PATCH` takes `name`, `description` or the 2, and follows decision 40 with the header `If-Match`. `null` removes the description. A body without a field also gives the next revision number. The content does not change, because a new make from the changed workflow is sufficient.
 
-**The delete of more than 1.** The body has 1 to 100 template keys, for example `{"keys": ["a81f3c", "b2e907"]}`, and another number gets 400. A template key that occurs 2 times counts 1 time. An unknown template key, or one without access, gives 404. The response then names these template keys, and core deletes nothing. If not, the response is 204. A workflow template that another request deletes at the same time is not an error.
+**The delete of more than 1.** The body has 1 to 100 template keys, for example `{"keys": ["a81f3c", "b2e907"]}`, and another number gets 400. A template key that occurs 2 times counts 1 time. An unknown template key, or one without access, gives 404. A template key with an access level that is too low gives 403. The response then names these template keys, and core deletes nothing. If not, the response is 204. A workflow template that another request deletes at the same time is not an error.
 
-**The access.** Only the owner and the tenant admin have access to a workflow template (decision 41). A change and a delete read the sender from the database (workflows-access spec). For each other sender, the status code is 404, the same as for an unknown template key. A delete gets 204 and examines no `If-Match`. When an admin deletes the owner, the workflow template moves to the new owner, with the name rule of the users-delete spec.
+**The access.** The owner and the tenant admin have the access level `admin` on a workflow template (decision 41). Another OpenCelium user gets an access level only through a share (workflows-templates-access spec). A change and a delete read the sender from the database (workflows-access spec). Without access, the status code is 404, the same as for an unknown template key. A delete gets 204 and examines no `If-Match`. When an admin deletes the owner, the workflow template moves to the new owner, with the name rule of the users-delete spec.
 
 **Other refused requests.**
 
