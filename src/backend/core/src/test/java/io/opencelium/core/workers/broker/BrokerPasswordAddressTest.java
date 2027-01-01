@@ -26,8 +26,8 @@ import io.opencelium.core.testsupport.SettingsRequests;
 import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// The host and the port are the address of the kept broker password. A change of 1 of them must give the password again, so
-/// core sends a kept password to no new address. Only a reset of the host does not need it.
+/// The host, the port and the choice of TLS are the address of the kept broker password. A change of 1 of them must give the
+/// password again, so core sends a kept password to no new address. Only a reset of the host does not need it.
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class BrokerPasswordAddressTest {
@@ -64,10 +64,10 @@ class BrokerPasswordAddressTest {
 		before = storedBroker();
 	}
 
-	/// The port 5672 is the default, so core resets the setting.
+	/// Without TLS, the kept password goes to the same RabbitMQ as plaintext.
 	@ParameterizedTest
 	@ValueSource(strings = { "\"host\": \"attacker.example\"", "\"port\": 5674", "\"port\": null", "\"port\": 5672",
-			"\"host\": \"attacker.example\", \"port\": 5674, \"username\": \"oc-2\"" })
+			"\"tls\": false", "\"host\": \"attacker.example\", \"port\": 5674, \"username\": \"oc-2\"" })
 	void patchGivesInvalidSettingsAndChangesNothingWhenANewAddressComesWithoutThePassword(String fields) {
 		MvcTestResult change = change(fields);
 
@@ -88,6 +88,16 @@ class BrokerPasswordAddressTest {
 		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5674);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "\"tls\": true", "\"tls\": null" })
+	void patchChangesTlsOnlyWhenItGivesThePasswordAgain(String tlsOn) {
+		assertThat(change("\"tls\": false, " + PASSWORD_FIELD)).as("the change to no TLS with the password").hasStatusOk();
+
+		assertRefused(change(tlsOn));
+
+		assertThat(change(tlsOn + ", " + PASSWORD_FIELD)).as("the change to TLS with the password").hasStatusOk();
+	}
+
 	/// Else 2 changes, a reset and a new host, send the kept password to a new address.
 	@Test
 	void patchNeedsThePasswordForTheFirstHostAfterAResetAndNotForTheReset() {
@@ -104,7 +114,7 @@ class BrokerPasswordAddressTest {
 	@Test
 	void patchNeedsNoPasswordWhenTheAddressStaysTheSame() {
 		String sameAddress = "\"host\": \"rabbit.internal\", \"username\": \"oc-2\", \"virtual-host\": \"/oc\"";
-		assertThat(change(sameAddress + ", \"port\": 5673")).as("the change with the same address").hasStatusOk();
+		assertThat(change(sameAddress + ", \"port\": 5673, \"tls\": true")).as("the change with the same address").hasStatusOk();
 
 		assertRefused(change(sameAddress + ", \"port\": 5674"));
 	}

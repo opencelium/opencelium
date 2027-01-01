@@ -1,15 +1,34 @@
 package io.opencelium.core.settings;
 
+import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.opencelium.execution.testsupport.fixture.TestCa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The type of a setting accepts a value only in its JSON form and inside the bounds of the setting definition. The
  * bounds of the cases are those of the broker settings: a port from 1 to 65535, a host name of up to 253 characters,
- * and a text of up to 255 characters.
+ * a text of up to 255 characters, and the CA certificates as PEM text of up to 65536 characters.
  */
 class SettingTypeTest {
+
+	private static String certificate;
+
+	private static String otherCertificate;
+
+	@BeforeAll
+	static void makeTheCertificates(@TempDir Path directory) {
+		certificate = new TestCa(directory).certificate();
+		otherCertificate = new TestCa(directory).certificate();
+	}
 
 	@Test
 	void validateAcceptsAPortWhenItIsFrom1To65535() {
@@ -149,6 +168,45 @@ class SettingTypeTest {
 	void validateRefusesASecretWhenItIsEmptyOrLongerThan255Characters() {
 		assertThat(SettingType.SECRET.validate("", 1, 255)).isFalse();
 		assertThat(SettingType.SECRET.validate("p".repeat(256), 1, 255)).isFalse();
+	}
+
+	@Test
+	void validateAcceptsACertificateWhenTheTextHasOneOrMoreCertificates() {
+		assertThat(SettingType.CERTIFICATE.validate(certificate, 1, 65536)).isTrue();
+		assertThat(SettingType.CERTIFICATE.validate(certificate + otherCertificate, 1, 65536)).isTrue();
+		assertThat(SettingType.CERTIFICATE.validate(certificate.replace("\n", "\r\n"), 1, 65536)).as("with CR LF").isTrue();
+	}
+
+	@Test
+	void validateRefusesACertificateWhenTheTextHasNoneOrADamagedOne() {
+		String damaged = certificate.substring(0, certificate.length() / 2);
+		for (Object value : new Object[] { "", "rabbit.internal", 5672,
+				"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n", damaged, certificate + damaged }) {
+			assertThat(SettingType.CERTIFICATE.validate(value, 1, 65536)).as("the value %s", value).isFalse();
+		}
+	}
+
+	/** Else the database and each read of the settings have the private key as plaintext. */
+	@Test
+	void validateRefusesACertificateWhenTheTextAlsoHasAPrivateKey() throws NoSuchAlgorithmException {
+		byte[] key = KeyPairGenerator.getInstance("EC").generateKeyPair().getPrivate().getEncoded();
+		for (String label : new String[] { "PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "ENCRYPTED PRIVATE KEY" }) {
+			String privateKey = "-----BEGIN " + label + "-----\n" + Base64.getMimeEncoder().encodeToString(key)
+					+ "\n-----END " + label + "-----\n";
+
+			assertThat(SettingType.CERTIFICATE.validate(certificate + privateKey, 1, 65536)).as("%s at the end", label)
+					.isFalse();
+			assertThat(SettingType.CERTIFICATE.validate(privateKey + certificate, 1, 65536)).as("%s at the start", label)
+					.isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesACertificateWhenTheTextHasMoreThan65536Characters() {
+		String longest = certificate.repeat(65536 / certificate.length());
+
+		assertThat(SettingType.CERTIFICATE.validate(longest, 1, 65536)).isTrue();
+		assertThat(SettingType.CERTIFICATE.validate(longest + certificate, 1, 65536)).isFalse();
 	}
 
 	@Test

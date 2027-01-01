@@ -48,7 +48,7 @@ class SettingsInstancesTest {
 			HttpResponse<String> before = send(second, sessionJwt, "GET", null);
 			assertStatusCode("read before the change", before, 200);
 			assertThat((Integer) JsonPath.read(before.body(), SettingsRequests.valuePath("broker.port")))
-					.as("the port before the change").isEqualTo(5672);
+					.as("the port before the change").isNull();
 
 			HttpResponse<String> change = send(first, sessionJwt, "PATCH", "{\"broker\": {\"port\": 5673}}");
 			assertStatusCode("change", change, 200);

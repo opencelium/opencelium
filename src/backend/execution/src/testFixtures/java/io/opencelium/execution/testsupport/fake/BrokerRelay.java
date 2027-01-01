@@ -9,6 +9,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.net.ServerSocketFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+
 /// Stands between OpenCelium and the RabbitMQ server of the tests, on a free port of 127.0.0.1. It gives each byte to the
 /// other side without a change. After [#cut()] it ends each connection, as a broker that is down, until [#restore()].
 public final class BrokerRelay implements AutoCloseable {
@@ -29,10 +33,19 @@ public final class BrokerRelay implements AutoCloseable {
 	private volatile boolean cut;
 
 	public BrokerRelay(String brokerHost, int brokerPort) {
+		this(brokerHost, brokerPort, ServerSocketFactory.getDefault());
+	}
+
+	/// The relay speaks TLS with OpenCelium, and it shows the certificate of the context. It speaks no TLS with RabbitMQ.
+	public BrokerRelay(String brokerHost, int brokerPort, SSLContext tls) {
+		this(brokerHost, brokerPort, tls.getServerSocketFactory());
+	}
+
+	private BrokerRelay(String brokerHost, int brokerPort, ServerSocketFactory sockets) {
 		this.brokerHost = brokerHost;
 		this.brokerPort = brokerPort;
 		try {
-			server = new ServerSocket(0, 50, InetAddress.getByAddress(LOOPBACK));
+			server = sockets.createServerSocket(0, 50, InetAddress.getByAddress(LOOPBACK));
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException("The relay to RabbitMQ did not start.", ex);
@@ -98,7 +111,7 @@ public final class BrokerRelay implements AutoCloseable {
 			end(client);
 			return;
 		}
-		try (Socket broker = new Socket(brokerHost, brokerPort)) {
+		try (Socket broker = brokerFor(client)) {
 			Thread.ofVirtual().start(() -> copy(client, broker));
 			copy(broker, client);
 		}
@@ -108,6 +121,14 @@ public final class BrokerRelay implements AutoCloseable {
 		finally {
 			end(client);
 		}
+	}
+
+	/// The TLS handshake comes first, so a refused certificate makes no connection to RabbitMQ.
+	private Socket brokerFor(Socket client) throws IOException {
+		if (client instanceof SSLSocket secured) {
+			secured.startHandshake();
+		}
+		return new Socket(brokerHost, brokerPort);
 	}
 
 	/// Ends the 2 connections when 1 side ends, so the copy of the other direction ends too.

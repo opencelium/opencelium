@@ -203,7 +203,7 @@ class GlobalProxySettingTest {
 		assertThat(change).hasStatus(HttpStatus.BAD_REQUEST);
 		assertKeptTheGlobalProxy(admin, secretId);
 		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(valuePath("broker.port"))
-			.as("the installation setting of the change").isEqualTo(5672);
+			.as("the installation setting of the change").isNull();
 		assertThat(mongo.getCollection("settings").countDocuments()).as("the installation settings").isZero();
 	}
 

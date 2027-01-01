@@ -163,7 +163,7 @@ class BrokerConnectionIntegrationTest {
 
 	private void setTheBroker(BrokerRelay address, String password) {
 		MvcTestResult change = SettingsRequests.change(mvc, admin, """
-				{"broker": {"host": "%s", "port": %d, "virtual-host": "%s", "username": "%s", "password": "%s"}}"""
+				{"broker": {"host": "%s", "port": %d, "tls": false, "virtual-host": "%s", "username": "%s", "password": "%s"}}"""
 			.formatted(address.host(), address.port(), broker.virtualHost(), user.name(), password));
 		assertThat(change).as("the change of the broker").hasStatusOk();
 	}

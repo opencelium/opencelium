@@ -19,6 +19,8 @@ public enum SettingType {
 
 	BOOLEAN,
 
+	CERTIFICATE,
+
 	LIST;
 
 	public boolean validate(Object value, int min, int max) {
@@ -28,6 +30,7 @@ public enum SettingType {
 			case INTEGER -> isWholeNumber(value) && inside(((Number) value).longValue(), min, max);
 			case HOST -> value instanceof String host && inside(host.length(), min, max) && ProxyAddress.isHost(host);
 			case BOOLEAN -> value instanceof Boolean;
+			case CERTIFICATE -> throw new UnsupportedOperationException();
 			case LIST -> value instanceof List<?> items && inside(items.size(), min, max);
 		};
 	}

@@ -417,6 +417,7 @@ final class SettingsService implements SettingReader {
 			case SECRET -> referenceOf(before).stream().toList();
 			case LIST -> definition.list().removedSecrets(documentsIn(before), documentsIn(after));
 			case TEXT, INTEGER, HOST, BOOLEAN -> List.of();
+			case CERTIFICATE -> throw new UnsupportedOperationException();
 		};
 	}
 
@@ -502,6 +503,7 @@ final class SettingsService implements SettingReader {
 			case SECRET -> MASK;
 			case LIST -> definition.list().masked(documentsIn(stored));
 			case TEXT, INTEGER, HOST, BOOLEAN -> stored;
+			case CERTIFICATE -> throw new UnsupportedOperationException();
 		};
 		return new SettingValue(definition.key(), shown, false);
 	}

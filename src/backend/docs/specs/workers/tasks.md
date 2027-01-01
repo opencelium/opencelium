@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The states are `certificate-refused`, `connected`, and `connected` with a warning.
 - **Size:** approximately 250 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(worker): connect a worker to RabbitMQ
 - **Criteria:** WKR-06.1, WKR-06.2 and WKR-07 for the worker

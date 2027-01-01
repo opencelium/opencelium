@@ -6,7 +6,9 @@ public enum AmqpConnectionState {
 
 	NOT_REACHABLE("not-reachable"),
 
-	LOGIN_REFUSED("login-refused");
+	LOGIN_REFUSED("login-refused"),
+
+	CERTIFICATE_REFUSED("certificate-refused");
 
 	private final String code;
 
