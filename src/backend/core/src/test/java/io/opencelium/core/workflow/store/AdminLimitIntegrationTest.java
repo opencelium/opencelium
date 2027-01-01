@@ -37,11 +37,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * The 3 admin limits and the settings of a workflow. Core refuses a make, a {@code PUT} and a {@code PATCH} with a new or
+ * The 2 admin limits and the settings of a workflow. Core refuses a make, a {@code PUT} and a {@code PATCH} with a new or
  * changed choice above an admin limit: 400, {@code invalid-workflow} and the error {@code above-admin-limit} with the
  * JSON Pointer of the setting. The message has the setting key and the number of the limit, because an OpenCelium user
- * without the role of an installation admin cannot read the limit. For a full log that is not permitted, it has only the
- * setting key.
+ * without the role of an installation admin cannot read the limit.
  * <p>
  * An installation admin can lower a limit after the save. Core keeps the stored choice, and a read gives a warning with
  * the same code and message until the limit permits the choice again. A save without a change of that choice gives the
@@ -60,8 +59,6 @@ class AdminLimitIntegrationTest {
 	private static final String CODE = "above-admin-limit";
 
 	private static final String MAX_DURATION_HOURS = "runs.max-duration-hours";
-
-	private static final String FULL_LOG_PERMITTED = "runs.full-log-permitted";
 
 	private static final String MAX_FULL_LOGS = "runs.max-full-logs";
 
@@ -85,7 +82,7 @@ class AdminLimitIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
-	/** Each test starts with the limits of a new installation: 24 hours, a permitted full log and 10 full logs. */
+	/** Each test starts with the limits of a new installation: 24 hours and 10 full logs. */
 	@BeforeEach
 	void removeTheAdminLimitsOfAnotherTest() {
 		mongo.getCollection("settings").deleteMany(new Document());
@@ -103,21 +100,12 @@ class AdminLimitIntegrationTest {
 		assertEachSaveRefused(settings, path, settingKey, limit);
 	}
 
-	@Test
-	void saveGivesTheErrorWithTheSettingKeyAndKeepsNothingWhenTheFullLogIsNotPermitted() {
-		setAdminSetting(FULL_LOG_PERMITTED, "false");
-
-		assertEachSaveRefused("{ \"fullLog\": { \"enabled\": true } }", "/settings/fullLog/enabled",
-				FULL_LOG_PERMITTED, null);
-	}
-
 	/** An installation admin lowers the limit after the save, and later permits the choice again. */
 	@ParameterizedTest(name = "{0} with {1} {2}")
 	@CsvSource(delimiter = '|', textBlock = """
-			{ "maxDurationSeconds": 7200 }         | runs.max-duration-hours | 1     | 2    | /settings/maxDurationSeconds     | 1 hour
-			{ "fullLog": { "keepSuccessful": 4 } } | runs.max-full-logs      | 3     | 4    | /settings/fullLog/keepSuccessful | 3
-			{ "fullLog": { "keepFailed": 4 } }     | runs.max-full-logs      | 3     | 4    | /settings/fullLog/keepFailed     | 3
-			{ "fullLog": { "enabled": true } }     | runs.full-log-permitted | false | true | /settings/fullLog/enabled        |
+			{ "maxDurationSeconds": 7200 }         | runs.max-duration-hours | 1 | 2 | /settings/maxDurationSeconds     | 1 hour
+			{ "fullLog": { "keepSuccessful": 4 } } | runs.max-full-logs      | 3 | 4 | /settings/fullLog/keepSuccessful | 3
+			{ "fullLog": { "keepFailed": 4 } }     | runs.max-full-logs      | 3 | 4 | /settings/fullLog/keepFailed     | 3
 			""")
 	void readGivesTheWarningAndTheStoredChoiceUntilTheAdminLimitPermitsTheChoiceAgain(String settings,
 			String settingKey, String lowered, String permitting, String path, String limit) {
@@ -137,7 +125,7 @@ class AdminLimitIntegrationTest {
 			.containsEntry(SETTINGS, WorkflowRequests.fieldsOf(settings));
 	}
 
-	/** Each of the 4 choices is above its limit after the save. */
+	/** Each of the 3 numbers is above its limit after the save. A full log that is turned on has no limit. */
 	@Test
 	void changeOfOnlyTheNameGivesStatus200WithTheWarningsWhenTheStoredChoicesAreAboveTheLoweredLimits() {
 		LoggedInUser owner = aMember();
@@ -147,7 +135,6 @@ class AdminLimitIntegrationTest {
 		ObjectNode workflow = WorkflowFixture.withSettings(settings);
 		String key = WorkflowRequests.keyOf(make(owner, workflow));
 		setAdminSetting(MAX_DURATION_HOURS, "1");
-		setAdminSetting(FULL_LOG_PERMITTED, "false");
 		setAdminSetting(MAX_FULL_LOGS, "3");
 
 		MvcTestResult patch = WorkflowRequests.patch(mvc, owner.sessionJwt(), key, FIRST_ETAG, """
@@ -165,7 +152,7 @@ class AdminLimitIntegrationTest {
 				WorkflowRequests.fieldsOf(change), readBy(owner, key))) {
 			assertThat(readForm).containsEntry(SETTINGS, WorkflowRequests.fieldsOf(settings));
 			assertThat(findingsOf(readForm, "warnings")).containsExactlyInAnyOrder(
-					tuple(null, "/settings/maxDurationSeconds", CODE), tuple(null, "/settings/fullLog/enabled", CODE),
+					tuple(null, "/settings/maxDurationSeconds", CODE),
 					tuple(null, "/settings/fullLog/keepSuccessful", CODE),
 					tuple(null, "/settings/fullLog/keepFailed", CODE));
 		}
@@ -227,7 +214,7 @@ class AdminLimitIntegrationTest {
 	 * The list of the response has 1 finding, without an alias. Its message has the setting key and the limit.
 	 *
 	 * @param list  {@code errors} or {@code warnings}
-	 * @param limit the number of the limit, for example {@code 24 hours}; {@code null} for a limit without a number
+	 * @param limit the number of the limit, for example {@code 24 hours}
 	 */
 	private static void assertOnlyFinding(Map<String, Object> response, String list, String path, String settingKey,
 			String limit) {
@@ -242,13 +229,7 @@ class AdminLimitIntegrationTest {
 
 	/** The message has the limit as whole words: 1 is not in 10, and 1 hour is not in 1 hours. */
 	private static void assertMessage(String message, String settingKey, String limit) {
-		assertThat(message).contains(settingKey);
-		if (limit == null) {
-			assertThat(message).as("the message without a number").doesNotContainPattern("\\d");
-		}
-		else {
-			assertThat(message).containsPattern("\\b" + limit + "\\b");
-		}
+		assertThat(message).contains(settingKey).containsPattern("\\b" + limit + "\\b");
 	}
 
 	/** The alias, the JSON Pointer and the code of each finding in the list {@code errors} or {@code warnings}. */

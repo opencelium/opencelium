@@ -128,11 +128,11 @@ class SettingsEndpointTest {
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("host", "password", "port",
 				"username", "virtual-host");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
-		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("full-log-permitted",
-				"max-duration-hours", "max-expression-memory-mb", "max-expression-seconds", "max-full-logs",
-				"max-job-message-size-mb", "max-pages", "max-parallel", "max-parallel-per-tenant", "max-path-memory-mb",
-				"max-path-seconds", "max-response-size-mb", "max-script-memory-mb", "max-script-seconds", "max-wait-minutes",
-				"max-waiting", "max-waiting-per-workflow");
+		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("max-duration-hours",
+				"max-expression-memory-mb", "max-expression-seconds", "max-full-logs", "max-job-message-size-mb",
+				"max-pages", "max-parallel", "max-parallel-per-tenant", "max-path-memory-mb", "max-path-seconds",
+				"max-response-size-mb", "max-script-memory-mb", "max-script-seconds", "max-wait-minutes", "max-waiting",
+				"max-waiting-per-workflow");
 		assertThat(read).bodyJson().extractingPath("$.workflows").asMap()
 			.containsOnlyKeys("schedules-paused", "time-zone")
 			.containsEntry("schedules-paused", false);

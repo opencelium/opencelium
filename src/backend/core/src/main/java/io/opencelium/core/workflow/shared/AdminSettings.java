@@ -10,6 +10,10 @@ public record AdminSettings(String timeZone, int maxDurationHours, boolean fullL
 
 	public static final String MAX_FULL_LOGS = "runs.max-full-logs";
 
+	public AdminSettings(String timeZone, int maxDurationHours, int maxFullLogs) {
+		this(timeZone, maxDurationHours, true, maxFullLogs);
+	}
+
 	public long maxDurationSeconds() {
 		return Duration.ofHours(maxDurationHours).toSeconds();
 	}

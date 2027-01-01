@@ -181,11 +181,9 @@ class AppliedSettingsIntegrationTest {
 				Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
 
 		setAdminSetting("runs.max-duration-hours", "1");
-		setAdminSetting("runs.full-log-permitted", "false");
 		setAdminSetting("runs.max-full-logs", "4");
 		Map<String, Object> withLowerLimits = readBy(owner, key);
 		setAdminSetting("runs.max-duration-hours", "2");
-		setAdminSetting("runs.full-log-permitted", "true");
 		setAdminSetting("runs.max-full-logs", "5");
 		Map<String, Object> withHigherLimits = readBy(owner, key);
 
@@ -193,7 +191,7 @@ class AppliedSettingsIntegrationTest {
 			.containsEntry(APPLIED_SETTINGS,
 					Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 3600, "secondStart",
 							DEFAULT_SECOND_START, "fullLog",
-							Map.of("enabled", false, "keepSuccessful", 4, "keepFailed", 4)))
+							Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 4)))
 			.containsEntry(SETTINGS, choices);
 		assertThat(withHigherLimits).as("the read with the higher limits")
 			.containsEntry(APPLIED_SETTINGS,
@@ -201,6 +199,24 @@ class AppliedSettingsIntegrationTest {
 							DEFAULT_SECOND_START, "fullLog",
 							Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)))
 			.containsEntry(SETTINGS, choices);
+	}
+
+	/** An earlier core had the setting {@code runs.full-log-permitted}, and its value stays in the database. */
+	@Test
+	void makeAndReadGiveTheFullLogWithoutAWarningWhenTheDatabaseHasAValueOfARemovedSetting() {
+		mongo.getCollection("settings").insertOne(
+				new Document("_id", "installation").append("runs", new Document("full-log-permitted", false)));
+		LoggedInUser owner = aMember();
+
+		MvcTestResult make = make(owner, WorkflowFixture.withSettings("{ \"fullLog\": { \"enabled\": true } }"));
+
+		assertThat(make).as("the make").hasStatus(HttpStatus.CREATED);
+		assertThat(readBy(owner, WorkflowRequests.keyOf(make)))
+			.containsEntry(APPLIED_SETTINGS,
+					Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 86_400, "secondStart",
+							DEFAULT_SECOND_START, "fullLog",
+							Map.of("enabled", true, "keepSuccessful", 2, "keepFailed", 3)))
+			.containsEntry("warnings", List.of());
 	}
 
 	/** The largest limit is 2,147,483,647 hours, and its seconds need 64 bits. */

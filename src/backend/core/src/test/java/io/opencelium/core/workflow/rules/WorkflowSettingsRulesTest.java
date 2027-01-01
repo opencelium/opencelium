@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Each test gives the settings to a workflow that is correct in each other part, so that the workflow has exactly the
  * errors of the settings. The examination has the largest admin limits: 2,147,483,647 hours, which are 7,730,941,129,200
- * seconds, a permitted full log, and 2,147,483,647 full logs.
+ * seconds, and 2,147,483,647 full logs.
  */
 class WorkflowSettingsRulesTest {
 
