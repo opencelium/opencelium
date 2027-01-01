@@ -2,6 +2,7 @@ package io.opencelium.execution.transport.amqp;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.CertificateException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -19,6 +20,9 @@ import com.rabbitmq.client.impl.CredentialsProvider;
 import com.rabbitmq.client.impl.ForgivingExceptionHandler;
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.execution.secrets.TlsContext;
+
+import static io.opencelium.execution.transport.amqp.AmqpConnectionState.CERTIFICATE_REFUSED;
 import static io.opencelium.execution.transport.amqp.AmqpConnectionState.CONNECTED;
 import static io.opencelium.execution.transport.amqp.AmqpConnectionState.LOGIN_REFUSED;
 import static io.opencelium.execution.transport.amqp.AmqpConnectionState.NOT_REACHABLE;
@@ -70,6 +74,10 @@ public final class AmqpConnection implements AutoCloseable {
 		return current.isOpen() ? CONNECTED : NOT_REACHABLE;
 	}
 
+	public boolean usesTls() {
+		return values.tls();
+	}
+
 	@Override
 	public synchronized void close() {
 		Connection current = connection;
@@ -85,14 +93,15 @@ public final class AmqpConnection implements AutoCloseable {
 	/// resolver keep the host name, which a check of the certificate needs.
 	private Connection open() throws IOException, TimeoutException {
 		ConnectionFactory factory = factory();
-		var addresses = new DnsRecordIpAddressResolver(values.host(), values.port()).getAddresses().iterator();
+		var addresses = new DnsRecordIpAddressResolver(values.host(), values.portOrDefault()).getAddresses().iterator();
 		while (true) {
 			Address address = addresses.next();
 			try {
 				return factory.newConnection(() -> List.of(address));
 			}
 			catch (IOException | TimeoutException | ShutdownSignalException ex) {
-				if (!addresses.hasNext() || causeOf(ex) == LOGIN_REFUSED) {
+				// A refusal must stay the cause: at the next address of the host, maybe nothing listens.
+				if (!addresses.hasNext() || causeOf(ex) != NOT_REACHABLE) {
 					throw ex;
 				}
 			}
@@ -107,6 +116,11 @@ public final class AmqpConnection implements AutoCloseable {
 		// The caller starts each try, so the library must start none of its own.
 		factory.setAutomaticRecoveryEnabled(false);
 		factory.setConnectionTimeout((int) LONGEST_CONNECT.toMillis());
+		if (values.tls()) {
+			factory.useSslProtocol(TlsContext.of(values.caCertificates()));
+			// Without this check, each certificate of the CA passes for each host, so it must not hang on a default.
+			factory.enableHostnameVerification();
+		}
 		factory.setExceptionHandler(new ForgivingExceptionHandler() {
 
 			@Override
@@ -123,6 +137,11 @@ public final class AmqpConnection implements AutoCloseable {
 
 	/// The broker refuses a virtual host or a permission when it closes the connection with 1 of these codes.
 	private static AmqpConnectionState causeOf(Exception failure) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof CertificateException) {
+				return CERTIFICATE_REFUSED;
+			}
+		}
 		boolean refused = failure instanceof AuthenticationFailureException
 				|| failure.getCause() instanceof ShutdownSignalException shutdown
 						&& shutdown.getReason() instanceof AMQP.Connection.Close close

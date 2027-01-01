@@ -42,7 +42,7 @@ public final class BrokerConnectionService {
 	public BrokerStatus status() {
 		AmqpConnection current = connection;
 		return current == null ? new BrokerStatus(NOT_SET, null)
-				: new BrokerStatus(current.state().code(), WITHOUT_TLS);
+				: new BrokerStatus(current.state().code(), current.usesTls() ? null : WITHOUT_TLS);
 	}
 
 	/// Takes a change of the settings, and tries to connect while there is no open connection.
@@ -53,9 +53,12 @@ public final class BrokerConnectionService {
 		// to this password only when its reference is the same after them. Else core could send it to another address.
 		Optional<SecretReference> password = settings.secretReference(BrokerSettings.PASSWORD.key());
 		Target read = settings.host(BrokerSettings.HOST.key())
-				.map(host -> new Target(new AmqpConnectionValues(host, settings.integer(BrokerSettings.PORT.key()),
+				.map(host -> new Target(new AmqpConnectionValues(host,
+						settings.optionalInteger(BrokerSettings.PORT.key()).orElse(null),
 						settings.text(BrokerSettings.VIRTUAL_HOST.key()).orElseThrow(),
-						settings.text(BrokerSettings.USERNAME.key()).orElse(null)), password.orElse(null)))
+						settings.text(BrokerSettings.USERNAME.key()).orElse(null),
+						settings.truthValue(BrokerSettings.TLS.key()),
+						settings.text(BrokerSettings.CA_CERTIFICATE.key()).orElse(null)), password.orElse(null)))
 				.orElse(null);
 		if (!password.equals(settings.secretReference(BrokerSettings.PASSWORD.key()))) {
 			return;
@@ -86,7 +89,9 @@ public final class BrokerConnectionService {
 		}
 		// The password of this reference, not of a later read: a later password can belong to another address.
 		connection = new AmqpConnection(next.values(), () -> passwordOf(next.password()));
-		log.warn("The broker connection has no TLS: the broker password goes to RabbitMQ as plaintext.");
+		if (!next.values().tls()) {
+			log.warn("The broker connection has no TLS: the broker password goes to RabbitMQ as plaintext.");
+		}
 	}
 
 	private byte[] passwordOf(@Nullable SecretReference reference) {

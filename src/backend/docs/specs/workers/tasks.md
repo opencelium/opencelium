@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WKR-05 for the list, WKR-06 for core without `certificate-refused`, WKR-07.3 for core, WKR-09.3. **Status:** done
 
 ## Task 2: feat(core): protect the broker connection with TLS
-- **Criteria:** WKR-06 for `certificate-refused`, WKR-07 for core, WKR-09.3 for `broker.tls`
-- **Read:** plan: Modules and packages, Interfaces and contracts (the settings, the endpoints), Test strategy (the TLS relay), Risks; architecture: 3.3, 6.4, 6.9, decisions 13, 24, 30, 86
-- **Function:** Core connects with TLS by default, also with the CA certificate of a company. An admin can set TLS off.
-- **Tests:** `TlsContextTest`, `AmqpConnectionTlsTest` with RabbitMQ and the TLS relay, `SettingTypeTest` (unit); `BrokerTlsIntegrationTest`, `BrokerPasswordAddressTest`, `SettingsEndpointTest` (full application)
-- **Hand test:**
-  1. Start RabbitMQ in Docker, with TLS and a certificate of your own CA.
-  2. Set the broker connection without `broker.ca-certificate`. Read the list.
-  3. Set `broker.ca-certificate`. Read the list.
-  4. Set `broker.tls` to `false`, with the password. Read the list and the log.
-  5. The states are `certificate-refused`, `connected`, and `connected` with a warning.
-- **Size:** approximately 250 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WKR-06 for `certificate-refused`, WKR-07 for core, WKR-09.3 for `broker.tls`. **Status:** done
 
 ## Task 3: feat(worker): connect a worker to RabbitMQ
 - **Criteria:** WKR-06.1, WKR-06.2 and WKR-07 for the worker

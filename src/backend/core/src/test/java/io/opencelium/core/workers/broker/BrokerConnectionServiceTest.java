@@ -22,7 +22,7 @@ class BrokerConnectionServiceTest {
 		SettingReader settings = mock(SettingReader.class);
 		when(settings.secretReference("broker.password")).thenReturn(referenceOf("first"), referenceOf("second"));
 		when(settings.host("broker.host")).thenReturn(Optional.of("rabbit.internal"));
-		when(settings.integer("broker.port")).thenReturn(5672);
+		when(settings.optionalInteger("broker.port")).thenReturn(Optional.of(5672));
 		when(settings.text("broker.virtual-host")).thenReturn(Optional.of("/"));
 		when(settings.text("broker.username")).thenReturn(Optional.of("oc"));
 		BrokerConnectionService broker = new BrokerConnectionService(settings, mock(SecretProvider.class));

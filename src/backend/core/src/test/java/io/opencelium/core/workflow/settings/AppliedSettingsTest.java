@@ -228,6 +228,11 @@ class AppliedSettingsTest {
 		}
 
 		@Override
+		public Optional<Integer> optionalInteger(String key) {
+			throw new IllegalArgumentException("No setting without a default in this test: " + key);
+		}
+
+		@Override
 		public boolean truthValue(String key) {
 			throw new IllegalArgumentException("No setting with a truth value in this test: " + key);
 		}

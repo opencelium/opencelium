@@ -52,8 +52,9 @@ class WorkersController {
 	@Schema(name = "WorkerListBroker", description = "The connection of this core instance to RabbitMQ.")
 	record Broker(
 			@Schema(description = "connected, or the cause without a connection: not-set when the settings have no"
-					+ " broker.host, not-reachable, or login-refused for a refused username, password, virtual host or"
-					+ " permission.") String state,
+					+ " broker.host, not-reachable, login-refused for a refused username, password, virtual host or"
+					+ " permission, or certificate-refused when the certificate of RabbitMQ is not trusted, is expired or"
+					+ " is for another host name.") String state,
 			@JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "without-tls when the broker settings have a"
 					+ " broker and the connection has no TLS. Missing without a warning.") @Nullable String warning) {
 
