@@ -30,7 +30,7 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 | `maxDurationSeconds` | The longest run time. A longer run fails. | A whole number from 1 to the admin limit | The admin limit |
 | `secondStart` | The result of a second start | `parallel`, `wait`, `skip` | `parallel` |
 | `fullLog.enabled` | The run log keeps the requests and the responses | `true`, `false` | `false` |
-| `fullLog.keepSuccessful` | The number of full logs of successful runs that core keeps | A whole number from 0 to the admin limit | `2` |
+| `fullLog.keepSuccessful` | The number of successful runs that keep the data of their run log (workflows-run-log spec) | A whole number from 0 to the admin limit | `2` |
 | `fullLog.keepFailed` | The same number for failed runs | A whole number from 0 to the admin limit | `3` |
 
 - A **zone name** is a name of the IANA time zone database, for example `Europe/Berlin` or `UTC`. An offset, for example `+02:00`, is incorrect, because it does not know the summer time. Core accepts the zone names of its installed Java, because the schedules calculate with the same data. Thus some old names, for example `EST`, are incorrect. A name that starts with `SystemV/` is also incorrect, because the database does not have it.
@@ -125,7 +125,7 @@ A read of a workflow with 1 choice:
 
 - **WFS-03** Given a longest run time above the admin limit, when the owner saves it, then core must refuse the workflow.
   1. The `message` has the limit.
-  2. A number of full logs above its limit gives the same result.
+  2. A `keepSuccessful` or a `keepFailed` above its limit gives the same result.
   3. The check endpoint gives the same error with 200.
 - **WFS-04** Given a stored choice above a lowered limit, when the owner reads the workflow, then core must give a warning.
   1. The stored choice stays the same.

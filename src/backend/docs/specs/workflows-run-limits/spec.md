@@ -20,7 +20,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 | Point | Response, if not |
 |---|---|
 | The sender can start the workflow. | 401, 403 or 404 (workflows-run-start spec) |
-| With the choice `skip`, no run of the workflow waits or is open. | 409 with `run-skipped` (assumption) |
+| With the choice `skip`, no run of the workflow waits or is open. A test run does not count (workflows-run-log spec). | 409 with `run-skipped` (assumption) |
 | The run queue has space. | 429 with `too-many-waiting` |
 
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
@@ -31,7 +31,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 **The turn.** Core does the checks and gathers the data of the workflows-run-start spec at the turn. Thus the run uses the last saved version of the workflow, and the access levels and the settings of that moment. Only a read of the run record shows an error.
 
 - A locked or deleted sender fails the run with `sender-locked`, because a lock must stop a stolen account. In the cloud mode, core knows no lock.
-- After the delete of a workflow, its waiting runs do not start. At its turn, such a run fails with `workflow-not-found`, but a read gives 404 (assumption).
+- After the delete of a workflow, its waiting runs do not start. At its turn, such a run fails with `workflow-not-found`, but a read gives 404 (assumption). The workflows-run-log spec gives the end of its run record.
 - An unexpected error at the turn fails the run with `internal-error` (workflows-run spec), because the start has no response for it (assumption).
 - Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the run fails with `process-ended`, at the time of the workflows-run spec.
 - Each core instance makes only 2 job messages at the same time, because 1 can use much memory (assumption).
@@ -49,7 +49,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 
 **The second start.** The workflows-settings spec gives the meaning of `parallel`, `wait` and `skip`. The default is `parallel` for each trigger, because a run of 10 minutes can start each 2 minutes.
 
-- With `wait`, a run gets its turn when its workflow has no open run, also with a broker connection (assumption).
+- With `wait`, a run gets its turn when its workflow has no open run, also with a broker connection (assumption). A test run does not count (workflows-run-log spec).
 - With `skip`, only 1 run of the workflow waits or is open. After a change to `skip`, the runs that already wait follow `wait` (assumption).
 - In `appliedSettings`, `secondStart` is 1 value, because the default is the same for each trigger.
 
