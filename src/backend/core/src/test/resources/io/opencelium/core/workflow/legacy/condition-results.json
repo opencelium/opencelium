@@ -1,0 +1,1037 @@
+{
+  "sameResult": [
+    {
+      "old": "<state> = 'open'",
+      "converted": "<state> == 'open'",
+      "true": [ { "state": "open" } ],
+      "false": [
+        { "state": "OPEN" }, { "state": "" }, { "state": 5 }, { "state": true }, { "state": null }, { "state": [] },
+        { "state": [ "open" ] }
+      ]
+    },
+    {
+      "old": "(<state> = 'open')",
+      "converted": "(<state> == 'open')",
+      "true": [ { "state": "open" } ],
+      "false": [ { "state": "closed" } ]
+    },
+    {
+      "old": "<state> != 'open'",
+      "converted": "<state> != 'open'",
+      "true": [ { "state": "OPEN" }, { "state": "" }, { "state": 5 }, { "state": null }, { "state": [] } ],
+      "false": [ { "state": "open" } ]
+    },
+    {
+      "old": "<state> != 'in_progress'",
+      "converted": "<state> != 'in_progress'",
+      "true": [ { "state": "in-progress" }, { "state": "IN_PROGRESS" } ],
+      "false": [ { "state": "in_progress" } ]
+    },
+    {
+      "old": "'open' = <state>",
+      "converted": "'open' == <state>",
+      "true": [ { "state": "open" } ],
+      "false": [ { "state": "closed" } ]
+    },
+    {
+      "old": "<note> = ''",
+      "converted": "<note> == ''",
+      "true": [ { "note": "" } ],
+      "false": [ { "note": " " }, { "note": 5 }, { "note": null }, { "note": [] } ]
+    },
+    {
+      "old": "<note> != ''",
+      "converted": "<note> != ''",
+      "true": [ { "note": " " }, { "note": "a" }, { "note": 5 }, { "note": null }, { "note": [] } ],
+      "false": [ { "note": "" } ]
+    },
+    {
+      "old": "(<count> = '5')",
+      "converted": "(<count> == 5)",
+      "true": [ { "count": 5 }, { "count": 5.0 }, { "count": "5" }, { "count": "5.0" } ],
+      "false": [
+        { "count": 6 }, { "count": "05" }, { "count": "" }, { "count": true }, { "count": null }, { "count": [ 5 ] }
+      ]
+    },
+    {
+      "old": "<count> = 5",
+      "converted": "<count> == 5",
+      "true": [ { "count": 5 }, { "count": "5" }, { "count": "5.0" } ],
+      "false": [ { "count": 6 }, { "count": "x" }, { "count": null } ]
+    },
+    {
+      "old": "<count> != '5'",
+      "converted": "<count> != 5",
+      "true": [ { "count": 6 }, { "count": "05" }, { "count": null } ],
+      "false": [ { "count": 5 }, { "count": "5.0" } ]
+    },
+    {
+      "old": "<count> = '5.0'",
+      "converted": "<count> == 5.0",
+      "true": [ { "count": 5 }, { "count": "5" }, { "count": "5.0" } ],
+      "false": [ { "count": 5.5 } ]
+    },
+    {
+      "old": "<count> = '-1.5'",
+      "converted": "<count> == -1.5",
+      "true": [ { "count": -1.5 }, { "count": "-1.50" } ],
+      "false": [ { "count": 1.5 } ]
+    },
+    {
+      "old": "<count> = '1e3'",
+      "converted": "<count> == 1e3",
+      "true": [ { "count": 1000 }, { "count": "1000" } ],
+      "false": [ { "count": 1 }, { "count": "1e4" } ]
+    },
+    {
+      "old": "<code> = '007'",
+      "converted": "<code> == '007'",
+      "true": [ { "code": "007" } ],
+      "false": [ { "code": "7" }, { "code": 7 }, { "code": "0070" } ]
+    },
+    {
+      "old": "<due> = '2026-12-24'",
+      "converted": "<due> == '2026-12-24'",
+      "true": [ { "due": "2026-12-24" } ],
+      "false": [ { "due": "2026-12-25" }, { "due": null } ]
+    },
+    {
+      "old": "<active> = 'true'",
+      "converted": "<active> in [true, 'true']",
+      "true": [ { "active": true }, { "active": "true" } ],
+      "false": [
+        { "active": false }, { "active": "false" }, { "active": "True" }, { "active": 1 }, { "active": null },
+        { "active": "" }
+      ]
+    },
+    {
+      "old": "<active> = true",
+      "converted": "<active> in [true, 'true']",
+      "true": [ { "active": true }, { "active": "true" } ],
+      "false": [ { "active": false }, { "active": "false" }, { "active": 1 }, { "active": null } ]
+    },
+    {
+      "old": "<active> != 'true'",
+      "converted": "<active> !in [true, 'true']",
+      "true": [ { "active": false }, { "active": "false" }, { "active": null } ],
+      "false": [ { "active": true }, { "active": "true" } ]
+    },
+    {
+      "old": "<active> = 'false'",
+      "converted": "<active> in [false, 'false']",
+      "true": [ { "active": false }, { "active": "false" } ],
+      "false": [ { "active": true }, { "active": 0 }, { "active": null }, { "active": "" } ]
+    },
+    {
+      "old": "<active> = 'null'",
+      "converted": "<active> in [null, 'null']",
+      "true": [ { "active": null }, { "active": "null" } ],
+      "false": [ { "active": "" }, { "active": false }, { "active": 0 } ]
+    },
+    {
+      "old": "<active> != 'null'",
+      "converted": "<active> !in [null, 'null']",
+      "true": [ { "active": "" }, { "active": false } ],
+      "false": [ { "active": null }, { "active": "null" } ]
+    },
+    {
+      "old": "<count> < 5",
+      "converted": "<count> < 5",
+      "true": [ { "count": 4 }, { "count": "4.9" } ],
+      "false": [ { "count": 5 }, { "count": "5" }, { "count": 10 }, { "count": "10" } ]
+    },
+    {
+      "old": "<count> <= '5'",
+      "converted": "<count> <= 5",
+      "true": [ { "count": 4 }, { "count": "5.0" } ],
+      "false": [ { "count": 5.1 }, { "count": "10" } ]
+    },
+    {
+      "old": "<count> > '-1.5'",
+      "converted": "<count> > -1.5",
+      "true": [ { "count": -1 }, { "count": "0" } ],
+      "false": [ { "count": -1.5 }, { "count": "-2" } ]
+    },
+    {
+      "old": "<count> >= 5",
+      "converted": "<count> >= 5",
+      "true": [ { "count": 5 }, { "count": "10" } ],
+      "false": [ { "count": 4 }, { "count": "4.9" } ]
+    },
+    {
+      "old": "<count> < <limit>",
+      "converted": "<count> < <limit>",
+      "true": [ { "count": 1, "limit": 2 }, { "count": "9", "limit": "10" } ],
+      "false": [ { "count": 2, "limit": 2 }, { "count": 3, "limit": "2" } ]
+    },
+    {
+      "old": "<number> = <other>",
+      "converted": "<number> == <other>",
+      "true": [
+        { "number": "A-1", "other": "A-1" }, { "number": 5, "other": 5 }, { "number": 5, "other": "5" },
+        { "number": 5, "other": "5.0" }, { "number": true, "other": true }, { "number": null, "other": null }
+      ],
+      "false": [
+        { "number": "A-1", "other": "a-1" }, { "number": 5, "other": 6 }, { "number": "5", "other": "05" },
+        { "number": null, "other": "" }, { "number": true, "other": false }, { "number": 1, "other": true }
+      ]
+    },
+    {
+      "old": "<number> = \"<other>\"",
+      "converted": "<number> == <other>",
+      "true": [ { "number": "A-1", "other": "A-1" }, { "number": 5, "other": "5.0" } ],
+      "false": [ { "number": "A-1", "other": "a-1" }, { "number": null, "other": "" } ]
+    },
+    {
+      "old": "<name> = \"<first> - <last>\"",
+      "converted": "<name> == concat(<first>, ' - ', <last>)",
+      "true": [ { "name": "Anna - 5", "first": "Anna", "last": 5 } ],
+      "false": [ { "name": "Anna-5", "first": "Anna", "last": 5 } ]
+    },
+    {
+      "old": "<state> = <states[*]>",
+      "converted": "<state> == <states[*]>",
+      "true": [],
+      "false": [
+        { "state": "open", "states": [ "open" ] }, { "state": 5, "states": [ 5 ] }, { "state": "", "states": [] },
+        { "state": null, "states": [ null ] }
+      ]
+    },
+    {
+      "old": "<ids[*]> = <others[*]>",
+      "converted": "<ids[*]> == <others[*]>",
+      "true": [
+        { "ids": [ "a", "b" ], "others": [ "a", "b" ] }, { "ids": [ 5 ], "others": [ 5 ] },
+        { "ids": [], "others": [] }, { "ids": [ null ], "others": [ null ] }
+      ],
+      "false": [
+        { "ids": [ "a", "b" ], "others": [ "b", "a" ] }, { "ids": [ "a" ], "others": [] },
+        { "ids": [ "a" ], "others": [ "A" ] }, { "ids": [ null ], "others": [ "null" ] }
+      ]
+    },
+    {
+      "old": "<note> = \"it's\"",
+      "converted": "<note> == 'it\\'s'",
+      "true": [ { "note": "it's" } ],
+      "false": [ { "note": "its" } ]
+    },
+    {
+      "old": "<note> = 'C:\\temp'",
+      "converted": "<note> == 'C:\\\\temp'",
+      "true": [ { "note": "C:\\temp" } ],
+      "false": [ { "note": "C:temp" } ]
+    },
+    {
+      "old": "<note> = 'a && b || !(c = d) IsNull'",
+      "converted": "<note> == 'a && b || !(c = d) IsNull'",
+      "true": [ { "note": "a && b || !(c = d) IsNull" } ],
+      "false": [ { "note": "a" } ]
+    },
+    {
+      "old": "<note> = 'see {#draft}'",
+      "converted": "<note> == 'see {#draft}'",
+      "true": [ { "note": "see {#draft}" } ],
+      "false": [ { "note": "see {##draft}" } ]
+    },
+    {
+      "old": "<state> IsNull",
+      "converted": "<state> !exists",
+      "true": [ { "state": null } ],
+      "false": [ { "state": "open" }, { "state": "" }, { "state": 0 }, { "state": false }, { "state": [] } ]
+    },
+    {
+      "old": "<state> NotNull",
+      "converted": "<state> exists",
+      "true": [ { "state": "open" }, { "state": "" }, { "state": 0 }, { "state": false }, { "state": [] } ],
+      "false": [ { "state": null } ]
+    },
+    {
+      "old": "<tags[*]> IsNull",
+      "converted": "<tags[*]> !exists",
+      "true": [],
+      "false": [ { "tags": [] }, { "tags": [ "a" ] }, { "tags": [ null ] } ]
+    },
+    {
+      "old": "<tags> IsEmpty",
+      "converted": "<tags> empty",
+      "true": [ { "tags": [] } ],
+      "false": [ { "tags": [ "a" ] }, { "tags": [ null ] } ]
+    },
+    {
+      "old": "<tags> NotEmpty",
+      "converted": "<tags> !empty",
+      "true": [ { "tags": [ "a" ] }, { "tags": [ null ] } ],
+      "false": [ { "tags": [] } ]
+    },
+    {
+      "old": "(<tags[*]> IsEmpty)",
+      "converted": "(<tags[*]> empty)",
+      "true": [ { "tags": [] } ],
+      "false": [ { "tags": [ "a" ] }, { "tags": [ "" ] }, { "tags": [ null ] } ]
+    },
+    {
+      "old": "(<tags[]> NotEmpty)",
+      "converted": "(<tags[*]> !empty)",
+      "true": [ { "tags": [ "a" ] }, { "tags": [ "" ] }, { "tags": [ null ] } ],
+      "false": [ { "tags": [] } ]
+    },
+    {
+      "old": "<items[*].id> IsEmpty",
+      "converted": "<items[*].id> empty",
+      "true": [ { "items": [] }, { "items": [ { "name": "a" } ] } ],
+      "false": [ { "items": [ { "id": 5 } ] }, { "items": [ { "id": null } ] } ]
+    },
+    {
+      "old": "<tags[*]> Contains 'vip'",
+      "converted": "<tags[*]> contains 'vip'",
+      "true": [ { "tags": [ "vip" ] }, { "tags": [ "a", null, 5, "vip" ] } ],
+      "false": [
+        { "tags": [] }, { "tags": [ "VIP" ] }, { "tags": [ "vips" ] }, { "tags": [ null ] },
+        { "tags": [ [ "vip" ] ] }
+      ]
+    },
+    {
+      "old": "<tags[*]> NotContains 'vip'",
+      "converted": "<tags[*]> !contains 'vip'",
+      "true": [ { "tags": [] }, { "tags": [ "VIP" ] }, { "tags": [ null ] } ],
+      "false": [ { "tags": [ "a", "vip" ] } ]
+    },
+    {
+      "old": "(<tags> Contains 'vip')",
+      "converted": "(<tags> contains 'vip')",
+      "true": [ { "tags": [ "a", "vip" ] } ],
+      "false": [ { "tags": [ "vips" ] }, { "tags": [] } ]
+    },
+    {
+      "old": "<ids[*]> Contains '5'",
+      "converted": "<ids[*]> contains '5'",
+      "true": [ { "ids": [ 5 ] }, { "ids": [ "5" ] }, { "ids": [ null, 5 ] } ],
+      "false": [ { "ids": [ 55 ] }, { "ids": [ 6, "6" ] }, { "ids": [] } ]
+    },
+    {
+      "old": "<items[].id> Contains <id>",
+      "converted": "<items[*].id> contains <id>",
+      "true": [
+        { "items": [ { "id": 5 } ], "id": 5 }, { "items": [ { "id": 5 } ], "id": "5" },
+        { "items": [ { "id": "5" } ], "id": 5 }, { "items": [ { "id": "a" }, { "id": null } ], "id": null }
+      ],
+      "false": [
+        { "items": [ { "id": "A" } ], "id": "a" }, { "items": [ { "id": 55 } ], "id": 5 },
+        { "items": [ { "name": "a" } ], "id": "a" }, { "items": [], "id": 5 },
+        { "items": [ { "id": "a" } ], "id": null }
+      ]
+    },
+    {
+      "old": "<ids[*]> NotContains <id>",
+      "converted": "<ids[*]> !contains <id>",
+      "true": [
+        { "ids": [ 5, "6" ], "id": 7 }, { "ids": [ "A" ], "id": "a" }, { "ids": [], "id": 5 },
+        { "ids": [ "a" ], "id": null }
+      ],
+      "false": [ { "ids": [ 5, "6" ], "id": 6 }, { "ids": [ "a" ], "id": "a" } ]
+    },
+    {
+      "old": "<id> Contains <ids[*]>",
+      "converted": "<id> in <ids[*]>",
+      "true": [ { "id": 5, "ids": [ "a", "5" ] }, { "id": "a", "ids": [ "a", null ] } ],
+      "false": [ { "id": "a", "ids": [ "A" ] }, { "id": 5, "ids": [] } ]
+    },
+    {
+      "old": "<id> NotContains <ids[*]>",
+      "converted": "<id> !in <ids[*]>",
+      "true": [ { "id": "a", "ids": [ "A" ] }, { "id": 5, "ids": [] } ],
+      "false": [ { "id": 5, "ids": [ "a", "5" ] } ]
+    },
+    {
+      "old": "<tags[*]> ContainsSubStr 'vip'",
+      "converted": "join(compact(<tags[*]>), ' | ') contains 'vip'",
+      "true": [ { "tags": [ "my vips" ] }, { "tags": [ "a", null, "vip" ] } ],
+      "false": [ { "tags": [ "VIP" ] }, { "tags": [ "v", "ip" ] }, { "tags": [ 5, null ] }, { "tags": [] } ]
+    },
+    {
+      "old": "<names[*]> ContainsSubStr <part>",
+      "converted": "join(compact(<names[*]>), ' | ') contains <part>",
+      "true": [
+        { "names": [ "web-15" ], "part": 15 }, { "names": [ 150, null ], "part": "15" },
+        { "names": [ "web" ], "part": "" }
+      ],
+      "false": [
+        { "names": [ "a", "b" ], "part": "c" }, { "names": [ "a" ], "part": null }, { "names": [], "part": "a" }
+      ]
+    },
+    {
+      "old": "<names[*]> NotContainsSubStr <part>",
+      "converted": "join(compact(<names[*]>), ' | ') !contains <part>",
+      "true": [
+        { "names": [ "a", "b" ], "part": "c" }, { "names": [ "a" ], "part": null }, { "names": [], "part": "a" }
+      ],
+      "false": [ { "names": [ "web-15" ], "part": 15 }, { "names": [ "web" ], "part": "" } ]
+    },
+    {
+      "old": "(<tags> ContainsSubStr 'a,b,c')",
+      "converted": "(<tags> contains 'a,b,c')",
+      "true": [ { "tags": [ "a,b,c" ] } ],
+      "false": [ { "tags": [ "a", "b", "c" ] }, { "tags": [] } ]
+    },
+    {
+      "old": "<ticket> PropertyExists 'id'",
+      "converted": "<ticket> contains 'id'",
+      "true": [ { "ticket": { "id": 5 } }, { "ticket": { "id": null } }, { "ticket": [ "id" ] } ],
+      "false": [ { "ticket": { "ID": 5 } }, { "ticket": {} }, { "ticket": [ "a" ] }, { "ticket": [] } ]
+    },
+    {
+      "old": "(<ticket> PropertyExists 'due-date')",
+      "converted": "(<ticket> contains 'due-date')",
+      "true": [ { "ticket": { "due-date": "" } } ],
+      "false": [ { "ticket": { "due_date": "" } } ]
+    },
+    {
+      "old": "<ticket> PropertyNotExists 'due_date'",
+      "converted": "<ticket> !contains 'due_date'",
+      "true": [ { "ticket": { "due-date": "" } } ],
+      "false": [ { "ticket": { "due_date": "" } } ]
+    },
+    {
+      "old": "<name> Like 'web%'",
+      "converted": "<name> like 'web*'",
+      "true": [ { "name": "web-01" }, { "name": "WEB-01" }, { "name": "web" }, { "name": "web\n01" } ],
+      "false": [ { "name": "my web" }, { "name": "" }, { "name": 5 } ]
+    },
+    {
+      "old": "<name> Like '%01'",
+      "converted": "<name> like '*01'",
+      "true": [ { "name": "web-01" }, { "name": "01" }, { "name": 101 } ],
+      "false": [ { "name": "web-011" } ]
+    },
+    {
+      "old": "<name> Like 'web'",
+      "converted": "<name> like 'web'",
+      "true": [ { "name": "web" }, { "name": "WEB" } ],
+      "false": [ { "name": "web-01" } ]
+    },
+    {
+      "old": "<name> NotLike 'web%'",
+      "converted": "<name> !like 'web*'",
+      "true": [ { "name": "db-01" }, { "name": "" }, { "name": 5 } ],
+      "false": [ { "name": "WEB-01" } ]
+    },
+    {
+      "old": "(<name> Like '(|;|--|\\b(a|b)\\b)')",
+      "converted": "(<name> like '(|;|--|\\\\b(a|b)\\\\b)')",
+      "true": [ { "name": "(|;|--|\\B(A|b)\\b)" } ],
+      "false": [ { "name": "a" }, { "name": "--" }, { "name": "" } ]
+    },
+    {
+      "old": "<name> Like 'web_01'",
+      "converted": "<name> matches '...'",
+      "true": [ { "name": "web-01" }, { "name": "WEB_01" }, { "name": "web\n01" }, { "name": "web\ud83d\ude0001" } ],
+      "false": [ { "name": "web01" }, { "name": "web--01" }, { "name": "my web-01" }, { "name": "" } ]
+    },
+    {
+      "old": "<name> Like 'a*c'",
+      "converted": "<name> matches '...'",
+      "true": [ { "name": "a*c" }, { "name": "A*C" } ],
+      "false": [ { "name": "abc" }, { "name": "ac" } ]
+    },
+    {
+      "old": "<name> Like 'a.b_+(c)[d]%'",
+      "converted": "<name> matches '...'",
+      "true": [ { "name": "a.b1+(c)[d]" }, { "name": "A.BB+(C)[D] e" } ],
+      "false": [ { "name": "axb1+(c)[d]" }, { "name": "a.b1(c)d" } ]
+    },
+    {
+      "old": "<name> NotLike '%a-b_c%'",
+      "converted": "<name> !matches '...'",
+      "true": [ { "name": "a-bc" }, { "name": "" }, { "name": 5 } ],
+      "false": [ { "name": "xa-b1cx" }, { "name": "XA-B_CX" } ]
+    },
+    {
+      "old": "<name> AllowList '%%'",
+      "converted": "<name> like '**'",
+      "true": [ { "name": "web" }, { "name": "" }, { "name": 5 } ],
+      "false": [ { "name": null } ]
+    },
+    {
+      "old": "<name> AllowList '%web%'",
+      "converted": "<name> like '*web*'",
+      "true": [ { "name": "my WEB-01" } ],
+      "false": [ { "name": "db" }, { "name": null } ]
+    },
+    {
+      "old": "<name> AllowList 'web%,db%,x%'",
+      "converted": "(<name> like 'web*') || (<name> like 'db*') || (<name> like 'x*')",
+      "true": [ { "name": "web-01" }, { "name": "DB-01" }, { "name": "x" } ],
+      "false": [ { "name": "app" }, { "name": "" }, { "name": 5 }, { "name": null } ]
+    },
+    {
+      "old": "<name> AllowList 'a,b,c,7'",
+      "converted": "(<name> like 'a') || (<name> like 'b') || (<name> like 'c') || (<name> like '7')",
+      "true": [ { "name": "a" }, { "name": "C" }, { "name": 7 }, { "name": "7" } ],
+      "false": [ { "name": "ab" }, { "name": "a,b" }, { "name": null } ]
+    },
+    {
+      "old": "<name> AllowList 'web%, db%'",
+      "converted": "(<name> like 'web*') || (<name> like ' db*')",
+      "true": [ { "name": "web-01" }, { "name": " db-01" } ],
+      "false": [ { "name": "db-01" } ]
+    },
+    {
+      "old": "<name> AllowList 'web%\ndb'",
+      "converted": "(<name> like 'web*') || (<name> like 'db')",
+      "true": [ { "name": "web-01" }, { "name": "db" } ],
+      "false": [ { "name": "db-01" } ]
+    },
+    {
+      "old": "<name> AllowList 'a,,b'",
+      "converted": "(<name> like 'a') || (<name> like '') || (<name> like 'b')",
+      "true": [ { "name": "a" }, { "name": "" }, { "name": "b" } ],
+      "false": [ { "name": "c" } ]
+    },
+    {
+      "old": "<name> AllowList 'a,b,'",
+      "converted": "(<name> like 'a') || (<name> like 'b')",
+      "true": [ { "name": "b" } ],
+      "false": [ { "name": "" }, { "name": "c" } ]
+    },
+    {
+      "old": "<name> AllowList 'web%,a_c'",
+      "converted": "(<name> like 'web*') || (<name> matches '...')",
+      "true": [ { "name": "WEB-01" }, { "name": "abc" } ],
+      "false": [ { "name": "ac" } ]
+    },
+    {
+      "old": "<name> AllowList \"web%,<part>\"",
+      "converted": "(<name> like 'web*') || (<name> like <part>)",
+      "true": [
+        { "name": "WEB-01", "part": "db" }, { "name": "DB", "part": "db" }, { "name": "5", "part": 5 },
+        { "name": "web", "part": null }
+      ],
+      "false": [
+        { "name": "db-01", "part": "db" }, { "name": "app", "part": "db" }, { "name": "db", "part": null },
+        { "name": "db", "part": "" }
+      ]
+    },
+    {
+      "old": "<name> DenyList 'web'",
+      "converted": "!(<name> like 'web')",
+      "true": [ { "name": "web-01" }, { "name": "" }, { "name": 5 }, { "name": null } ],
+      "false": [ { "name": "WEB" } ]
+    },
+    {
+      "old": "<name> DenyList 'web%,db'",
+      "converted": "!((<name> like 'web*') || (<name> like 'db'))",
+      "true": [ { "name": "app" }, { "name": "db-01" }, { "name": null } ],
+      "false": [ { "name": "web-01" }, { "name": "DB" } ]
+    },
+    {
+      "old": "<name> DenyList 'a_%'",
+      "converted": "!(<name> matches '...')",
+      "true": [ { "name": "a" }, { "name": "b1" }, { "name": null } ],
+      "false": [ { "name": "a1" }, { "name": "ABC" } ]
+    },
+    {
+      "old": "<name> DenyList 'a_*,b_*,*c*,*d*'",
+      "converted": "!((<name> matches '...') || (<name> matches '...') || (<name> matches '...') || (<name> matches '...'))",
+      "true": [ { "name": "a1" }, { "name": "b*" }, { "name": "c" }, { "name": "xcx" }, { "name": null } ],
+      "false": [ { "name": "a1*" }, { "name": "B_*" }, { "name": "*C*" }, { "name": "*d*" } ]
+    },
+    {
+      "old": "(<name> Like \"%<part>%\")",
+      "converted": "(<name> like concat('*', <part>, '*'))",
+      "true": [ { "name": "my web-01", "part": "WEB" }, { "name": "a5c", "part": 5 }, { "name": "web", "part": "" } ],
+      "false": [ { "name": "db", "part": "web" } ]
+    },
+    {
+      "old": "(<name> Like \"<part>\")",
+      "converted": "(<name> like <part>)",
+      "true": [ { "name": "WEB", "part": "web" }, { "name": "5", "part": 5 } ],
+      "false": [ { "name": "web-01", "part": "web" }, { "name": "web", "part": "" } ]
+    },
+    {
+      "old": "<name> RegExp '[a-z]*'",
+      "converted": "<name> matches '[a-z]*'",
+      "true": [ { "name": "abc" }, { "name": "" } ],
+      "false": [ { "name": "ABC" }, { "name": "a1" }, { "name": 5 } ]
+    },
+    {
+      "old": "<name> RegExp 'web'",
+      "converted": "<name> matches 'web'",
+      "true": [ { "name": "web" } ],
+      "false": [ { "name": "WEB" }, { "name": "web-01" } ]
+    },
+    {
+      "old": "<code> RegExp '[A-Z]{2}[0-9]{1,3}'",
+      "converted": "<code> matches '[A-Z]{2}[0-9]{1,3}'",
+      "true": [ { "code": "AB12" } ],
+      "false": [ { "code": "AB" }, { "code": "ab12" }, { "code": "AB1234" } ]
+    },
+    {
+      "old": "<code> Matches '\\d+|it\\.s'",
+      "converted": "<code> matches '\\\\d+|it\\\\.s'",
+      "true": [ { "code": "4711" }, { "code": 4711 }, { "code": "it.s" } ],
+      "false": [ { "code": "it's" }, { "code": "4711a" } ]
+    },
+    {
+      "old": "<value> IsTypeOf 'NUM'",
+      "converted": "type(<value>) in ['number', 'null']",
+      "true": [ { "value": 5 }, { "value": 5.5 }, { "value": null } ],
+      "false": [
+        { "value": "5" }, { "value": "" }, { "value": true }, { "value": "true" }, { "value": [] },
+        { "value": [ "a" ] }, { "value": {} }
+      ]
+    },
+    {
+      "old": "<value> IsTypeOf NUM",
+      "converted": "type(<value>) in ['number', 'null']",
+      "true": [ { "value": 5 }, { "value": 5.5 }, { "value": null } ],
+      "false": [
+        { "value": "5" }, { "value": "" }, { "value": true }, { "value": "true" }, { "value": [] },
+        { "value": [ "a" ] }, { "value": {} }
+      ]
+    },
+    {
+      "old": "<value> IsTypeOf 'STR'",
+      "converted": "type(<value>) in ['text', 'null']",
+      "true": [ { "value": "5" }, { "value": "" }, { "value": "true" }, { "value": null } ],
+      "false": [
+        { "value": 5 }, { "value": 5.5 }, { "value": true }, { "value": [] }, { "value": [ "a" ] }, { "value": {} }
+      ]
+    },
+    {
+      "old": "<value> IsTypeOf 'BOOL'",
+      "converted": "type(<value>) in ['boolean', 'null']",
+      "true": [ { "value": true }, { "value": null } ],
+      "false": [
+        { "value": 5 }, { "value": 5.5 }, { "value": "5" }, { "value": "" }, { "value": "true" }, { "value": [] },
+        { "value": [ "a" ] }, { "value": {} }
+      ]
+    },
+    {
+      "old": "<value> IsTypeOf 'ARR'",
+      "converted": "type(<value>) in ['list', 'null']",
+      "true": [ { "value": [] }, { "value": [ "a" ] }, { "value": null } ],
+      "false": [
+        { "value": 5 }, { "value": 5.5 }, { "value": "5" }, { "value": "" }, { "value": true }, { "value": "true" },
+        { "value": {} }
+      ]
+    },
+    {
+      "old": "${ids:array} IsEmpty",
+      "converted": "({#webhook.body.$.ids} orElse {#webhook.query.$.ids}) empty",
+      "true": [ { "ids": [] } ],
+      "false": [ { "ids": [ 5 ] }, { "ids": [ "a" ] } ]
+    },
+    {
+      "old": "${ids} NotEmpty",
+      "converted": "({#webhook.body.$.ids} orElse {#webhook.query.$.ids}) !empty",
+      "true": [ { "ids": [ 5 ] } ],
+      "false": [ { "ids": [] } ]
+    },
+    {
+      "old": "${ticket:object} PropertyExists 'id'",
+      "converted": "({#webhook.body.$.ticket} orElse {#webhook.query.$.ticket}) contains 'id'",
+      "true": [ { "ticket": { "id": 5 } } ],
+      "false": [ { "ticket": { "ID": 5 } }, { "ticket": {} } ]
+    },
+    {
+      "old": "${state:string} = 'open'",
+      "converted": "(text({#webhook.body.$.state} orElse {#webhook.query.$.state})) == 'open'",
+      "true": [ { "state": "open" } ],
+      "false": [ { "state": "OPEN" }, { "state": 5 } ]
+    },
+    {
+      "old": "${state:string} IsNull",
+      "converted": "({#webhook.body.$.state} orElse {#webhook.query.$.state}) !exists",
+      "true": [ { "state": null } ],
+      "false": [ { "state": "open" }, { "state": "" } ]
+    },
+    {
+      "old": "${count:integer} > '5'",
+      "converted": "(number({#webhook.body.$.count} orElse {#webhook.query.$.count})) > 5",
+      "true": [ { "count": 6 }, { "count": "10" } ],
+      "false": [ { "count": 5 }, { "count": "4" } ]
+    },
+    {
+      "old": "${open:boolean} = 'true'",
+      "converted": "(boolean({#webhook.body.$.open} orElse {#webhook.query.$.open})) in [true, 'true']",
+      "true": [ { "open": true }, { "open": "true" } ],
+      "false": [ { "open": false }, { "open": "false" } ]
+    },
+    {
+      "old": "<a> = 'x' || <b> = 'x' && <c> = 'x'",
+      "converted": "<a> == 'x' || <b> == 'x' && <c> == 'x'",
+      "true": [
+        { "a": "x", "b": "x", "c": "x" }, { "a": "x", "b": "x", "c": "y" }, { "a": "x", "b": "y", "c": "x" },
+        { "a": "x", "b": "y", "c": "y" }, { "a": "y", "b": "x", "c": "x" }
+      ],
+      "false": [ { "a": "y", "b": "x", "c": "y" }, { "a": "y", "b": "y", "c": "x" }, { "a": "y", "b": "y", "c": "y" } ]
+    },
+    {
+      "old": "(<a> = 'x' || <b> = 'x') && <c> = 'x'",
+      "converted": "(<a> == 'x' || <b> == 'x') && <c> == 'x'",
+      "true": [ { "a": "x", "b": "x", "c": "x" }, { "a": "x", "b": "y", "c": "x" }, { "a": "y", "b": "x", "c": "x" } ],
+      "false": [
+        { "a": "x", "b": "x", "c": "y" }, { "a": "x", "b": "y", "c": "y" }, { "a": "y", "b": "x", "c": "y" },
+        { "a": "y", "b": "y", "c": "x" }, { "a": "y", "b": "y", "c": "y" }
+      ]
+    },
+    {
+      "old": "!<a> IsNull && <b> IsNull || <c> IsNull",
+      "converted": "!(<a> !exists) && <b> !exists || <c> !exists",
+      "true": [
+        { "a": null, "b": null, "c": null }, { "a": null, "b": 5, "c": null }, { "a": 5, "b": null, "c": null },
+        { "a": 5, "b": null, "c": 5 }, { "a": 5, "b": 5, "c": null }
+      ],
+      "false": [ { "a": null, "b": null, "c": 5 }, { "a": null, "b": 5, "c": 5 }, { "a": 5, "b": 5, "c": 5 } ]
+    },
+    {
+      "old": "!(<a> = 'x' && <b> = 'x')",
+      "converted": "!(<a> == 'x' && <b> == 'x')",
+      "true": [ { "a": "x", "b": "y" }, { "a": "y", "b": "x" }, { "a": "y", "b": "y" } ],
+      "false": [ { "a": "x", "b": "x" } ]
+    },
+    {
+      "old": "!(!(<a> = 'x')) || <b> = 'x'",
+      "converted": "!(!(<a> == 'x')) || <b> == 'x'",
+      "true": [ { "a": "x", "b": "x" }, { "a": "x", "b": "y" }, { "a": "y", "b": "x" } ],
+      "false": [ { "a": "y", "b": "y" } ]
+    },
+    {
+      "old": "!<a> NotLike 'x%'",
+      "converted": "!(<a> !like 'x*')",
+      "true": [ { "a": "x1" } ],
+      "false": [ { "a": "y" } ]
+    },
+    {
+      "old": "!<a> AllowList 'x,y' && <b> NotNull",
+      "converted": "!((<a> like 'x') || (<a> like 'y')) && <b> exists",
+      "true": [ { "a": "z", "b": 5 } ],
+      "false": [ { "a": "z", "b": null }, { "a": "y", "b": 5 } ]
+    },
+    {
+      "old": "<a> AllowList 'x,y' && <b> NotNull",
+      "converted": "((<a> like 'x') || (<a> like 'y')) && <b> exists",
+      "true": [ { "a": "x", "b": 5 } ],
+      "false": [ { "a": "x", "b": null }, { "a": "z", "b": 5 } ]
+    },
+    {
+      "old": "<a> && !<b>",
+      "converted": "<a> && !<b>",
+      "true": [ { "a": true, "b": false } ],
+      "false": [ { "a": true, "b": true }, { "a": false, "b": true }, { "a": false, "b": false } ]
+    },
+    {
+      "old": "!<a> = <b>",
+      "converted": "(!<a>) == <b>",
+      "true": [ { "a": true, "b": false }, { "a": false, "b": true } ],
+      "false": [ { "a": true, "b": true }, { "a": false, "b": false } ]
+    },
+    {
+      "old": "<a> = !<b>",
+      "converted": "<a> == (!<b>)",
+      "true": [ { "a": true, "b": false }, { "a": false, "b": true } ],
+      "false": [ { "a": true, "b": true }, { "a": false, "b": false } ]
+    },
+    {
+      "old": "<a> = <b> = <c>",
+      "converted": "(<a> == <b>) == <c>",
+      "true": [
+        { "a": true, "b": true, "c": true }, { "a": true, "b": false, "c": false },
+        { "a": false, "b": true, "c": false }, { "a": false, "b": false, "c": true }
+      ],
+      "false": [
+        { "a": true, "b": true, "c": false }, { "a": true, "b": false, "c": true },
+        { "a": false, "b": true, "c": true }, { "a": false, "b": false, "c": false }
+      ]
+    },
+    {
+      "old": "<a> = <b> != <c>",
+      "converted": "(<a> == <b>) != <c>",
+      "true": [
+        { "a": true, "b": true, "c": false }, { "a": true, "b": false, "c": true },
+        { "a": false, "b": true, "c": true }, { "a": false, "b": false, "c": false }
+      ],
+      "false": [
+        { "a": true, "b": true, "c": true }, { "a": true, "b": false, "c": false },
+        { "a": false, "b": true, "c": false }, { "a": false, "b": false, "c": true }
+      ]
+    },
+    {
+      "old": "<a> IsNull = <b> IsNull",
+      "converted": "(<a> !exists) == (<b> !exists)",
+      "true": [ { "a": null, "b": null }, { "a": 5, "b": 5 } ],
+      "false": [ { "a": null, "b": 5 }, { "a": 5, "b": null } ]
+    },
+    {
+      "old": "<a>='x'&&<b>NotNull",
+      "converted": "<a> == 'x' && <b> exists",
+      "true": [ { "a": "x", "b": 5 } ],
+      "false": [ { "a": "x", "b": null }, { "a": "y", "b": 5 } ]
+    }
+  ],
+  "acceptedRisks": [
+    {
+      "risk": "A comparison of 2 references compares 2 texts as texts.",
+      "old": "<a> = <b>",
+      "converted": "<a> == <b>",
+      "results": [
+        { "values": { "a": "5.0", "b": "5" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "A text and `true`, `false` or `null` are different values.",
+      "old": "<a> = <b>",
+      "converted": "<a> == <b>",
+      "results": [
+        { "values": { "a": true, "b": "true" }, "oldResult": true, "newResult": false },
+        { "values": { "a": "false", "b": false }, "oldResult": true, "newResult": false },
+        { "values": { "a": null, "b": "null" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "The old engine reads the text `null` as the value `null`.",
+      "old": "<a> IsNull",
+      "converted": "<a> !exists",
+      "results": [
+        { "values": { "a": "null" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "The old engine reads the text `null` as the value `null`.",
+      "old": "<a> NotNull",
+      "converted": "<a> exists",
+      "results": [
+        { "values": { "a": "null" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "A rare form of a number",
+      "old": "<a> = '+5'",
+      "converted": "<a> == '+5'",
+      "results": [
+        { "values": { "a": 5 }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "A rare form of a pattern",
+      "old": "<a> RegExp '[a-z&&[^b]]'",
+      "converted": "<a> matches '[a-z&&[^b]]'",
+      "results": [
+        { "values": { "a": "c" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "Without `[*]`, the converter does not know that the value is a list.",
+      "old": "<a> ContainsSubStr 'vip'",
+      "converted": "<a> contains 'vip'",
+      "results": [
+        { "values": { "a": [ "my vips" ] }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "`concat` accepts no `null`.",
+      "old": "<a> Like \"%<b>%\"",
+      "converted": "<a> like concat('*', <b>, '*')",
+      "results": [
+        { "values": { "a": "web", "b": null }, "oldResult": false, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "`<` compares only numbers, and the 2 values are dates.",
+      "old": "<a> < <b>",
+      "converted": "<a> < <b>",
+      "results": [
+        { "values": { "a": "2026-12-24", "b": "2026-12-25" }, "oldResult": true, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "A value in a pattern has a sign of the old or of the new language.",
+      "old": "<a> Like \"%<b>%\"",
+      "converted": "<a> like concat('*', <b>, '*')",
+      "results": [
+        { "values": { "a": "my web-01", "b": "w%1" }, "oldResult": true, "newResult": false },
+        { "values": { "a": "my web-01", "b": "w_b" }, "oldResult": true, "newResult": false },
+        { "values": { "a": "my web-01", "b": "w*1" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine compares the elements of a list as texts.",
+      "old": "<l[*]> Contains 'true'",
+      "converted": "<l[*]> contains 'true'",
+      "results": [
+        { "values": { "l": [ true ] }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "The old engine compares a full list as its JSON text.",
+      "old": "<l[*]> = <m[*]>",
+      "converted": "<l[*]> == <m[*]>",
+      "results": [
+        { "values": { "l": [ 5 ], "m": [ "5" ] }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine compares a full list as its JSON text.",
+      "old": "<a> = <m[*]>",
+      "converted": "<a> == <m[*]>",
+      "results": [
+        { "values": { "a": "[\"open\"]", "m": [ "open" ] }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "The old engine compares a full list as its JSON text.",
+      "old": "<l[*]> = '[]'",
+      "converted": "<l[*]> == '[]'",
+      "results": [
+        { "values": { "l": [] }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "The old engine compares an object as its JSON text, with the sequence of its fields.",
+      "old": "<n> = <p>",
+      "converted": "<n> == <p>",
+      "results": [
+        { "values": { "n": { "a": 1, "b": 2 }, "p": { "b": 2, "a": 1 } }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine reads the text `[]` as an empty list.",
+      "old": "<n> IsEmpty",
+      "converted": "<n> empty",
+      "results": [
+        { "values": { "n": "[]" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "A number with more than 17 digits is not rounded.",
+      "old": "<a> = '12345678901234567890'",
+      "converted": "<a> == 12345678901234567890",
+      "results": [
+        { "values": { "a": "12345678901234567891" }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "The old engine reads `true` and `false` as texts.",
+      "old": "<a> RegExp '[a-z]*'",
+      "converted": "<a> matches '[a-z]*'",
+      "results": [
+        { "values": { "a": true }, "oldResult": true, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "The old engine reads `true` and `false` as texts.",
+      "old": "<a> Like 'tr%'",
+      "converted": "<a> like 'tr*'",
+      "results": [
+        { "values": { "a": true }, "oldResult": true, "newResult": "error" },
+        { "values": { "a": false }, "oldResult": false, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "The old engine reads `true` and `false` as texts.",
+      "old": "<l[*]> ContainsSubStr <a>",
+      "converted": "join(compact(<l[*]>), ' | ') contains <a>",
+      "results": [
+        { "values": { "l": [ "is true" ], "a": true }, "oldResult": true, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "The old engine compares the JSON text of the list.",
+      "old": "<l[*]> AllowList 'vip'",
+      "converted": "<l[*]> like 'vip'",
+      "results": [
+        { "values": { "l": [ "vip" ] }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine compares the JSON text of the list.",
+      "old": "<l[*]> DenyList 'vip,new'",
+      "converted": "!((<l[*]> like 'vip') || (<l[*]> like 'new'))",
+      "results": [
+        { "values": { "l": [ "a", "vip" ] }, "oldResult": true, "newResult": false }
+      ]
+    },
+    {
+      "risk": "`join` adds ` | ` between the elements.",
+      "old": "<l[*]> ContainsSubStr <a>",
+      "converted": "join(compact(<l[*]>), ' | ') contains <a>",
+      "results": [
+        { "values": { "l": [], "a": "" }, "oldResult": false, "newResult": true },
+        { "values": { "l": [ "a", "b" ], "a": " " }, "oldResult": false, "newResult": true },
+        { "values": { "l": [ "a", "b" ], "a": "|" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine ignores only the capital letters from `A` to `Z`.",
+      "old": "<a> Like 'münch%'",
+      "converted": "<a> like 'münch*'",
+      "results": [
+        { "values": { "a": "MÜNCHEN" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine ignores only the capital letters from `A` to `Z`.",
+      "old": "<a> Like 'ü_x'",
+      "converted": "<a> matches '...'",
+      "results": [
+        { "values": { "a": "ÜAX" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "A webhook value `null` has no value.",
+      "old": "${b:string} = 'open'",
+      "converted": "(text({#webhook.body.$.b} orElse {#webhook.query.$.b})) == 'open'",
+      "results": [
+        { "values": { "b": null }, "oldResult": false, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "A webhook value `null` has no value.",
+      "old": "${b:string} != 'open'",
+      "converted": "(text({#webhook.body.$.b} orElse {#webhook.query.$.b})) != 'open'",
+      "results": [
+        { "values": { "b": null }, "oldResult": true, "newResult": "error" }
+      ]
+    },
+    {
+      "risk": "The old engine does not replace a reference in `'`.",
+      "old": "<a> = '<b>'",
+      "converted": "<a> == <b>",
+      "results": [
+        { "values": { "a": "x", "b": "x" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine does not replace a webhook value or a global variable in a text.",
+      "old": "<a> = \"${b}\"",
+      "converted": "<a> == ({#webhook.body.$.b} orElse {#webhook.query.$.b})",
+      "results": [
+        { "values": { "a": "x", "b": "x" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine does not replace a webhook value or a global variable in a text.",
+      "old": "<a> = \"${b}-1\"",
+      "converted": "<a> == concat(({#webhook.body.$.b} orElse {#webhook.query.$.b}), '-1')",
+      "results": [
+        { "values": { "a": "x-1", "b": "x" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "The old engine does not replace a webhook value or a global variable in a text.",
+      "old": "<a> = \"{{global.b}}\"",
+      "converted": "<a> == {#global.b}",
+      "results": [
+        { "values": { "a": "x", "b": "x" }, "oldResult": false, "newResult": true }
+      ]
+    },
+    {
+      "risk": "A value in a pattern has a comma.",
+      "old": "<a> AllowList \"web%,<b>\"",
+      "converted": "(<a> like 'web*') || (<a> like <b>)",
+      "results": [
+        { "values": { "a": "db", "b": "app,db" }, "oldResult": true, "newResult": false }
+      ]
+    }
+  ]
+}

@@ -54,11 +54,7 @@
       },
       "if_1": {
         "type": "if",
-        "condition": {
-          "$oc_script": {
-            "code": "// #C7E8AC.(response).body.$.count = 0\nthrow new Error('Not converted: a condition. Replace this script.');"
-          }
-        }
+        "condition": "{#objects_find_1.rs.body.$.count} == 0"
       },
       "objects_create_1": {
         "type": "operation",

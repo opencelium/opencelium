@@ -224,7 +224,7 @@ class ReferenceConversionTest {
 				  "header": { "X-Status": "Status {#objects_find_1.rs.status?}" },
 				  "body": { "id": "{#objects_find_1.rq.body.$.id?}", "ticket": "{#tickets_read_1.rs.body.$.id}" } }
 				"""));
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/if_1/condition");
+		assertThat(converted.stopScripts()).isEmpty();
 	}
 
 	@Test

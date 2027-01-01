@@ -184,7 +184,7 @@
         },
         {
           "id": "sample-operator-2", "index": "1_1", "type": "if",
-          "expression": "#E6A8D7.(response).body.$.active = true"
+          "expression": "{%#E6A8D7.(response).body.$.active%} = true"
         },
         {
           "id": "sample-operator-3", "index": "2", "type": "loop", "iterator": "i",

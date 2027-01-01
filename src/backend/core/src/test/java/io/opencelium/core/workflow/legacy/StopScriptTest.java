@@ -141,6 +141,19 @@ class StopScriptTest {
 		return arguments(rule, condition("0").put("expression", expression), CONDITION);
 	}
 
+	/// Each line end is a part of a pattern that RE2 refuses, and the second line would end the run without an error.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\n", "\r", "\r\n", "\u2028", "\u2029" })
+	void aStopScriptHoldsEachLineOfTheOldConditionAndStopsWhenASaveRefusesTheConvertedCondition(String lineEnd) {
+		ConvertedTemplate converted = ConvertedCondition
+			.of("<state> RegExp '(?=o)open" + lineEnd + "return true;//'");
+
+		ConvertedCondition.assertIsTheOnlyStopScript(converted);
+		String code = converted.stopScripts().get(CONDITION);
+		assertThat(code).contains("RegExp '(?=o)open", "// return true;//'");
+		assertStopsWithAnError(code);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "x", "\n", "\uD83D\uDE00" })
 	void aStopScriptIsNotLongerThanAScriptAndStopsWhenTheConditionIsLonger(String character) {

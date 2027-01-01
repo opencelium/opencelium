@@ -267,6 +267,43 @@ class LegacyTemplateRunIntegrationTest {
 			.withRequestBody(equalToJson("{ \"ticket\": 11, \"kind\": \"sync\" }")));
 	}
 
+	@Test
+	void runExecutesTheStepsInTheIfOnlyWhenTheConvertedConditionIsTrue() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode ticket = OldTemplateFiles
+			.withEndpoint(OldTemplateFiles.method("0", "tickets.read"), "{url}/queue/11")
+			.put("color", "#FFCFB5");
+		ObjectNode decision = OldTemplateFiles.condition("1", "{%#FFCFB5.(response).body.$.state%} AllowList 'op%,new'"
+				+ " && {%#FFCFB5.(response).body.$.tags[*]%} NotContains 'done'");
+		ObjectNode close = withPost(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1_0", "tickets.close"), "{url}/queue/11/close"));
+		ObjectNode note = withPost(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("2", "notes.make"), "{url}/notes"));
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, owner.sessionJwt(),
+				OldTemplateFiles.withSteps(ticket, decision, close, note).toString());
+		String workflow = useOf(owner, WorkflowTemplateRequests.keyOf(upload));
+
+		Map<String, Object> withTrue = runWith(owner, workflow,
+				"{ \"state\": \"OPEN\", \"tags\": [ \"vip\" ] }");
+		Map<String, Object> withFalse = runWith(owner, workflow,
+				"{ \"state\": \"OPEN\", \"tags\": [ \"vip\", \"done\" ] }");
+
+		assertThat(WorkflowRequests.fieldsOf(upload)).as("the upload").containsEntry("warnings", List.of());
+		assertThat(List.of(withTrue, withFalse)).as("the run records")
+			.allSatisfy(run -> assertThat(run).containsEntry("state", "completed").containsEntry("errors", List.of()));
+		assertThat(nodesOf(withTrue).get("tickets_close_1")).as("the step in the IF for true")
+			.containsEntry("state", "done");
+		assertThat(nodesOf(withFalse).get("tickets_close_1")).as("the step in the IF for false")
+			.isEqualTo(Map.of("state", "not-started"));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/queue/11/close")));
+		external.server().verify(2, postRequestedFor(urlPathEqualTo("/notes")));
+	}
+
+	private Map<String, Object> runWith(LoggedInUser owner, String workflow, String ticket) {
+		external.server().stubFor(get(urlPathEqualTo("/queue/11")).willReturn(okJson(ticket)));
+		return RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), workflow);
+	}
+
 	private static ObjectNode theListOf2Tickets() {
 		external.server().stubFor(get(urlPathEqualTo("/queue"))
 			.willReturn(okJson("{ \"result\": [ { \"id\": 11 }, { \"id\": 12 } ] }")));

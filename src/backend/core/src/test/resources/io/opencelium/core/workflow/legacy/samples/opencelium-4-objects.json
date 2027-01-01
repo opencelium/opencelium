@@ -232,7 +232,7 @@
         },
         {
           "index": "0_1", "type": "if", "condition": null, "iterator": null, "uiId": null, "dataAggregator": null,
-          "expression": "#C7E8AC.(response).body.$.count = 0"
+          "expression": "{%#C7E8AC.(response).body.$.count%} = 0"
         },
         {
           "index": "2", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,

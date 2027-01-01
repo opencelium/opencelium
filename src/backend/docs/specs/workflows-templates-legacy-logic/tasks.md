@@ -20,7 +20,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
   5. Only a condition without a rule has a stop script. Each run goes into the correct branch.
 - **Size:** approximately 600 lines. The plan names 1 seam, the reader and the writer of a condition, and the reader alone has no use.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): convert the scripts of an old template file
 - **Criteria:** WTG-06, WTG-07, WTG-08.1

@@ -8,6 +8,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import com.sun.management.ThreadMXBean;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,6 +44,12 @@ class ConversionSizeTest {
 	private static final String READER = "objects_make_1";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	/// The first conversion of a JVM loads classes, and their bytes count too.
+	@BeforeAll
+	static void loadTheClasses() {
+		convert(ConvertedTemplate.bodyOf(ConvertedCondition.fileWith("<state> AllowList 'op%,a_c'")));
+	}
 
 	/// The `rest` comes after the part that is above the limit. A conversion that looks at the limit only at its end
 	/// would convert it too, and a file of 10 MB could then fill the memory of core.
@@ -186,6 +193,48 @@ class ConversionSizeTest {
 			.of(withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), reader));
 
 		assertIsTheTitle("{#tickets_read_1.rs.body.$.id} " + openings, converted);
+	}
+
+	/// A read of each level would fill the stack, and a copy of the long texts would need more memory than the texts.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("hostileConditions")
+	void convertGivesAStopScriptWithoutACopyOfTheTextWhenTheConditionIsVeryLongOrVeryDeep(String rule, String old) {
+		Measured conversion = convert(ConvertedTemplate.bodyOf(ConvertedCondition.fileWith(old)));
+
+		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				result -> ConvertedCondition
+					.assertIsTheOnlyStopScript(new ConvertedTemplate(result.body(), result.warnings())));
+		assertThat(conversion.allocatedBytes()).as("the bytes that the conversion allocates").isLessThan(LIMIT / 2);
+	}
+
+	static Stream<Arguments> hostileConditions() {
+		int almost10Mb = LIMIT - 10_000;
+		String correct = "{%#FFCFB5.(response).body.$.state%} = 'open'";
+		return Stream.of(arguments("a text of 10 MB", "<state> = '" + "x".repeat(almost10Mb) + "'"),
+				arguments("an AllowList of 10 MB", "<state> AllowList '" + "a,".repeat(almost10Mb / 2) + "a'"),
+				arguments("9,000 parentheses in each other", "(".repeat(9_000) + correct + ")".repeat(9_000)),
+				arguments("6,000 `!` in each other", "!(".repeat(6_000) + correct + ")".repeat(6_000)),
+				arguments("19,000 `!`", "!".repeat(19_000) + "<active>"),
+				arguments("2,000 comparisons in each other", correct + " = 'true'".repeat(2_000)));
+	}
+
+	/// The expression has the left value 1 time for each part, so a long path makes it many times as long.
+	@Test
+	void convertDoesNotMakeTheLongExpressionWhenAnAllowListHasVeryManyParts() {
+		String parts = "a,".repeat(9_000) + "a'";
+		WorkflowBody withAShortPath = ConvertedTemplate
+			.bodyOf(ConvertedCondition.fileWith("<state> AllowList '" + parts));
+		WorkflowBody withALongPath = ConvertedTemplate.bodyOf(ConvertedCondition
+			.fileWith("{%#FFCFB5.(response).body.$." + "a".repeat(450) + "%} AllowList '" + parts));
+
+		Measured shortPath = convert(withAShortPath);
+		Measured longPath = convert(withALongPath);
+
+		assertThat(longPath.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				result -> ConvertedCondition
+					.assertIsTheOnlyStopScript(new ConvertedTemplate(result.body(), result.warnings())));
+		assertThat(longPath.allocatedBytes()).as("the bytes that the conversion of the long path allocates")
+			.isLessThan(shortPath.allocatedBytes() * 3 / 2);
 	}
 
 	/// A failure shows no text of some megabytes.
