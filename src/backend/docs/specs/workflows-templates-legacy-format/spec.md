@@ -14,8 +14,8 @@ The workflows-templates-legacy-logic spec converts the conditions, some LOOPs an
 **The refused files.** These files get 400, and core keeps nothing:
 
 1. The `version` is below 4.4, or it is missing. The code is `unknown-template-format`. An OpenCelium 5 installation can convert such a file (assumption).
-2. The steps give no order: an index is missing or incorrect, occurs 2 times, or has no IF or LOOP above it. The code is `invalid-old-template`, and the error has the `index`.
-3. The name, the size or a number of parts in the converted template file breaks a rule of the upload. The error has the path there.
+2. The steps give no order: an index is missing or incorrect, occurs 2 times, or has no IF or LOOP above it. Or the `to` of a field binding names no known method, or no field of its body (assumption). The code is `invalid-old-template`. The error has the `index` of the step, or `null` without one.
+3. The converted template file still breaks a rule of the upload, for example with its name or a number of its parts. The error has the path there.
 
 **The stop script.** Some old parts have no equal part in a workflow. The converter puts a **stop script** there: a script that always stops with an error. A wrong value can damage data in an external system.
 
@@ -115,6 +115,7 @@ The converted `draft` has no `layout`, because most old files have no positions 
 - **WTL-02** Given an old template file without a correct order, when an OpenCelium user uploads it, then core must refuse it.
   1. The error has the index.
   2. A `version` below 4.4 gets `unknown-template-format`.
+  3. A field binding without a known method gets `invalid-old-template`.
 
 ### The stop script
 
