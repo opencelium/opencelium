@@ -165,7 +165,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 - **The question of a worker.** A worker asks core "can this run go on?" before it starts a run, and after each restart before it continues a run. Core answers "yes" only for an open run of this worker without a stop. Core writes its "yes" to the run record before it answers, so 2 core instances give the same answer. Without an answer, the run waits. After a "no", the engine deletes the data of the run ([workers-runs spec](specs/workers-runs/spec.md)).
 - **A second delivery.** A broker can deliver a message a second time. The worker ignores a job message of a run that it has. For each other one, core answers its question with "no". Core does not send the job message of a run a second time.
 - **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, core knows the worker of each run, and the stop goes to that worker through the broker. A run without a "yes" of core stops immediately, because its worker cannot start it.
-- **The messages of core.** Core sends an engine 6 kinds of messages: the public key of core after the add of a worker, the job message, the answer to the question of a worker, the stop of a run, the confirmation of the end of a run, and the heartbeat of core. With workers, core signs each of them except its public key (decision 77). The engine asks for no data. During a run, it asks nothing.
+- **The messages of core.** Core sends an engine 6 kinds of messages: the public key of core after the add of a worker, the job message, the answer to the question of a worker, the stop of a run, the confirmation of a message of a worker, and the heartbeat of core. With workers, core signs each of them except its public key (decision 77). The engine asks for no data. During a run, it asks nothing.
 
 ## 3. The run intake and the preparation
 
@@ -175,15 +175,15 @@ The example shows the data of a job message before the encryption. The bytes sta
 |---|---|
 | 1 | The run intake reads the format number and the run ID at the start of the bytes. It refuses an unknown format number. |
 | 2 | It examines the signature of core and decrypts the job message. Then it examines the latest start time. |
-| 3 | It writes the job message to the working file and waits for the disk. The secrets stay encrypted. In the monolith, this write has the mark "accepted". |
-| 4 | In a worker, it confirms the message to the broker and asks core if the run can go on. After a "yes", it marks the run as accepted in the working file and reports "run accepted". |
+| 3 | It writes the job message to the working file and waits for the disk. The secrets stay encrypted. |
+| 4 | In a worker, it confirms the message to the broker and asks core if the run can go on. It continues only after a "yes". In the monolith, the `local` transport does steps 3 and 4 together. |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
 | 7 | It examines the latest start time again. After that time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
 
 The run intake reports each refused job message to core, with the run ID and the reason. It also reports a run that comes after its latest start time. Core then shows the run as `failed`, and its place is free.
 
-In a worker, a crash between step 3 and step 4 leaves a run without the mark "accepted". After a restart, the worker asks core about this run too. Without a "yes" until the latest start time, core shows the run as `failed`. In the monolith, a run without saved data fails at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
+In a worker, a crash after step 3 leaves a saved run without an answer. After a restart, the worker asks core about each saved run. Without a "yes" until the latest start time, core shows the run as `failed`. In the monolith, a run without saved data fails at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
 
 **The preparation.** The engine reads each text of each node 1 time and divides it into its parts. Example, the node `updateTicket_1`:
 
@@ -547,9 +547,11 @@ node ends ─► report ─► mask ─► working file of the engine
 - The working file lets the run continue when the broker or core is slow, or when the database does not answer. The blocks go out later.
 - The engine encrypts each report in the working file with the key of the run, because a report holds data of a customer.
 - The engine forces a block to the disk before the block goes out. Thus core never has a report that the engine does not know after a power failure.
-- Core finds the run record of a block and takes the tenant from that record, not from the block. It refuses a block without a run record.
+- Core takes the tenant of a block from its own data on the open runs, not from the block. It answers a block of a run that it does not know with a stop.
 - After a restart, a report can come 2 times. The log collector reads its number and ignores the second one.
 - With workers, the engine encrypts each block with the key of the run, and core opens the block with its copy of that key. Thus only the worker of the run can make a correct block. The report of a refused job message has the signature of the worker (decision 87).
+
+**The states of a run on a worker.** For the run record, a worker sends the nodes that changed, each with its complete values. Thus core needs no memory of the run ([workers-runs spec](specs/workers-runs/spec.md)).
 
 **The storage.** Core stores a run log as a list of small compressed blocks, as tenant documents. To open 1 step, core reads only the block with that step.
 
@@ -731,7 +733,7 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 
 A power failure can remove only the steps after the last of these 4 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
 
-**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. The engine gives core the state of each step again, with its time. Thus the run record gets each state that it does not have. A run continues only in the process that has its working file, and only if core permits it. In the monolith, core reads the run record itself. A worker asks core ([section 2](#2-the-job-message)). In the 2 cases, the run record must show an open run without a stop.
+**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. The engine gives core the state of each step again, with its time. Thus the run record gets each state that it does not have. A run continues only in the process that has its working file, and only if core permits it. In the monolith, core reads the run record itself. A worker asks core ([section 2](#2-the-job-message)). In the 2 cases, the run record must show an open run without a stop. At its start, a worker also sends core the list of its saved runs. Thus core fails a run whose saved data is lost.
 
 **The open requests of a node after a crash or a power failure:**
 
@@ -746,7 +748,7 @@ The authentication steps go out again after each restart, because the working fi
 
 A planned stop of the application waits for the open requests for a short time. After the start, each run continues.
 
-**A worker that does not answer.** The supervisor of each worker sends a heartbeat to core (decision 88), and core answers with its own heartbeat. After a short time without a heartbeat, or without an `online` worker process, the run record shows that the worker is not reachable. After the longest downtime, core shows the run as `failed`. The worker process counts the time from the last heartbeat that named it as `online` and whose answer came to it. It ends its runs a short time before core does, and it does not continue them later ([workers-control spec](specs/workers-control/spec.md)). After a restart, a worker asks core before it continues a run.
+**A worker that does not answer.** The supervisor of each worker sends a heartbeat to core (decision 88). Core answers with its own heartbeat, after its database has the one of the worker. After a short time without a heartbeat, or without an `online` worker process, the run record shows that the worker is not reachable. After the longest downtime, core shows the run as `failed`. The worker process counts the time from the last heartbeat that named it as `online` and whose answer came to it. It ends its runs a short time before core does, and it does not continue them later ([workers-control spec](specs/workers-control/spec.md)). After a restart, a worker asks core before it continues a run.
 
 ## 15. The global variables in a run
 
@@ -760,7 +762,7 @@ A planned stop of the application waits for the open requests for a short time. 
 - The key of the run encrypts the secrets, the kept values, the calculated values and the reports of 1 run. The engine keeps its plaintext in memory only. The job message in the working file holds it in encrypted form until the end of the run.
 - Core signs each job message with the private key of its own key pair, and the engine examines the signature with the public key of core (decision 77).
 - 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the values in the working file.
-- Core takes the tenant of an event from the run record, not from the event.
+- Core takes the tenant of an event from its own data on the open runs, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
 - A run uses the access levels of the owner of the workflow on its connectors and on the global variables of its nodes. For a global variable in a value of a connector, the access level of the connector owner counts (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64).
