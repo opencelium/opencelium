@@ -75,7 +75,7 @@ class AmqpConnectionTest {
 			free = socket.getLocalPort();
 		}
 		try (AmqpConnection toNothing = new AmqpConnection(
-				new AmqpConnectionValues("127.0.0.1", free, broker.virtualHost(), user.name()),
+				valuesWithoutTls("127.0.0.1", free, broker.virtualHost(), user.name()),
 				() -> bytesOf(user.password()))) {
 			toNothing.connect();
 
@@ -97,7 +97,7 @@ class AmqpConnectionTest {
 	@Test
 	void connectGivesLoginRefusedWhenOnlyOneAddressOfTheHostRefusesTheLogin() {
 		try (AmqpConnection refused = new AmqpConnection(
-				new AmqpConnectionValues("localhost", relay.port(), broker.virtualHost(), user.name()),
+				valuesWithoutTls("localhost", relay.port(), broker.virtualHost(), user.name()),
 				() -> bytesOf("Pw-" + UUID.randomUUID()))) {
 			refused.connect();
 
@@ -109,7 +109,7 @@ class AmqpConnectionTest {
 	@Test
 	void connectGivesLoginRefusedWhenTheVirtualHostDoesNotExist() {
 		try (AmqpConnection refused = new AmqpConnection(
-				new AmqpConnectionValues(relay.host(), relay.port(), broker.virtualHost() + "_2", user.name()),
+				valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost() + "_2", user.name()),
 				() -> bytesOf(user.password()))) {
 			refused.connect();
 
@@ -180,7 +180,7 @@ class AmqpConnectionTest {
 	@Test
 	void connectReadsThePasswordAtEachTryAndZeroesItAfterUse() {
 		List<byte[]> read = new CopyOnWriteArrayList<>();
-		AmqpConnectionValues values = new AmqpConnectionValues(relay.host(), relay.port(), broker.virtualHost(), user.name());
+		AmqpConnectionValues values = valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name());
 		try (AmqpConnection refused = new AmqpConnection(values, () -> {
 			read.add(bytesOf("Pw-incorrect"));
 			return read.getLast();
@@ -194,8 +194,13 @@ class AmqpConnectionTest {
 	}
 
 	private AmqpConnection connectionOf(@Nullable String username, String password) {
-		return new AmqpConnection(new AmqpConnectionValues(relay.host(), relay.port(), broker.virtualHost(), username),
+		return new AmqpConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), username),
 				() -> bytesOf(password));
+	}
+
+	private static AmqpConnectionValues valuesWithoutTls(String host, int port, String virtualHost,
+			@Nullable String username) {
+		return new AmqpConnectionValues(host, port, virtualHost, username, false, null);
 	}
 
 	private static byte[] bytesOf(String password) {

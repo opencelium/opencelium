@@ -39,6 +39,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.UserFixture;
+import io.opencelium.execution.testsupport.fixture.TestCa;
 
 import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +63,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SettingsEndpointTest {
 
 	private static final String PASSWORD = "Br0ker-Pass-7731";
+
+	private static final String CA_CERTIFICATE = "broker.ca-certificate";
 
 	/** The limit of the wrong codes of the TOTP block: 1 to 10, with the default 5. */
 	private static final String TOTP_LIMIT = "totp.max-wrong-codes";
@@ -113,7 +116,9 @@ class SettingsEndpointTest {
 
 		assertThat(read).hasStatusOk();
 		assertThat(read).bodyJson().extractingPath(valuePath("broker.host")).isNull();
-		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isNull();
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.tls")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.ca-certificate")).isNull();
 		assertThat(read).bodyJson().extractingPath(valuePath("broker.virtual-host")).isEqualTo("/");
 		assertThat(read).bodyJson().extractingPath(valuePath("broker.username")).isNull();
 	}
@@ -125,8 +130,8 @@ class SettingsEndpointTest {
 		assertThat(read).hasStatusOk();
 		assertThat(read).bodyJson().extractingPath("$").asMap().containsKeys("broker", "invokers", "ldap", "oidc",
 				"runs", "totp", "workflows");
-		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("host", "password", "port",
-				"username", "virtual-host");
+		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("ca-certificate", "host",
+				"password", "port", "tls", "username", "virtual-host");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
 		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("max-downtime-hours",
 				"max-duration-hours", "max-expression-memory-mb", "max-expression-seconds", "max-full-logs",
@@ -287,7 +292,7 @@ class SettingsEndpointTest {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), "{}");
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isNull();
 		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
 	}
 
@@ -302,11 +307,37 @@ class SettingsEndpointTest {
 				"{\"broker\": {\"port\": null}}");
 
 		assertThat(reset).hasStatusOk();
-		assertThat(reset).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
+		assertThat(reset).bodyJson().extractingPath(valuePath("broker.port")).isNull();
 		assertThat(reset).bodyJson().extractingPath(valuePath("broker.host")).isEqualTo("rabbit.internal");
 		Document broker = mongo.getCollection("settings").find(new Document("_id", "installation")).first()
 				.get("broker", Document.class);
 		assertThat(broker).isEqualTo(new Document("host", "rabbit.internal"));
+	}
+
+	/** The CA certificate is not a secret, so a read gives it back without the mask. */
+	@Test
+	void patchGivesTheCaCertificateBackAsItsTextWhenItIsAPemText(@TempDir Path directory) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String certificate = new TestCa(directory).certificate();
+
+		MvcTestResult change = SettingsRequests.change(mvc, admin,
+				SettingsRequests.changeBody(CA_CERTIFICATE, JSON.writeValueAsString(certificate)));
+
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(valuePath(CA_CERTIFICATE)).isEqualTo(certificate);
+		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(valuePath(CA_CERTIFICATE))
+			.isEqualTo(certificate);
+	}
+
+	@Test
+	void patchGivesInvalidSettingsWhenTheCaCertificateIsNoCertificate() {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				SettingsRequests.changeBody(CA_CERTIFICATE, "\"/etc/ssl/ca.pem\""));
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo(CA_CERTIFICATE);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
 	}
 
 	@Test

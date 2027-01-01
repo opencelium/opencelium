@@ -35,6 +35,8 @@ The feature declares the settings of the broker connection. They have no effect 
 |---|---|---|---|
 | `broker.host` | The host name or the IP address of the AMQP broker | No value | A host name or an IP address |
 | `broker.port` | The port of the AMQP broker | No value: `5671` with TLS, `5672` without TLS | A number from 1 to 65535 |
+| `broker.tls` | Core uses TLS to the AMQP broker | `true` | `true` or `false` |
+| `broker.ca-certificate` | The CA certificate of the company, as PEM text. It is not a secret | No value: the CA certificates of Java | 1 or more X.509 certificates as PEM text, with no other text and no private key, 65,536 characters or less |
 | `broker.virtual-host` | The virtual host of the AMQP broker | `/` | 1 to 255 characters without a control character |
 | `broker.username` | The username of core on the AMQP broker | No value | 1 to 255 characters without a control character |
 | `broker.password` | The password of core on the AMQP broker, a secret setting | No value | 1 to 255 characters without a control character, and not `****` (SS-08) |
@@ -65,7 +67,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   2. A setting group whose value is not a JSON object gives the problem `invalid-value`. This includes the value `null`. Thus a change cannot reset a full setting group.
   3. The error names a setting of a group by its setting key, for example `broker.port`.
   4. A text or a secret with half of a surrogate pair gives the problem `invalid-value`, because the database cannot keep it.
-  5. `broker.host` and `broker.port` are the address of the broker password (WKR-09 of the [workers spec](../workers/spec.md)). If core keeps a broker password, a change of this address must also give `broker.password`. If it does not, `broker.password` gets the problem `invalid-value`. Only a reset of `broker.host` does not need the password.
+  5. `broker.host`, `broker.port` and `broker.tls` are the address of the broker password (WKR-09 of the [workers spec](../workers/spec.md)). If core keeps a broker password, a change of this address must also give `broker.password`. If it does not, `broker.password` gets the problem `invalid-value`. Only a reset of `broker.host` does not need the password.
   6. If another change of the broker password or of its address is saved during a change of the address, core changes nothing. The response has the status code 409 with the error code `settings-changed`, also for a reset.
 - **SS-04** Given a setting with a database value, when an admin resets the setting, then core must delete that value. To reset a setting, the request gives the JSON value `null` for the setting in its setting group, for example `{"broker": {"port": null}}`. The next read returns the default. For a secret setting, core also deletes the ciphertext.
 - **SS-05** Given an OpenCelium user without the admin role, when the user sends a settings request, then core must refuse it. The response has the status code 403. A request without a valid session JWT gets the status code 401 (decision 19). Core reads the sender from the database for each settings request (decision 66). A deleted sender gets the status code 401. A locked sender and a sender without the stored role `ADMIN` get the status code 403.

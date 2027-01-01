@@ -111,7 +111,12 @@ final class SettingsService implements SettingReader {
 
 	@Override
 	public int integer(String key) {
-		return valueFor(key, SettingType.INTEGER, Number.class).orElseThrow(() -> withoutAValue(key)).intValue();
+		return optionalInteger(key).orElseThrow(() -> withoutAValue(key));
+	}
+
+	@Override
+	public Optional<Integer> optionalInteger(String key) {
+		return valueFor(key, SettingType.INTEGER, Number.class).map(Number::intValue);
 	}
 
 	@Override
@@ -121,7 +126,11 @@ final class SettingsService implements SettingReader {
 
 	@Override
 	public Optional<String> text(String key) {
-		return valueFor(key, SettingType.TEXT, String.class);
+		SettingType type = registry.definition(key)
+			.map(SettingDefinition::type)
+			.filter(SettingType.CERTIFICATE::equals)
+			.orElse(SettingType.TEXT);
+		return valueFor(key, type, String.class);
 	}
 
 	@Override
@@ -416,7 +425,7 @@ final class SettingsService implements SettingReader {
 		return switch (definition.type()) {
 			case SECRET -> referenceOf(before).stream().toList();
 			case LIST -> definition.list().removedSecrets(documentsIn(before), documentsIn(after));
-			case TEXT, INTEGER, HOST, BOOLEAN -> List.of();
+			case TEXT, INTEGER, HOST, BOOLEAN, CERTIFICATE -> List.of();
 		};
 	}
 
@@ -501,7 +510,7 @@ final class SettingsService implements SettingReader {
 		Object shown = switch (definition.type()) {
 			case SECRET -> MASK;
 			case LIST -> definition.list().masked(documentsIn(stored));
-			case TEXT, INTEGER, HOST, BOOLEAN -> stored;
+			case TEXT, INTEGER, HOST, BOOLEAN, CERTIFICATE -> stored;
 		};
 		return new SettingValue(definition.key(), shown, false);
 	}

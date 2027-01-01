@@ -5,6 +5,7 @@ import java.util.List;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.tenant.json.StoredJson;
 import io.opencelium.execution.request.ProxyAddress;
+import io.opencelium.execution.secrets.TlsContext;
 
 public enum SettingType {
 
@@ -19,6 +20,8 @@ public enum SettingType {
 
 	BOOLEAN,
 
+	CERTIFICATE,
+
 	LIST;
 
 	public boolean validate(Object value, int min, int max) {
@@ -28,6 +31,8 @@ public enum SettingType {
 			case INTEGER -> isWholeNumber(value) && inside(((Number) value).longValue(), min, max);
 			case HOST -> value instanceof String host && inside(host.length(), min, max) && ProxyAddress.isHost(host);
 			case BOOLEAN -> value instanceof Boolean;
+			case CERTIFICATE -> value instanceof String pem && inside(pem.length(), min, max)
+					&& !TlsContext.certificatesOf(pem).isEmpty();
 			case LIST -> value instanceof List<?> items && inside(items.size(), min, max);
 		};
 	}

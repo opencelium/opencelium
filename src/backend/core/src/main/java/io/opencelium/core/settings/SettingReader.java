@@ -20,8 +20,11 @@ public interface SettingReader {
 
 	int integer(String key);
 
+	Optional<Integer> optionalInteger(String key);
+
 	boolean truthValue(String key);
 
+	/** Also gives the PEM text of a setting with the type certificate. */
 	Optional<String> text(String key);
 
 	Optional<String> host(String key);

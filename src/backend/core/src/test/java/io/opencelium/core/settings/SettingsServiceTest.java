@@ -100,11 +100,11 @@ class SettingsServiceTest {
 
 	@Test
 	void changeRemovesTheFieldWhenTheNewValueIsTheDefault() {
-		settings.change(Map.of("broker", Map.of("host", "rabbit.internal", "port", 5673)));
+		settings.change(Map.of("broker", Map.of("host", "rabbit.internal", "virtual-host", "/oc")));
 
-		List<SettingValue> after = settings.change(Map.of("broker", Map.of("port", 5672)));
+		List<SettingValue> after = settings.change(Map.of("broker", Map.of("virtual-host", "/")));
 
-		assertThat(after).contains(new SettingValue("broker.port", 5672, true));
+		assertThat(after).contains(new SettingValue("broker.virtual-host", "/", true));
 		assertThat(broker()).isEqualTo(new Document("host", "rabbit.internal"));
 	}
 

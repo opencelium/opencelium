@@ -15,15 +15,20 @@ class BrokerSettings {
 
 	static final SettingDefinition HOST = new SettingDefinition("broker.host", SettingType.HOST, null, 1, 253);
 
-	static final SettingDefinition PORT = new SettingDefinition("broker.port", SettingType.INTEGER, 5672, 1, 65535);
+	static final SettingDefinition PORT = new SettingDefinition("broker.port", SettingType.INTEGER, null, 1, 65535);
 
 	static final SettingDefinition VIRTUAL_HOST = new SettingDefinition("broker.virtual-host", SettingType.TEXT, "/", 1,
 			255);
 
 	static final SettingDefinition USERNAME = new SettingDefinition("broker.username", SettingType.TEXT, null, 1, 255);
 
+	static final SettingDefinition TLS = new SettingDefinition("broker.tls", SettingType.BOOLEAN, true, 0, 0);
+
+	static final SettingDefinition CA_CERTIFICATE = new SettingDefinition("broker.ca-certificate",
+			SettingType.CERTIFICATE, null, 1, 64 * 1024);
+
 	static final SettingDefinition PASSWORD = new SettingDefinition("broker.password", SettingType.SECRET, null, 1, 255)
-			.withAddress(HOST.key(), PORT.key());
+			.withAddress(HOST.key(), PORT.key(), TLS.key());
 
 	@Bean
 	SettingDefinition brokerHostSetting() {
@@ -43,6 +48,16 @@ class BrokerSettings {
 	@Bean
 	SettingDefinition brokerUsernameSetting() {
 		return USERNAME;
+	}
+
+	@Bean
+	SettingDefinition brokerTlsSetting() {
+		return TLS;
+	}
+
+	@Bean
+	SettingDefinition brokerCaCertificateSetting() {
+		return CA_CERTIFICATE;
 	}
 
 	@Bean

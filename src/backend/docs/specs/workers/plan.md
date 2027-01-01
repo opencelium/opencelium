@@ -113,7 +113,7 @@ The **TLS relay** is a new fake in the test fixtures of `execution`. It stands b
 | With a value in `broker.host`, each run fails with `transport-not-available`. | The spec `workers-runs` changes this. The 2 features go into the same release. |
 | A false sender sends many heartbeats. | The queue holds 1,000 heartbeats or less, and core takes only a few at a time. |
 | The library uses the login `guest` when no username is set. | The connection always gives its own values, also empty ones. |
-| The host name check of the library is not on for each kind of TLS context. | The connection turns it on itself. Test WKR-07.1 fails without it. |
+| The host name check is a default of the library, and a new version can change it. | The connection turns the check on itself. Test WKR-07.1 fails when no check is on. |
 | RabbitMQ 4.3 refuses a queue that is not durable and not exclusive. | Each queue is durable or exclusive. |
 
 ## Definition of done

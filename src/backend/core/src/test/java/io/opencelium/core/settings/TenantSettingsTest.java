@@ -276,7 +276,7 @@ class TenantSettingsTest {
 
 		assertThat(change).hasStatus(HttpStatus.BAD_REQUEST);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
-		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isNull();
 		assertThat(read).bodyJson().extractingPath(valuePath(COLOUR)).isEqualTo(DEFAULT_COLOUR);
 		assertThat(mongo.getCollection("settings").countDocuments()).as("the installation settings").isZero();
 		assertThat(tenantDocuments()).as("the tenant documents").isEmpty();
