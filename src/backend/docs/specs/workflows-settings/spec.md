@@ -44,19 +44,17 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 
 A choice applies to each start that is not a test run: from a schedule, from a webhook and from an OpenCelium user. Without a choice, each of these starts uses `parallel`, because a workflow with a run of 10 minutes can start each 2 minutes.
 
-**The admin settings.** An admin changes them through the settings API. The first is a tenant setting, because each tenant has its own schedules (proxy spec). The 3 others are installation settings (settings-and-secrets spec):
+**The admin settings.** An admin changes them through the settings API. The first is a tenant setting, because each tenant has its own schedules (proxy spec). The 2 others are installation settings (settings-and-secrets spec):
 
 | Setting | Meaning | Default | Permitted |
 |---|---|---|---|
 | `workflows.time-zone` | The time zone of the tenant | No value: the time zone of the host of core | A zone name |
 | `runs.max-duration-hours` | The longest run time of each workflow | `24` | 1 or more, without an upper limit |
-| `runs.full-log-permitted` | A workflow can have a full log | `true` | `true`, `false` |
 | `runs.max-full-logs` | The largest `keepSuccessful`, and the largest `keepFailed` | `10` | 1 or more, without an upper limit |
 
-The names, the default `10` and the smallest values are assumptions (assumption). The 3 installation settings are the **admin limits**. They exist because a long run holds a place of the engine, and a full log uses the database. A choice is above an admin limit in these cases:
+The names, the default `10` and the smallest values are assumptions (assumption). The 2 installation settings are the **admin limits**. They exist because a long run holds a place of the engine, and a full log uses the database. A choice is above an admin limit when its number is larger than the limit. For the longest run time, 1 hour of the limit is 3,600 seconds.
 
-1. Its number is larger than the limit. For the longest run time, 1 hour of the limit is 3,600 seconds.
-2. `fullLog.enabled` is `true`, and `runs.full-log-permitted` is `false`.
+No admin setting forbids the full log. The reason: each OpenCelium user is responsible for the run logs of their own workflows.
 
 **A host without a zone name.** The time zone of a host can be only an offset, for example `GMT+01:00`. The default is then this offset, because with `UTC` a schedule is wrong by the full offset. A read shows it in `appliedSettings`.
 
@@ -65,7 +63,7 @@ The names, the default `10` and the smallest values are assumptions (assumption)
 - Core refuses a save with such a choice if the choice is new or changed.
 - An installation admin can lower a limit later. Core then keeps the stored choice, and the limit applies to the next run. A read, and a save without a change of that choice, give a warning (assumption: the save).
 - When the limit permits the choice again, the choice applies again.
-- The `message` of the error and of the warning has the setting key and the number of the limit, for example "24 hours". The reason: only an installation admin can read the limit in the settings API. For a full log that is not permitted, it has only the setting key.
+- The `message` of the error and of the warning has the setting key and the number of the limit, for example "24 hours". The reason: only an installation admin can read the limit in the settings API.
 - If a default is above an admin limit, the limit applies, without a warning.
 - With a workflow key, the check endpoint compares the choices with the stored workflow.
 
@@ -98,7 +96,7 @@ A read of a workflow with 1 choice:
 
 **Accepted risks.**
 
-- An OpenCelium user with `edit` and without `execute` on a connector can change each setting, and thus turn on the full log. That OpenCelium user then sees the requests and the responses of the next runs. The run log shows no secret, but a response can hold a credential that the external system shows. An installation admin can forbid the full log.
+- An OpenCelium user with `edit` and without `execute` on a connector can change each setting, and thus turn on the full log. That OpenCelium user then sees the requests and the responses of the next runs. The run log shows no secret, but a response can hold a credential that the external system shows. An admin has no setting that prevents this.
 - An OpenCelium user with `view` can see the admin limits and the time zone of the tenant, through `appliedSettings` and the warnings. Without a time zone of the tenant, it is the time zone of the host, also in the cloud mode. These values give no access.
 - 2 hosts of core can have different time zones. A read can then show another time zone than the next run uses, until an admin sets `workflows.time-zone`.
 - On a host with only an offset, a schedule can be wrong by 1 hour in the summer, until an admin sets `workflows.time-zone`.
@@ -131,8 +129,6 @@ A read of a workflow with 1 choice:
   1. The stored choice stays the same.
   2. A change of only the workflow name gets 200, with the warning.
   3. After a higher limit, the read gives no warning.
-- **WFS-05** Given no permitted full log, when the owner sets `fullLog.enabled` to `true`, then core must refuse the workflow.
-  1. A stored `true` gives a warning in a read.
 
 ### The access
 
@@ -143,7 +139,7 @@ A read of a workflow with 1 choice:
 
 ### The admin settings
 
-- **WFS-07** Given a new installation, when an admin reads the settings, then the 4 settings must have their defaults.
+- **WFS-07** Given a new installation, when an admin reads the settings, then the 3 settings must have their defaults.
   1. `workflows.time-zone` is `null`.
 - **WFS-08** Given a zone name, when a tenant admin sets `workflows.time-zone`, then a read must give that zone name.
   1. An offset gets 400.

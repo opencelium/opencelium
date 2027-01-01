@@ -35,7 +35,6 @@ public class AppliedSettingsService {
 	public AdminSettings adminSettings() {
 		return new AdminSettings(timeZoneOfTenant(),
 				settings.integer(AdminSettings.MAX_DURATION_HOURS),
-				settings.truthValue(AdminSettings.FULL_LOG_PERMITTED),
 				settings.integer(AdminSettings.MAX_FULL_LOGS));
 	}
 
@@ -71,7 +70,7 @@ public class AppliedSettingsService {
 	}
 
 	private static AppliedSettings.FullLog fullLog(WorkflowSettings.FullLog choices, AdminSettings admin) {
-		return new AppliedSettings.FullLog(admin.fullLogPermitted() && Boolean.TRUE.equals(choices.enabled()),
+		return new AppliedSettings.FullLog(Boolean.TRUE.equals(choices.enabled()),
 				numberOfLogs(choices.keepSuccessful(), DEFAULT_KEEP_SUCCESSFUL, admin.maxFullLogs()),
 				numberOfLogs(choices.keepFailed(), DEFAULT_KEEP_FAILED, admin.maxFullLogs()));
 	}

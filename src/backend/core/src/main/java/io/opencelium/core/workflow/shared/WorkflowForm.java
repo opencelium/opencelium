@@ -26,8 +26,8 @@ public record WorkflowForm(
 
 	@Schema(name = "WorkflowSettings", description = "The settings of a workflow. Each field is a choice of the OpenCelium"
 			+ " user, and it is optional: without a choice, the default applies. A field with null is an error. An"
-			+ " installation admin sets a limit for the longest run time and for the full log. A new or changed choice above"
-			+ " an admin limit is an error, and a choice without a change gives only a warning.")
+			+ " installation admin sets a limit for the longest run time and for the number of full logs. A new or changed"
+			+ " choice above an admin limit is an error, and a choice without a change gives only a warning.")
 	record SettingsForm(
 			@Schema(description = "The time zone of the schedules and of the date functions: a name of the IANA time zone"
 					+ " database that the Java of core has, for example Europe/Berlin or UTC. The name is case-sensitive. An"
@@ -47,8 +47,7 @@ public record WorkflowForm(
 	@Schema(name = "WorkflowFullLog", description = "The choices for the full log, which has the requests and the responses"
 			+ " of a run. Each field is optional, and a field with null is an error.")
 	record FullLogForm(
-			@Schema(description = "With true, the run log keeps the requests and the responses. The setting"
-					+ " runs.full-log-permitted must permit it.") Boolean enabled,
+			@Schema(description = "With true, the run log keeps the requests and the responses.") Boolean enabled,
 			@Schema(description = "The number of full logs of successful runs that core keeps, a whole number up to the"
 					+ " setting runs.max-full-logs.", minimum = "0") Integer keepSuccessful,
 			@Schema(description = "The number of full logs of failed runs that core keeps, a whole number up to the setting"

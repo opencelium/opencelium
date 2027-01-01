@@ -29,15 +29,10 @@ class WorkflowSettingsConfig {
 				value -> value instanceof String text && ZoneName.isZoneName(text), SettingOwner.TENANT);
 	}
 
-	/** The owner of the 3 admin limits must stay the installation: in the cloud mode, they protect other tenants. */
+	/** The owner of the 2 admin limits must stay the installation: in the cloud mode, they protect other tenants. */
 	@Bean
 	SettingDefinition runMaxDurationSetting() {
 		return new SettingDefinition(AdminSettings.MAX_DURATION_HOURS, SettingType.INTEGER, 24, 1, Integer.MAX_VALUE);
-	}
-
-	@Bean
-	SettingDefinition runFullLogPermittedSetting() {
-		return new SettingDefinition(AdminSettings.FULL_LOG_PERMITTED, SettingType.BOOLEAN, true, 0, 0);
 	}
 
 	@Bean
