@@ -94,6 +94,7 @@ If the worker is `not-reachable` for 5 minutes, the run shows `stopped` ([workfl
 - After an upgrade of core only, the open runs on the workers show no change. They fail after the longest downtime.
 - A job message can wait for a stopped worker until its latest start time, with old data.
 - Each worker counts the limits of a connector for its own requests only (connectors-limits spec).
+- Core does not know which external systems a worker can reach. Each worker must reach all external systems of the installation. If a worker cannot reach a system, a run on it can fail, and the same run on another worker can succeed.
 
 ## Acceptance criteria
 
