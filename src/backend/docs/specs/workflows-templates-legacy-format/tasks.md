@@ -14,19 +14,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
 - **Criteria:** WTL-02.3, WTL-03 for a part that a save refuses, WTL-04, WTL-06. **Status:** done
 
 ## Task 3: feat(core): convert the references of an old template file
-- **Criteria:** WTL-07
-- **Read:** plan: Test strategy (WTL-07, the size and the time), Risks, decision 5; architecture: 3.3, 3.4, decisions 61, 65, 68, 69
-- **Function:** A value with an old reference reads the same value in the new workflow, also in a LOOP and from a webhook. A `for` LOOP goes through its list. Until task 4, the field of each field binding has a stop script.
-- **Tests:** `OldReferenceTest`, `ReferenceConversionTest`, `LoopReferenceTest`, `WebhookReferenceTest`, `ConversionSizeTest`, `OldTemplateConversionTest` (unit); `LegacyTemplateRunIntegrationTest`, `LegacyTemplateLogTest` (full application)
-- **Hand test:**
-  1. Write an old template file with 2 methods. Method 1 reads a list, and method 2 is in a `for` LOOP.
-  2. Put a reference to `id` of the list element into the URL of method 2.
-  3. Upload the file, make a workflow from it, and start the workflow.
-  4. Change the color in the reference to an unknown color, and upload the file with another name.
-  5. The server gets 1 request for each `id`. The second upload has a stop script at the reference.
-- **Size:** approximately 550 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** WTL-07. **Status:** done
 
 ## Task 4: feat(core): convert the field bindings of an old template file
 - **Criteria:** WTL-02.4, WTL-08, WTL-09

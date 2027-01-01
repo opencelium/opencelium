@@ -20,9 +20,9 @@ class OldQueryTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("queries")
-	void pairsOfGivesTheDecodedNamesAndValuesInTheirOrderWhenTheQueryHasPairs(String rule, String query,
+	void streamOfGivesTheDecodedNamesAndValuesInTheirOrderWhenTheQueryHasPairs(String rule, String query,
 			List<Tuple> pairs) {
-		assertThat(OldQuery.pairsOf(query)).extracting(Pair::name, Pair::value).isEqualTo(pairs);
+		assertThat(OldQuery.streamOf(query)).extracting(Pair::name, OldQueryTest::decodedValueOf).isEqualTo(pairs);
 	}
 
 	static Stream<Arguments> queries() {
@@ -45,12 +45,12 @@ class OldQueryTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("textsThatStayEncoded")
-	void pairsOfKeepsTheFullTextEncodedWhenAPartOfItHasNoCorrectDecoding(String rule, String encoded) {
-		assertThat(OldQuery.pairsOf("q=" + encoded)).as("the value")
-			.extracting(Pair::name, Pair::value)
+	void streamOfKeepsTheFullTextEncodedWhenAPartOfItHasNoCorrectDecoding(String rule, String encoded) {
+		assertThat(OldQuery.streamOf("q=" + encoded)).as("the value")
+			.extracting(Pair::name, OldQueryTest::decodedValueOf)
 			.containsExactly(pair("q", encoded));
-		assertThat(OldQuery.pairsOf(encoded + "=5")).as("the name")
-			.extracting(Pair::name, Pair::value)
+		assertThat(OldQuery.streamOf(encoded + "=5")).as("the name")
+			.extracting(Pair::name, OldQueryTest::decodedValueOf)
 			.containsExactly(pair(encoded, "5"));
 	}
 
@@ -63,8 +63,8 @@ class OldQueryTest {
 	}
 
 	@Test
-	void pairsOfGivesNoPairWhenTheQueryIsEmpty() {
-		assertThat(OldQuery.pairsOf("")).isEmpty();
+	void streamOfGivesNoPairWhenTheQueryIsEmpty() {
+		assertThat(OldQuery.streamOf("")).isEmpty();
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -75,15 +75,19 @@ class OldQueryTest {
 			note=a=b%3D      | a=b%3D
 			note             | ``
 			""")
-	void pairsOfGivesTheOldValueAsTheUrlHasItWhenThePairHasAnEncodedValueOrNone(String query, String oldValue) {
-		assertThat(OldQuery.pairsOf(query)).extracting(Pair::oldValue).containsExactly(oldValue);
+	void streamOfGivesTheOldValueAsTheUrlHasItWhenThePairHasAnEncodedValueOrNone(String query, String oldValue) {
+		assertThat(OldQuery.streamOf(query)).extracting(Pair::oldValue).containsExactly(oldValue);
 	}
 
 	/// A query can have a credential, and a log line can show the text of a record.
 	@Test
-	void pairsOfGivesPairsWithoutTheirTextsInTheirTextFormWhenTheQueryHasValues() {
-		assertThat(OldQuery.pairsOf("name4711=value%204711").toString()).doesNotContain("name4711", "value 4711",
+	void streamOfGivesPairsWithoutTheirTextsInTheirTextFormWhenTheQueryHasValues() {
+		assertThat(OldQuery.streamOf("name4711=value%204711").toList().toString()).doesNotContain("name4711", "value 4711",
 				"value%204711");
+	}
+
+	private static String decodedValueOf(Pair pair) {
+		return OldQuery.decodedOrOld(pair.oldValue());
 	}
 
 	private static Tuple pair(String name, String value) {

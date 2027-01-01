@@ -130,6 +130,38 @@ class ConversionSizeTest {
 		assertIsTheTitle("{#tickets_read_1.rs.body.$.a}".repeat(330_000), converted);
 	}
 
+	/// A selector with the letter becomes 6 times as long. A selector with a number shows the work without this growth.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "#FFCFB5.(response).body.$.a<selectors>", "{{global.a<selectors>}}", "${a<selectors>}" })
+	void convertDoesNotMakeTheLongPathWhen1ReferenceGrows(String reference) {
+		WorkflowBody withNumbers = ConvertedTemplate
+			.bodyOf(withAReferenceInALoop(reference.replace("<selectors>", "[1]".repeat(1_000_000))));
+		WorkflowBody withLetters = ConvertedTemplate
+			.bodyOf(withAReferenceInALoop(reference.replace("<selectors>", "[i]".repeat(1_000_000))));
+
+		Measured numbers = convert(withNumbers);
+		Measured letters = convert(withLetters);
+
+		assertThat(letters.result()).isInstanceOf(OldTemplateResult.Converted.class);
+		assertThat(letters.allocatedBytes()).as("the bytes that the conversion of the letters allocates")
+			.isLessThan(numbers.allocatedBytes() * 3 / 2);
+	}
+
+	/// A comparison of the letters for each reference needs more than 20 seconds.
+	@Test
+	@Timeout(10)
+	void convertGivesEachReferenceInTimeWhen2LoopsHaveTheSameVeryLongLetter() {
+		String letter = "i".repeat(2_000_000);
+		ObjectNode reader = method("2_0", "objects.make");
+		((ObjectNode) reader.at("/request/body/fields")).put("title", "{%#1.(response).status%}".repeat(200_000));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(
+				method("0", "tickets.read").put("color", "#FFCFB5"), loop("1").put("iterator", letter),
+				method("1_0", "a").put("color", "#1"), loop("2").put("iterator", letter), reader));
+
+		assertIsTheTitle("{#a_1[{#loop_2.index}].rs.status?}".repeat(200_000), converted);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{%", "{{", "${" })
 	void convertKeepsTheTextInTimeWhenVeryManyReferencesInItHaveNoEnd(String opening) {
@@ -155,6 +187,12 @@ class ConversionSizeTest {
 		long before = threads.getCurrentThreadAllocatedBytes();
 		OldTemplateResult result = OldTemplateConverter.convert(file);
 		return new Measured(result, threads.getCurrentThreadAllocatedBytes() - before);
+	}
+
+	private static ObjectNode withAReferenceInALoop(String reference) {
+		ObjectNode reader = method("1_0", "objects.make");
+		((ObjectNode) reader.at("/request/body/fields")).put("title", reference);
+		return withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), loop("1"), reader);
 	}
 
 	private static List<ObjectNode> loopsInEachOther(String index) {

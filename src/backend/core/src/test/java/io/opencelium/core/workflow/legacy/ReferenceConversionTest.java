@@ -256,6 +256,47 @@ class ReferenceConversionTest {
 		assertThat(converted.stopScripts()).isEmpty();
 	}
 
+	/// The old engine fills the URL, and the text is decoded after that.
+	@Test
+	void convertDecodesTheTextsAroundTheReferencesWhenAValueOfTheQueryIsPercentEncoded() {
+		ObjectNode reader = withEndpoint(method("1", "objects.make"), "{url}/tickets"
+				+ "?filter=active%3Dtrue%5Eid%3D{%#FFCFB5.(response).body.$.id%}"
+				+ "%5Eowner%3D{%#FFCFB5.(response).body.$.owner%}%5Estate%3Dopen"
+				+ "&share=100%{%#FFCFB5.(response).body.$.share%}");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), reader));
+
+		assertThat(ConvertedTemplate.objectOf(converted.requestOf(READER).get("query")))
+			.containsEntry("filter", "active=true^id={#tickets_read_1.rs.body.$.id}"
+					+ "^owner={#tickets_read_1.rs.body.$.owner}^state=open")
+			.containsEntry("share", "100%{#tickets_read_1.rs.body.$.share}");
+		assertThat(converted.stopScripts()).isEmpty();
+	}
+
+	/// Only `@{x}` is a paging value. An `@` before a reference is a part of the text, for example of an address.
+	@Test
+	void convertKeepsTheAtSignWhenAReferenceFollowsIt() {
+		String byColor = "user@{%#FFCFB5.(response).body.$.domain%}";
+		String byVariable = "user@{{global.mail.domain}}";
+		ObjectNode reader = withFields(withHeader(withEndpoint(method("1", "objects.make"),
+				"{url}/users/" + byColor + "/" + byVariable + "?to=" + byColor + "&from=" + byVariable),
+				"{ \"X-To\": \"" + byColor + "\", \"X-From\": \"" + byVariable + "\" }"),
+				"{ \"to\": \"" + byColor + "\", \"from\": \"" + byVariable + "\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), reader));
+
+		assertThat(converted.node(READER)).containsEntry("url",
+				"{url}/users/user@{#tickets_read_1.rs.body.$.domain}/user@{#global.mail.$.domain}");
+		assertThat(converted.requestOf(READER)).isEqualTo(WorkflowRequests.fieldsOf("""
+				{ "query": { "to": "user@{#tickets_read_1.rs.body.$.domain}", "from": "user@{#global.mail.$.domain}" },
+				  "header": { "X-To": "user@{#tickets_read_1.rs.body.$.domain}",
+				              "X-From": "user@{#global.mail.$.domain}" },
+				  "body": { "to": "user@{#tickets_read_1.rs.body.$.domain}", "from": "user@{#global.mail.$.domain}" } }
+				"""));
+		assertThat(converted.stopScripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
 	private static ObjectNode tickets() {
 		return method("0", "tickets.read").put("color", COLOR);
 	}

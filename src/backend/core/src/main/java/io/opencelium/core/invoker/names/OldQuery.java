@@ -2,7 +2,6 @@ package io.opencelium.core.invoker.names;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -56,12 +55,8 @@ public final class OldQuery {
 		return -1;
 	}
 
-	/// `query` is the text after the question mark. A name can occur more than 1 time.
-	public static List<Pair> pairsOf(String query) {
-		return streamOf(query).toList();
-	}
-
-	/// The pairs of {@link #pairsOf}, 1 at a time, for a caller that stops at a size limit.
+	/// `query` is the text after the question mark. A name can occur more than 1 time. A stream, so that a caller can
+	/// stop at a size limit.
 	public static Stream<Pair> streamOf(String query) {
 		return Stream.iterate(0, start -> start <= query.length(), start -> endOfPair(query, start) + 1)
 			.map(start -> query.substring(start, endOfPair(query, start)))
@@ -96,17 +91,17 @@ public final class OldQuery {
 		int equals = pair.indexOf(EQUALS);
 		String name = equals < 0 ? pair : pair.substring(0, equals);
 		String value = equals < 0 ? "" : pair.substring(equals + 1);
-		return new Pair(decodedOrOld(name), decodedOrOld(value), value);
+		return new Pair(decodedOrOld(name), value);
 	}
 
-	private static String decodedOrOld(String old) {
+	public static String decodedOrOld(String old) {
 		String decoded = decoded(old);
 		return decoded != null ? decoded : old;
 	}
 
-	/// `oldValue` is the value as the URL has it, without a decoding: only it shows if a brace was encoded. The 2 values
-	/// are empty for a pair without an equals sign.
-	public record Pair(String name, String value, String oldValue) {
+	/// `oldValue` is the value as the URL has it, without a decoding: only it shows if a brace was encoded. It is empty
+	/// for a pair without an equals sign.
+	public record Pair(String name, String oldValue) {
 
 		/// Without the texts, which can be a credential.
 		@Override

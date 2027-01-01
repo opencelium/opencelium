@@ -65,7 +65,10 @@ final class RefusedParts {
 				}
 			}
 		}
-		content.nodes().keySet().removeAll(removedNodes);
+		removedNodes.forEach(alias -> {
+			content.size().remove(alias);
+			content.size().remove(content.nodes().remove(alias));
+		});
 		draft.put(WorkflowRules.ORDER,
 				orderWith((List<?>) draft.get(WorkflowRules.ORDER), scriptsBefore, removedNodes));
 	}
@@ -93,21 +96,26 @@ final class RefusedParts {
 		return changed;
 	}
 
-	@SuppressWarnings("unchecked") // The converter made each object and each list of a node, and each one can change.
-	private static void replace(Map<String, Object> node, List<String> steps, Object script) {
+	/// The replaced value leaves the count of the size, so that a repaired part does not count 2 times.
+	@SuppressWarnings("unchecked") // Each object and each list around a place is of the converter, and it can change.
+	private void replace(Map<String, Object> node, List<String> steps, Object script) {
 		String last = steps.getLast();
 		Object parent = parentOf(node, steps);
 		if (parent instanceof Map<?, ?> object && object.containsKey(last)) {
-			((Map<String, Object>) object).put(last, script);
+			content.size().remove(((Map<String, Object>) object).put(last, script));
+			content.size().add(script);
 		}
 		else if (parent instanceof List<?> list) {
-			((List<Object>) list).set(Integer.parseInt(last), script);
+			content.size().remove(((List<Object>) list).set(Integer.parseInt(last), script));
+			content.size().add(script);
 		}
 	}
 
-	private static void remove(Map<String, Object> node, List<String> steps) {
-		if (parentOf(node, steps) instanceof Map<?, ?> object) {
-			object.remove(steps.getLast());
+	private void remove(Map<String, Object> node, List<String> steps) {
+		String last = steps.getLast();
+		if (parentOf(node, steps) instanceof Map<?, ?> object && object.containsKey(last)) {
+			content.size().remove(last);
+			content.size().remove(object.remove(last));
 		}
 	}
 

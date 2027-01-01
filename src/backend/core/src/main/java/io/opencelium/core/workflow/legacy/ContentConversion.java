@@ -58,10 +58,19 @@ final class ContentConversion {
 
 	private final Aliases aliases = new Aliases();
 
+	private final ResultSize size = new ResultSize();
+
 	private final FieldBindings bindings;
 
-	ContentConversion(FieldBindings bindings) {
+	private final StepScopes scopes;
+
+	ContentConversion(FieldBindings bindings, StepScopes scopes) {
 		this.bindings = bindings;
+		this.scopes = scopes;
+	}
+
+	ResultSize size() {
+		return size;
 	}
 
 	List<Object> orderOf(List<OldStep> steps) {
@@ -108,7 +117,7 @@ final class ContentConversion {
 		String alias = aliases.claim(NodeType.SCRIPT.text());
 		Map<String, Object> node = nodeOf(NodeType.SCRIPT);
 		node.put(StopScript.CODE, StopScript.code(cause, null));
-		nodes.put(alias, node);
+		keep(alias, node);
 		return alias;
 	}
 
@@ -153,15 +162,19 @@ final class ContentConversion {
 		Map<String, Object> node = nodeOf(type);
 		String label = step.fields().get("label") instanceof String text && !text.isEmpty() ? text : oldName;
 		node.put(NAME, TextCut.cut(label, WorkflowRules.NODE_NAME_MAX_LENGTH));
-		Map<?, ?> old = step.fields().get("request") instanceof Map<?, ?> object ? object : Map.of();
-		RequestConversion request = new RequestConversion(old, bindings.targetOf(step),
-				part -> removedParts.partRemoved(alias, part));
-		request.writeTo(node);
 		if (type == NodeType.OPERATION) {
 			node.put(WorkflowRules.CONNECTOR, placeOf(step));
 			node.put(OPERATION, id);
 		}
-		nodes.put(alias, node);
+		keep(alias, node);
+		Map<?, ?> old = step.fields().get("request") instanceof Map<?, ?> object ? object : Map.of();
+		RequestConversion request = new RequestConversion(old, bindings.targetOf(step),
+				part -> removedParts.partRemoved(alias, part), new ReferenceConversion(scopes, size));
+		request.writeTo(node);
+		// A stop script replaces a node without one of the 2 fields, so no reference can read it.
+		if (node.containsKey(RequestConversion.METHOD) && node.containsKey(RequestConversion.URL)) {
+			scopes.converted(step, alias);
+		}
 		if (request.removedAFilledName()) {
 			addStopScriptBefore(alias, "a query name with a reference or a placeholder")
 				.ifPresent(script -> order.add(entryOf(script)));
@@ -171,28 +184,44 @@ final class ContentConversion {
 	}
 
 	private String condition(OldStep step, List<Object> order) {
-		String alias = block(step, NodeType.IF, CONDITION, "a condition");
+		String alias = aliases.claim(NodeType.IF.text());
+		block(alias, NodeType.IF, CONDITION, StopScript.field("a condition", step.fields().get("expression")));
 		Map<String, Object> entry = entryOf(alias);
-		entry.put(THEN, orderOf(step.steps()));
+		entry.put(THEN, orderInside(step, alias));
 		entry.put(ELSE, List.of());
 		order.add(entry);
 		return alias;
 	}
 
 	private String loop(OldStep step, List<Object> order) {
-		String alias = block(step, NodeType.LOOP, ITEMS, "the items of a loop");
+		String alias = aliases.claim(NodeType.LOOP.text());
+		// Before the LOOP is entered: its items are read outside its rounds.
+		String items = new ReferenceConversion(scopes, size).itemsOf(step);
+		block(alias, NodeType.LOOP, ITEMS, items != null ? items
+				: StopScript.field("the items of a loop", step.fields().get("expression")));
 		Map<String, Object> entry = entryOf(alias);
-		entry.put(BODY, orderOf(step.steps()));
+		entry.put(BODY, orderInside(step, alias));
 		order.add(entry);
 		return alias;
 	}
 
-	private String block(OldStep step, NodeType type, String field, String cause) {
-		String alias = aliases.claim(type.text());
+	private void block(String alias, NodeType type, String field, Object value) {
 		Map<String, Object> node = nodeOf(type);
-		node.put(field, StopScript.field(cause, step.fields().get("expression")));
-		nodes.put(alias, node);
-		return alias;
+		node.put(field, value);
+		keep(alias, node);
+	}
+
+	private List<Object> orderInside(OldStep block, String alias) {
+		scopes.enter(block, alias);
+		List<Object> order = orderOf(block.steps());
+		scopes.leave();
+		return order;
+	}
+
+	/// Counts the node as it is now: the request of a method counts its own values.
+	private void keep(String alias, Map<String, Object> node) {
+		size.add(node);
+		nodes.put(size.add(alias), node);
 	}
 
 	private String stopScript(String cause, List<Object> order) {

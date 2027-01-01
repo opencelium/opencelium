@@ -114,4 +114,20 @@ class WebhookReferenceTest {
 				Map.of("$oc_expr", "{#webhook.body.$.ticket.id}"));
 	}
 
+	/// A path of a workflow has 500 characters or less, with its start `body.$`. So only a save refuses the shorter name.
+	@ParameterizedTest(name = "{0} characters")
+	@ValueSource(ints = { 495, 600 })
+	void convertGivesAStopScriptWhenTheNameOfTheWebhookValueIsTooLong(int length) {
+		String tooLong = "${" + "a".repeat(length) + ":string}";
+		ObjectNode method = withFields(withEndpoint(method("0", "tickets.make"), "{url}/tickets?id=" + tooLong),
+				"{ \"title\": \"" + tooLong + "\", \"ids\": [ \"" + tooLong + "\" ], \"id\": \"${ticket.id}\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(NODE + "/request/query/id", NODE + "/request/body/title",
+				NODE + "/request/body/ids/0");
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id",
+				Map.of("$oc_expr", "{#webhook.body.$.ticket.id}"));
+	}
+
 }

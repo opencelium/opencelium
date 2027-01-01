@@ -26,7 +26,7 @@ import com.jayway.jsonpath.internal.path.PropertyPathToken;
 public record InvokerPath(PathSource source, String jsonPath) implements Comparable<InvokerPath> {
 
 	/** The reader of Jayway can overflow the stack with a longer path, so the constructor examines the length first. */
-	private static final int MAX_LENGTH = 500;
+	public static final int MAX_LENGTH = 500;
 
 	private static final String ROOT = "$";
 

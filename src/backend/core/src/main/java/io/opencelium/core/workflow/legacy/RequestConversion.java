@@ -2,8 +2,10 @@ package io.opencelium.core.workflow.legacy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -13,15 +15,17 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.core.invoker.names.OldQuery;
+import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.RequestUrl;
 
 /// Converts the old request of 1 method into the fields `method`, `url` and `request` of its node. 1 object is for 1
 /// method.
 final class RequestConversion {
 
-	private static final String METHOD = "method";
+	static final String METHOD = "method";
 
-	private static final String URL = "url";
+	static final String URL = "url";
 
 	private static final String REQUEST = "request";
 
@@ -41,20 +45,27 @@ final class RequestConversion {
 
 	private final Consumer<List<String>> removedParts;
 
+	private final ReferenceConversion references;
+
+	private final ResultSize size;
+
 	private final Map<String, Object> request = new LinkedHashMap<>();
 
 	private boolean removedAFilledName;
 
 	/// `removedParts` gets the path below the node of each removed part. The list is correct only during the call.
-	RequestConversion(Map<?, ?> old, FieldBindings.@Nullable Target bound, Consumer<List<String>> removedParts) {
+	RequestConversion(Map<?, ?> old, FieldBindings.@Nullable Target bound, Consumer<List<String>> removedParts,
+			ReferenceConversion references) {
 		this.old = old;
 		this.bound = bound;
 		this.removedParts = removedParts;
+		this.references = references;
+		this.size = references.size();
 	}
 
 	void writeTo(Map<String, Object> node) {
 		if (old.get(METHOD) instanceof String method) {
-			node.put(METHOD, method);
+			node.put(METHOD, size.add(method));
 		}
 		urlAndQuery(node);
 		header();
@@ -72,27 +83,25 @@ final class RequestConversion {
 	private void urlAndQuery(Map<String, Object> node) {
 		Object endpoint = old.get("endpoint");
 		if (endpoint instanceof Map<?, ?> object && ValueConversion.isMarked(object)) {
-			node.put(URL, StopScript.field(StopScript.MARKED_VALUE, null));
+			node.put(URL, size.add(StopScript.field(StopScript.MARKED_VALUE, null)));
 		}
 		else if (endpoint instanceof String text) {
 			String url = text.strip();
 			int queryStart = OldQuery.startOf(url);
-			node.put(URL, urlOf(queryStart < 0 ? url : url.substring(0, queryStart)));
+			node.put(URL, size.add(urlOf(queryStart < 0 ? url : url.substring(0, queryStart))));
 			if (queryStart >= 0) {
 				query(url.substring(queryStart + 1));
 			}
 		}
 	}
 
-	private static Object urlOf(String address) {
-		if (OldReference.foundIn(address) != OldReference.Found.NONE) {
-			return StopScript.field(StopScript.A_REFERENCE, null);
-		}
+	private Object urlOf(String address) {
 		// No part of a path can be removed, because the request would go to another URL.
 		if (ValueConversion.isPaging(address)) {
 			return StopScript.field("a paging value in the path of the URL", null);
 		}
-		return withEscapedColons(ValueConversion.escaped(address));
+		String url = references.textOf(address, true);
+		return url != null ? withEscapedColons(url) : StopScript.ofAReference(address);
 	}
 
 	/// A colon in the path starts a path parameter, but not in braces.
@@ -103,8 +112,11 @@ final class RequestConversion {
 			char character = url.charAt(i);
 			int end = i + 1;
 			if (character == '{') {
-				int close = url.indexOf('}', i);
-				end = close < 0 ? url.length() : close + 1;
+				// A reference can have braces in it, and a name with a colon.
+				boolean reference = url.startsWith(WorkflowRules.REFERENCE_START, i)
+						&& !url.startsWith(WorkflowRules.ESCAPED_REFERENCE_START, i);
+				int after = reference ? WorkflowReference.endOf(url, i) : url.indexOf('}', i) + 1;
+				end = after <= 0 ? url.length() : after;
 			}
 			else if (character == ':') {
 				escaped.append('\\');
@@ -116,46 +128,71 @@ final class RequestConversion {
 	}
 
 	private void query(String text) {
-		Map<String, List<OldQuery.Pair>> parameters = OldQuery.pairsOf(text)
-			.stream()
-			.collect(Collectors.groupingBy(OldQuery.Pair::name, LinkedHashMap::new, Collectors.toList()));
-		Map<String, Object> query = new LinkedHashMap<>();
-		parameters.forEach((name, pairs) -> {
-			if (ValueConversion.isPaging(name)) {
-				removed(QUERY, name);
-				return;
-			}
-			// The old engine filled the full URL, but a run sends a name as it is.
-			if (OldReference.foundIn(name) != OldReference.Found.NONE
-					|| !PlaceholderText.positionsIn(name).isEmpty()) {
+		Set<String> paged = namesWithAPagingValue(text);
+		paged.forEach(name -> removed(QUERY, name));
+		Map<String, List<Object>> parameters = new LinkedHashMap<>();
+		// 1 pair at a time, so that a query whose values grow too large stops early.
+		OldQuery.streamOf(text).filter(pair -> !paged.contains(pair.name())).forEach(pair -> {
+			if (isFilled(pair.name())) {
 				removedAFilledName = true;
 				return;
 			}
-			List<Object> values = pairs.stream()
-				.map(RequestConversion::queryValueOf)
-				.collect(Collectors.toCollection(ArrayList::new));
-			if (values.contains(ValueConversion.PAGING)) {
-				removed(QUERY, name);
-			}
-			else {
-				query.put(name, values.size() == 1 ? values.getFirst() : values);
-			}
+			parameters.computeIfAbsent(pair.name(), name -> {
+				size.add(name);
+				return new ArrayList<>();
+			}).add(queryValueOf(pair));
 		});
+		Map<String, Object> query = new LinkedHashMap<>();
+		parameters.forEach((name, values) -> query.put(name, values.size() == 1 ? values.getFirst() : values));
 		if (!query.isEmpty()) {
 			request.put(QUERY, query);
 		}
 	}
 
-	private static @Nullable Object queryValueOf(OldQuery.Pair pair) {
-		Object value = ValueConversion.whole(pair.value());
-		// The old engine sends the braces as a text. As a placeholder, they would send a value of the connector.
-		return value != ValueConversion.PAGING && hasAnEncodedPlaceholder(pair)
-				? StopScript.field("a text with an encoded brace", null) : value;
+	/// A paging value has an `@`, which a query can also have percent-encoded.
+	private static Set<String> namesWithAPagingValue(String query) {
+		if (query.indexOf('@') < 0 && query.indexOf('%') < 0) {
+			return Set.of();
+		}
+		return OldQuery.streamOf(query)
+			.filter(pair -> ValueConversion.isPaging(pair.name())
+					|| !isFilled(pair.name()) && ValueConversion.isPaging(valueOf(pair)))
+			.map(OldQuery.Pair::name)
+			.collect(Collectors.toCollection(LinkedHashSet::new));
 	}
 
-	private static boolean hasAnEncodedPlaceholder(OldQuery.Pair pair) {
-		Map<String, Long> old = countsOfPlaceholders(pair.oldValue());
-		return countsOfPlaceholders(pair.value()).entrySet()
+	/// The old engine filled the full URL, but a run sends a name as it is.
+	private static boolean isFilled(String name) {
+		return OldReference.foundIn(name) != OldReference.Found.NONE || !PlaceholderText.positionsIn(name).isEmpty();
+	}
+
+	private @Nullable Object queryValueOf(OldQuery.Pair pair) {
+		String value = valueOf(pair);
+		String cause = causeInTheEncoding(pair.oldValue(), value);
+		return cause == null ? ValueConversion.whole(value, references) : size.add(StopScript.field(cause, null));
+	}
+
+	/// The old engine fills the URL, and the text is decoded after that. A `{%` is no correct sequence, so a decoding
+	/// of the full value would keep the texts around it encoded.
+	private static String valueOf(OldQuery.Pair pair) {
+		return OldReference.withTextsAround(pair.oldValue(), OldQuery::decodedOrOld);
+	}
+
+	/// The old engine sends an encoded reference or brace as a text. In a workflow, it would give a value of the run or
+	/// of the connector.
+	private static @Nullable String causeInTheEncoding(String oldValue, String value) {
+		if (oldValue.indexOf('%') < 0) {
+			return null;
+		}
+		if (!OldReference.textsIn(value).equals(OldReference.textsIn(oldValue))) {
+			return "a percent-encoded reference";
+		}
+		return hasAnEncodedPlaceholder(oldValue, value) ? "a text with an encoded brace" : null;
+	}
+
+	private static boolean hasAnEncodedPlaceholder(String oldValue, String value) {
+		Map<String, Long> old = countsOfPlaceholders(oldValue);
+		return countsOfPlaceholders(value).entrySet()
 			.stream()
 			.anyMatch(placeholder -> placeholder.getValue() > old.getOrDefault(placeholder.getKey(), 0L));
 	}
@@ -173,19 +210,19 @@ final class RequestConversion {
 		if (header instanceof Map<?, ?> values && !ValueConversion.isMarked(values)) {
 			Map<String, Object> converted = new LinkedHashMap<>();
 			values.forEach((name, value) -> {
-				Object result = ValueConversion.whole(value);
+				Object result = ValueConversion.whole(value, references);
 				if (result == ValueConversion.PAGING) {
 					removed(HEADER, (String) name);
 				}
 				else {
-					converted.put((String) name, result);
+					converted.put(size.add((String) name), result);
 				}
 			});
 			request.put(HEADER, converted);
 		}
 		// A save refuses a script in place of all headers, so that no old text of this header stays.
 		else if (header != null) {
-			request.put(HEADER, StopScript.field("a header without a conversion rule", null));
+			request.put(HEADER, size.add(StopScript.field("a header without a conversion rule", null)));
 		}
 	}
 
@@ -197,21 +234,21 @@ final class RequestConversion {
 			}
 		}
 		else if (body != null) {
-			request.put(BODY, StopScript.field(BODY_WITHOUT_A_RULE, null));
+			request.put(BODY, size.add(StopScript.field(BODY_WITHOUT_A_RULE, null)));
 		}
 	}
 
 	private @Nullable Object converted(Map<?, ?> body) {
 		Object format = body.get("format");
-		if ("xml".equals(format)) {
-			return StopScript.field("an XML body", null);
+		if (OldStep.isXml(body)) {
+			return size.add(StopScript.field("an XML body", null));
 		}
 		Object type = body.get("type");
 		if ((type == null || "object".equals(type)) && body.get(FIELDS) instanceof Map<?, ?> fields
 				&& isFormatOfTheHeader(format)) {
-			return ValueConversion.fields(fields, bound, List.of(REQUEST, BODY), removedParts);
+			return ValueConversion.fields(fields, bound, List.of(REQUEST, BODY), removedParts, references);
 		}
-		return StopScript.field(BODY_WITHOUT_A_RULE, null);
+		return size.add(StopScript.field(BODY_WITHOUT_A_RULE, null));
 	}
 
 	/// The old header `Content-Type` and the format of the body must give the same format.

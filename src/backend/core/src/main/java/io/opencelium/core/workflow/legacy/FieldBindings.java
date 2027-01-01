@@ -1,8 +1,6 @@
 package io.opencelium.core.workflow.legacy;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -36,7 +34,7 @@ final class FieldBindings {
 		if (!(entries instanceof List<?> list)) {
 			throw new InvalidOldTemplateException(null);
 		}
-		Map<String, List<OldStep>> methods = methodsByColor(steps);
+		Map<String, List<OldStep>> methods = OldSteps.methodsByColor(steps);
 		list.forEach(binding -> bindings.add(binding, methods));
 		return bindings;
 	}
@@ -44,23 +42,6 @@ final class FieldBindings {
 	/// The targets in the body of the method, or `null` without one.
 	@Nullable Target targetOf(OldStep method) {
 		return targetsByMethod.get(method.fields());
-	}
-
-	private static Map<String, List<OldStep>> methodsByColor(List<OldStep> steps) {
-		Map<String, List<OldStep>> methods = new HashMap<>();
-		Deque<OldStep> rest = new ArrayDeque<>(steps);
-		while (!rest.isEmpty()) {
-			OldStep step = rest.pop();
-			rest.addAll(step.steps());
-			boolean isMethod = switch (step.kind()) {
-				case OPERATION, REQUEST, WEBHOOK, UNKNOWN_METHOD -> true;
-				case IF, LOOP, UNKNOWN_OPERATOR -> false;
-			};
-			if (isMethod && step.fields().get("color") instanceof String color) {
-				methods.computeIfAbsent(color, _ -> new ArrayList<>()).add(step);
-			}
-		}
-		return methods;
 	}
 
 	private void add(Object binding, Map<String, List<OldStep>> methods) {
@@ -167,7 +148,7 @@ final class FieldBindings {
 
 	/// -1 for a selector that is no number. A very long number is after the end of each list.
 	private static int numberOf(String selector) {
-		if (selector.isEmpty() || !selector.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
+		if (!OldPath.isNumber(selector)) {
 			return -1;
 		}
 		return selector.length() > MAX_DIGITS_OF_A_NUMBER ? Integer.MAX_VALUE : Integer.parseInt(selector);

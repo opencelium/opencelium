@@ -18,9 +18,9 @@ final class StopScript {
 
 	static final String CODE = "code";
 
-	static final String A_REFERENCE = "a reference";
-
 	static final String MARKED_VALUE = "a value with the key of a script or of an expression";
+
+	private static final String A_REFERENCE = "a reference";
 
 	private static final String COMMENT_START = "// ";
 
@@ -29,6 +29,11 @@ final class StopScript {
 
 	static Map<String, Object> field(String cause, @Nullable Object oldText) {
 		return Map.of(ScriptForm.KEY, Map.of(CODE, code(cause, oldText)));
+	}
+
+	/// A text around a reference can be a credential, so only a reference alone is a comment.
+	static Map<String, Object> ofAReference(String text) {
+		return field(A_REFERENCE, OldReference.foundIn(text) == OldReference.Found.ALONE ? text : null);
 	}
 
 	/// Give only an old expression or script as the old text: each other old text can be a credential.

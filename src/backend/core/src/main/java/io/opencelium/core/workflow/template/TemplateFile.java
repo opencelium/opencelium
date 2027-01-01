@@ -14,8 +14,6 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 
 record TemplateFile(String name, @Nullable String description, TemplateContent content) {
 
-	static final int MAX_BYTES = 10 * 1024 * 1024;
-
 	static boolean hasKnownFormat(WorkflowBody body) {
 		return Integer.valueOf(TemplateFileRules.KNOWN_FORMAT).equals(body.fields().get(TemplateFileRules.FORMAT));
 	}
@@ -47,7 +45,7 @@ record TemplateFile(String name, @Nullable String description, TemplateContent c
 	}
 
 	boolean isTooLarge() {
-		return JsonSize.isLargerThan(MAX_BYTES, toFields());
+		return JsonSize.isLargerThan(TemplateFileRules.MAX_BYTES, toFields());
 	}
 
 	/// Without the name and the description: a log line can show the text of a record.

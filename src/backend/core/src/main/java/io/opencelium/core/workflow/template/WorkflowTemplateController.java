@@ -46,6 +46,7 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.config.DownloadFileNames;
 import io.opencelium.core.config.IfMatch;
+import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.BodyResult;
@@ -118,7 +119,7 @@ class WorkflowTemplateController {
 	@ApiResponse(responseCode = "409", description = "workflow-template-name-in-use: the OpenCelium user has a workflow"
 			+ " template with the name. The comparison is not case-sensitive.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + WorkflowBody.MAX_BYTES
-			+ " bytes, or the template file of the workflow template is larger than " + TemplateFile.MAX_BYTES
+			+ " bytes, or the template file of the workflow template is larger than " + TemplateFileRules.MAX_BYTES
 			+ " bytes, or the workflow template is too large for the database.")
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
 			+ " application/json.")
@@ -164,7 +165,7 @@ class WorkflowTemplateController {
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key of the field workflow,"
 			+ " or the OpenCelium user has no access to it.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + WorkflowBody.MAX_BYTES
-			+ " bytes, or the template file is larger than " + TemplateFile.MAX_BYTES + " bytes.")
+			+ " bytes, or the template file is larger than " + TemplateFileRules.MAX_BYTES + " bytes.")
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
 			+ " application/json.")
 	@ApiResponse(responseCode = "500", description = "read-failed: the download ended with an unexpected error.")
@@ -202,7 +203,7 @@ class WorkflowTemplateController {
 					+ " for each stop script, and part-removed for each part that core removed. Core does not keep them. A"
 					+ " sender that was deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-					description = "The template file or the old template file, at most " + TemplateFile.MAX_BYTES
+					description = "The template file or the old template file, at most " + TemplateFileRules.MAX_BYTES
 							+ " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = TemplateFileForm.class))))
@@ -226,8 +227,8 @@ class WorkflowTemplateController {
 	@ApiResponse(responseCode = "409", description = "workflow-template-name-in-use: the OpenCelium user has a workflow"
 			+ " template with the name. The comparison is not case-sensitive.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body, or the template file of the workflow"
-			+ " template, is larger than " + TemplateFile.MAX_BYTES + " bytes, or the workflow template is too large for"
-			+ " the database.")
+			+ " template, is larger than " + TemplateFileRules.MAX_BYTES
+			+ " bytes, or the workflow template is too large for the database.")
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
 			+ " application/json.")
 	@ApiResponse(responseCode = "500", description = "make-failed: the upload ended with an unexpected error. Core can"
@@ -241,8 +242,8 @@ class WorkflowTemplateController {
 			@Parameter(hidden = true)
 			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		return answerTo("upload of a template file", WorkflowError.MAKE_FAILED, TemplateFile.MAX_BYTES, contentType,
-				contentLength, body, read -> responseOf(templates.upload(principal, read)));
+		return answerTo("upload of a template file", WorkflowError.MAKE_FAILED, TemplateFileRules.MAX_BYTES,
+				contentType, contentLength, body, read -> responseOf(templates.upload(principal, read)));
 	}
 
 	@InUserLine
@@ -422,8 +423,8 @@ class WorkflowTemplateController {
 	@ApiResponse(responseCode = "412", description = "revision-mismatch: the header If-Match is not the revision number of"
 			+ " the workflow template. Another write changed it, or the header is wrong. Read the workflow template again.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + WorkflowBody.MAX_BYTES
-			+ " bytes, or the template file of the changed workflow template is larger than " + TemplateFile.MAX_BYTES
-			+ " bytes.")
+			+ " bytes, or the template file of the changed workflow template is larger than "
+			+ TemplateFileRules.MAX_BYTES + " bytes.")
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
 			+ " application/json.")
 	@ApiResponse(responseCode = "428", description = "revision-required: the request has no header If-Match, or the header"
