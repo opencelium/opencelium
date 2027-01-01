@@ -96,7 +96,7 @@ class WorkflowCheckIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
-	/** Each test starts with the admin limits of a new installation: 24 hours, a permitted full log and 10 full logs. */
+	/** Each test starts with the admin limits of a new installation: 24 hours and 10 full logs. */
 	@BeforeEach
 	void removeTheAdminLimitsOfAnotherTest() {
 		mongo.getCollection("settings").deleteMany(new Document());
@@ -454,9 +454,8 @@ class WorkflowCheckIntegrationTest {
 
 	/** The make is a save, so the test compares its response with the response of the check endpoint. */
 	@Test
-	void checkGivesStatus200WithTheErrorsOfTheMakeAndKeepsNothingWhenEachSettingIsAboveItsAdminLimit() {
+	void checkGivesStatus200WithTheErrorsOfTheMakeAndKeepsNothingWhenEachNumberIsAboveItsAdminLimit() {
 		String sessionJwt = sessionJwtOfAMember();
-		SettingsRequests.set(mvc, "runs.full-log-permitted", "false");
 		ObjectNode workflow = WorkflowFixture.withSettings("""
 				{ "maxDurationSeconds": 90000, "fullLog": { "enabled": true, "keepSuccessful": 11, "keepFailed": 12 } }
 				""");
@@ -466,8 +465,8 @@ class WorkflowCheckIntegrationTest {
 
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).extracting(FINDING)
-			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/enabled"),
-					aboveTheLimit("fullLog/keepSuccessful"), aboveTheLimit("fullLog/keepFailed"));
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/keepSuccessful"),
+					aboveTheLimit("fullLog/keepFailed"));
 		assertThat(warningsOf(check)).as("the warnings").isEmpty();
 		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow.toString());
 		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
@@ -658,7 +657,7 @@ class WorkflowCheckIntegrationTest {
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body).exchange();
 	}
 
-	/** The finding of a setting above its admin limit, for example of {@code fullLog/enabled}. It has no alias. */
+	/** The finding of a setting above its admin limit, for example of {@code fullLog/keepFailed}. It has no alias. */
 	private static Tuple aboveTheLimit(String setting) {
 		return tuple(null, "/settings/" + setting, "above-admin-limit");
 	}
@@ -673,11 +672,17 @@ class WorkflowCheckIntegrationTest {
 		return JsonPath.read(LoginRequests.bodyOf(check), "$.warnings");
 	}
 
-	/** The number of documents of each collection of the database, by the name of the collection. */
+	/**
+	 * The number of documents of each collection of the database, by the name of the collection. Without the empty
+	 * collections: the work of core at its start can make one while the first test runs.
+	 */
 	private Map<String, Long> documentsOfEachCollection() {
 		Map<String, Long> counts = new TreeMap<>();
 		for (String collection : mongo.getCollectionNames()) {
-			counts.put(collection, mongo.getCollection(collection).countDocuments());
+			long count = mongo.getCollection(collection).countDocuments();
+			if (count > 0) {
+				counts.put(collection, count);
+			}
 		}
 		return counts;
 	}

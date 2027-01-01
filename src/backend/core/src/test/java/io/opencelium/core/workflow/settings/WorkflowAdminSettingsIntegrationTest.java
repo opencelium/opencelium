@@ -32,16 +32,15 @@ import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * An admin reads and changes the 4 admin settings of the workflows through the settings API:
+ * An admin reads and changes the 3 admin settings of the workflows through the settings API:
  * <ul>
  * <li>{@code workflows.time-zone}, the time zone of the tenant: a zone name, without a value by default. The value
  * {@code null} removes the zone name. An offset is no zone name.</li>
  * <li>{@code runs.max-duration-hours}, the longest run time of each workflow: 1 or more, with the default 24.</li>
- * <li>{@code runs.full-log-permitted}, a workflow can have a full log: {@code true} by default.</li>
  * <li>{@code runs.max-full-logs}, the largest number of full logs that a workflow keeps: 1 or more, with the default
  * 10.</li>
  * </ul>
- * The first is a setting of the tenant, and core keeps it in the tenant settings. The 3 others are settings of the
+ * The first is a setting of the tenant, and core keeps it in the tenant settings. The 2 others are settings of the
  * installation. Their largest number is 2,147,483,647, the end of the number type of a setting. In the self-host mode,
  * the default admin is the tenant admin and an installation admin.
  * <p>
@@ -102,7 +101,6 @@ class WorkflowAdminSettingsIntegrationTest {
 		assertThat(read).bodyJson().extractingPath("$.workflows").asMap().containsEntry("time-zone", null);
 		assertThat(read).bodyJson().extractingPath("$.runs").asMap()
 			.containsEntry("max-duration-hours", 24)
-			.containsEntry("full-log-permitted", true)
 			.containsEntry("max-full-logs", 10);
 	}
 
@@ -164,25 +162,31 @@ class WorkflowAdminSettingsIntegrationTest {
 		assertKeptForTheInstallation(new Document(key.substring("runs.".length()), value));
 	}
 
+	/** An earlier core had the setting {@code runs.full-log-permitted}, and its value stays in the database. */
 	@Test
-	void getGivesFalseFromTheInstallationSettingsWhenAnInstallationAdminForbidsTheFullLog() {
+	void getAndPatchGiveOnlyTheSettingsOfCoreWhenTheDatabaseHasAValueOfARemovedSetting() {
+		mongo.getCollection(INSTALLATION_SETTINGS).insertOne(new Document("_id", "installation").append("runs",
+				new Document("full-log-permitted", false).append("max-full-logs", 5)));
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
-		MvcTestResult change = SettingsRequests.change(mvc, admin, changeBody("runs.full-log-permitted", "false"));
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		MvcTestResult change = SettingsRequests.change(mvc, admin, changeBody("runs.max-full-logs", "7"));
 
+		assertThat(read).as("the read").hasStatusOk();
+		assertThat(read).bodyJson().extractingPath("$.runs").asMap()
+			.containsEntry("max-full-logs", 5)
+			.doesNotContainKey("full-log-permitted");
 		assertThat(change).as("the change").hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(valuePath("runs.full-log-permitted")).isEqualTo(false);
-		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(valuePath("runs.full-log-permitted"))
-			.isEqualTo(false);
-		assertKeptForTheInstallation(new Document("full-log-permitted", false));
+		assertThat(change).bodyJson().extractingPath("$.runs").asMap()
+			.containsEntry("max-full-logs", 7)
+			.doesNotContainKey("full-log-permitted");
 	}
 
 	/** The number 2,147,483,648 is 1 above the largest number of a setting. */
 	@ParameterizedTest(name = "{0} to {1}")
 	@CsvSource({ "runs.max-duration-hours, 0", "runs.max-duration-hours, -1", "runs.max-duration-hours, 2147483648",
 			"runs.max-duration-hours, 1.5", "runs.max-duration-hours, \"24\"", "runs.max-full-logs, 0",
-			"runs.max-full-logs, -1", "runs.max-full-logs, 2147483648", "runs.full-log-permitted, 0",
-			"runs.full-log-permitted, \"false\"" })
+			"runs.max-full-logs, -1", "runs.max-full-logs, 2147483648" })
 	void patchGivesInvalidSettingsAndChangesNothingWhenTheValueOfTheAdminLimitIsNotPermitted(String key,
 			String value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),

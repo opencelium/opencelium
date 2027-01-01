@@ -85,7 +85,7 @@ class WorkflowCheckControllerTest {
 	@Test
 	void checkGivesThePositionOnlyAtTheErrorOfTheExpressionWhenAnotherNodeIsIncorrectToo() {
 		given(workflows.check(any(), any())).willAnswer(check -> Optional.of(WorkflowRules
-			.examineNew(check.getArgument(1), new AdminSettings(null, 24, true, 10), UnaryOperator.identity(),
+			.examineNew(check.getArgument(1), new AdminSettings(null, 24, 10), UnaryOperator.identity(),
 					UnaryOperator.identity(), (_, _) -> Map.of(), Optional.empty())
 			.toResponse()));
 		Map<String, String> nodes = new LinkedHashMap<>();

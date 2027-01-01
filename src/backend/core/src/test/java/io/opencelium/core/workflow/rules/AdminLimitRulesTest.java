@@ -30,34 +30,33 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The choices of a workflow above an admin limit. A number is above its limit when it is larger; for the longest run
- * time, 1 hour of the limit is 3,600 seconds. A full log that is turned on is above its limit when an installation admin
- * does not permit it. A default above a limit gives nothing.
+ * time, 1 hour of the limit is 3,600 seconds. A full log that is turned on has no limit. A default above a limit gives
+ * nothing.
  * <p>
  * A new or changed choice above a limit is an error. A stored choice without a change is a warning, because an
  * installation admin can lower a limit after the save. The rules compare each choice alone with the stored one, also in
  * the full log. A read gives a warning for each stored choice above a limit.
  * <p>
  * Each finding has the code {@code above-admin-limit}, the JSON Pointer of the setting and no alias. Its message has the
- * setting key and the number of the limit, and no value of the workflow. For a full log that is not permitted, the
- * message has only the setting key.
+ * setting key and the number of the limit, and no value of the workflow.
  */
 class AdminLimitRulesTest {
 
 	private static final String CODE = "above-admin-limit";
 
 	/** The admin limits of a new installation. */
-	private static final AdminSettings DEFAULT_LIMITS = new AdminSettings(null, 24, true, 10);
+	private static final AdminSettings DEFAULT_LIMITS = new AdminSettings(null, 24, 10);
 
-	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, 2_147_483_647, true, 2_147_483_647);
+	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, 2_147_483_647, 2_147_483_647);
 
 	/** Below the default of the longest run time and of the 2 numbers of full logs. */
-	private static final AdminSettings LOWEST_LIMITS = new AdminSettings(null, 1, false, 1);
+	private static final AdminSettings LOWEST_LIMITS = new AdminSettings(null, 1, 1);
 
-	/** The limits after an installation admin lowered them: 3,600 seconds, no full log and 5 full logs. */
-	private static final AdminSettings LOWERED_LIMITS = new AdminSettings(null, 1, false, 5);
+	/** The limits after an installation admin lowered them: 3,600 seconds and 5 full logs. */
+	private static final AdminSettings LOWERED_LIMITS = new AdminSettings(null, 1, 5);
 
-	/** Each choice is above {@link #LOWERED_LIMITS}. */
-	private static final String EACH_CHOICE_ABOVE = """
+	/** Each number is above {@link #LOWERED_LIMITS}. */
+	private static final String EACH_NUMBER_ABOVE = """
 			{ "maxDurationSeconds": 7200, "fullLog": { "enabled": true, "keepSuccessful": 8, "keepFailed": 9 } }
 			""";
 
@@ -76,7 +75,7 @@ class AdminLimitRulesTest {
 				{ "maxDurationSeconds": 7730941129200,
 				  "fullLog": { "enabled": true, "keepSuccessful": 2147483647, "keepFailed": 2147483647 } }
 				"""), arguments(LOWEST_LIMITS, """
-				{ "maxDurationSeconds": 3600, "fullLog": { "enabled": false, "keepSuccessful": 1, "keepFailed": 1 } }
+				{ "maxDurationSeconds": 3600, "fullLog": { "enabled": true, "keepSuccessful": 1, "keepFailed": 1 } }
 				"""));
 	}
 
@@ -93,8 +92,8 @@ class AdminLimitRulesTest {
 		return Stream.of(arguments("no field settings", withoutSettings),
 				arguments("empty settings", WorkflowFixture.withSettings("{}")),
 				arguments("an empty full log", WorkflowFixture.withSettings("{ \"fullLog\": {} }")),
-				arguments("a full log that is off",
-						WorkflowFixture.withSettings("{ \"fullLog\": { \"enabled\": false } }")));
+				arguments("a full log that is on",
+						WorkflowFixture.withSettings("{ \"fullLog\": { \"enabled\": true } }")));
 	}
 
 	/**
@@ -124,7 +123,7 @@ class AdminLimitRulesTest {
 			int maxFullLogs, String choice, String field, String settingKey, String limit) {
 		ObjectNode workflow = WorkflowFixture.withSettings(settingsWith(field, choice));
 
-		CheckResponse make = make(workflow, new AdminSettings(null, maxDurationHours, true, maxFullLogs));
+		CheckResponse make = make(workflow, new AdminSettings(null, maxDurationHours, maxFullLogs));
 
 		assertThat(findings(make.errors())).containsExactly(aboveTheLimit(field));
 		assertMessage(make.errors().getFirst(), settingKey, limit);
@@ -134,29 +133,17 @@ class AdminLimitRulesTest {
 	}
 
 	@Test
-	void examineNewGivesTheErrorWithOnlyTheSettingKeyWhenTheFullLogIsOnAndNotPermitted() {
-		ObjectNode workflow = WorkflowFixture.withSettings(settingsWith("fullLog/enabled", "true"));
-
-		CheckResponse make = make(workflow, new AdminSettings(null, 24, false, 10));
-
-		assertThat(findings(make.errors())).containsExactly(aboveTheLimit("fullLog/enabled"));
-		assertMessage(make.errors().getFirst(), "runs.full-log-permitted", null);
-		assertThat(make.warnings()).as("the warnings").isEmpty();
-	}
-
-	@Test
-	void examineNewGivesEachErrorWhenEachSettingIsIncorrectOrAboveItsLimit() {
+	void examineNewGivesEachErrorWhenTheOtherSettingsAreIncorrectOrAboveTheirLimitsAndTheFullLogIsOn() {
 		ObjectNode workflow = WorkflowFixture.withSettings("""
 				{ "timeZone": "+02:00", "maxDurationSeconds": 90000, "secondStart": "queue",
 				  "fullLog": { "enabled": true, "keepSuccessful": 11, "keepFailed": -1 } }
 				""").put("name", "");
 
-		CheckResponse make = make(workflow, new AdminSettings(null, 24, false, 10));
+		CheckResponse make = make(workflow, DEFAULT_LIMITS);
 
 		assertThat(findings(make.errors())).containsExactlyInAnyOrder(tuple(null, "/name", "outside-limits"),
 				tuple(null, "/settings/timeZone", "invalid-value"), aboveTheLimit("maxDurationSeconds"),
-				tuple(null, "/settings/secondStart", "invalid-value"), aboveTheLimit("fullLog/enabled"),
-				aboveTheLimit("fullLog/keepSuccessful"),
+				tuple(null, "/settings/secondStart", "invalid-value"), aboveTheLimit("fullLog/keepSuccessful"),
 				tuple(null, "/settings/fullLog/keepFailed", "outside-limits"));
 	}
 
@@ -176,9 +163,6 @@ class AdminLimitRulesTest {
 			{ "fullLog": { "keepFailed": 8 } }     | { "fullLog": { "keepSuccessful": 8 } }                 | fullLog/keepSuccessful
 			{ "fullLog": { "keepFailed": 8 } }     | { "fullLog": { "keepFailed": 9 } }                     | fullLog/keepFailed
 			{ "fullLog": { "keepSuccessful": 8 } } | { "fullLog": { "keepFailed": 8 } }                     | fullLog/keepFailed
-			{}                                     | { "fullLog": { "enabled": true } }                     | fullLog/enabled
-			{ "fullLog": { "enabled": false } }    | { "fullLog": { "enabled": true } }                     | fullLog/enabled
-			{ "fullLog": { "keepFailed": 4 } }     | { "fullLog": { "enabled": true, "keepFailed": 4 } }    | fullLog/enabled
 			""")
 	void examineGivesTheErrorWhenAChoiceAboveTheLimitIsNewOrChanged(String stored, String sent, String field) {
 		CheckResponse change = change(WorkflowFixture.withSettings(stored), WorkflowFixture.withSettings(sent),
@@ -195,7 +179,6 @@ class AdminLimitRulesTest {
 			{ "maxDurationSeconds": 7200 }         | { "maxDurationSeconds": 7200, "timeZone": "UTC" }       | maxDurationSeconds     | runs.max-duration-hours  | 1 hour
 			{ "fullLog": { "keepSuccessful": 8 } } | { "fullLog": { "keepSuccessful": 8, "keepFailed": 4 } } | fullLog/keepSuccessful | runs.max-full-logs       | 5
 			{ "fullLog": { "keepFailed": 8 } }     | { "fullLog": { "keepFailed": 8, "enabled": false } }    | fullLog/keepFailed     | runs.max-full-logs       | 5
-			{ "fullLog": { "enabled": true } }     | { "fullLog": { "enabled": true, "keepFailed": 4 } }     | fullLog/enabled        | runs.full-log-permitted  |
 			""")
 	void examineGivesTheWarningAndNoErrorWhenTheChoiceAboveTheLimitHasNoChange(String stored, String sent,
 			String field, String settingKey, String limit) {
@@ -211,14 +194,13 @@ class AdminLimitRulesTest {
 	/** The change differs from the stored choices only in the number for failed runs. */
 	@Test
 	void examineGivesTheErrorOnlyForTheChangedChoiceWhenEachStoredChoiceIsAboveItsLimit() {
-		CheckResponse change = change(WorkflowFixture.withSettings(EACH_CHOICE_ABOVE), WorkflowFixture.withSettings("""
+		CheckResponse change = change(WorkflowFixture.withSettings(EACH_NUMBER_ABOVE), WorkflowFixture.withSettings("""
 				{ "maxDurationSeconds": 7200, "fullLog": { "enabled": true, "keepSuccessful": 8, "keepFailed": 7 } }
 				"""), LOWERED_LIMITS);
 
 		assertThat(findings(change.errors())).as("the errors").containsExactly(aboveTheLimit("fullLog/keepFailed"));
 		assertThat(findings(change.warnings())).as("the warnings")
-			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/enabled"),
-					aboveTheLimit("fullLog/keepSuccessful"));
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/keepSuccessful"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -226,7 +208,7 @@ class AdminLimitRulesTest {
 			"{ \"maxDurationSeconds\": 3600,"
 					+ " \"fullLog\": { \"enabled\": false, \"keepSuccessful\": 5, \"keepFailed\": 0 } }" })
 	void examineGivesNothingWhenTheChangeRemovesTheChoicesOrTheLimitsPermitThem(String sent) {
-		CheckResponse change = change(WorkflowFixture.withSettings(EACH_CHOICE_ABOVE),
+		CheckResponse change = change(WorkflowFixture.withSettings(EACH_NUMBER_ABOVE),
 				WorkflowFixture.withSettings(sent), LOWERED_LIMITS);
 
 		assertNoFinding(change);
@@ -234,7 +216,7 @@ class AdminLimitRulesTest {
 
 	/** The stored zone name is unknown, as after a change to another Java. A read does not examine it. */
 	@Test
-	void warningsOfGivesAWarningWithTheLimitForEachStoredChoiceWhenEachOneIsAboveItsLimit() {
+	void warningsOfGivesAWarningWithTheLimitForEachStoredNumberWhenEachOneIsAboveItsLimit() {
 		CheckResponse read = read(WorkflowFixture.withSettings("""
 				{ "timeZone": "Mars/Phobos", "maxDurationSeconds": 7200, "secondStart": "skip",
 				  "fullLog": { "enabled": true, "keepSuccessful": 8, "keepFailed": 9 } }
@@ -242,10 +224,9 @@ class AdminLimitRulesTest {
 
 		assertThat(read.errors()).as("the errors").isEmpty();
 		assertThat(findings(read.warnings())).as("the warnings")
-			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/enabled"),
-					aboveTheLimit("fullLog/keepSuccessful"), aboveTheLimit("fullLog/keepFailed"));
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/keepSuccessful"),
+					aboveTheLimit("fullLog/keepFailed"));
 		assertMessage(warningAt("maxDurationSeconds", read), "runs.max-duration-hours", "1 hour");
-		assertMessage(warningAt("fullLog/enabled", read), "runs.full-log-permitted", null);
 		assertMessage(warningAt("fullLog/keepSuccessful", read), "runs.max-full-logs", "5");
 		assertMessage(warningAt("fullLog/keepFailed", read), "runs.max-full-logs", "5");
 		assertNoStoredNumber(read.warnings());
@@ -354,16 +335,11 @@ class AdminLimitRulesTest {
 		assertThat(result.warnings()).as("the warnings").isEmpty();
 	}
 
-	/** @param limit the number of the limit, for example {@code 24 hours}; {@code null} for a limit without a number */
+	/** @param limit the number of the limit, for example {@code 24 hours} */
 	private static void assertMessage(CheckResponse.Entry finding, String settingKey, String limit) {
 		assertThat(finding.position()).as("the position").isNull();
 		assertThat(finding.message()).as("the message").contains(settingKey);
-		if (limit == null) {
-			assertThat(finding.message()).as("the message without a number").doesNotContainPattern("\\d");
-		}
-		else {
-			assertThat(finding.message()).as("the message").containsPattern(wholeWords(limit));
-		}
+		assertThat(finding.message()).as("the message").containsPattern(wholeWords(limit));
 	}
 
 	/** No message shows a stored choice above {@link #LOWERED_LIMITS}: 7200 seconds, 8 or 9 full logs. */

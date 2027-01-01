@@ -19,11 +19,6 @@ final class AdminLimitRules {
 					permitsAtMost(AdminSettings.MAX_DURATION_HOURS, hours(limits.maxDurationHours())), findings);
 		}
 		JsonPart fullLog = settings.at(WorkflowSettings.FULL_LOG);
-		JsonPart enabled = fullLog.at(FullLog.ENABLED);
-		if (Boolean.TRUE.equals(enabled.value()) && !limits.fullLogPermitted()) {
-			add(enabled, stored.fullLog().enabled(),
-					"The setting " + AdminSettings.FULL_LOG_PERMITTED + " does not permit a full log.", findings);
-		}
 		numberOfFullLogs(fullLog.at(FullLog.KEEP_SUCCESSFUL), stored.fullLog().keepSuccessful(), limits, findings);
 		numberOfFullLogs(fullLog.at(FullLog.KEEP_FAILED), stored.fullLog().keepFailed(), limits, findings);
 	}

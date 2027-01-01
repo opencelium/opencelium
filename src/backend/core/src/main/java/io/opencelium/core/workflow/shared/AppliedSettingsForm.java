@@ -28,7 +28,7 @@ record AppliedSettingsForm(
 			+ " responses of a run.")
 	record FullLogForm(
 			@Schema(description = "With true, the run log keeps the requests and the responses. It is false without a"
-					+ " choice of the workflow, and when the installation does not permit a full log.") boolean enabled,
+					+ " choice of the workflow.") boolean enabled,
 			@Schema(description = "The number of full logs of successful runs that core keeps.") int keepSuccessful,
 			@Schema(description = "The number of full logs of failed runs that core keeps.") int keepFailed) {
 

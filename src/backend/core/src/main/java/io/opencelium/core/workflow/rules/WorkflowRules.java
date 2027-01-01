@@ -53,8 +53,7 @@ public final class WorkflowRules {
 	private static final Set<CheckCode> NOT_USABLE = Set.of(CheckCode.CONNECTOR_NOT_USABLE,
 			CheckCode.GLOBAL_VARIABLE_NOT_USABLE);
 
-	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, Integer.MAX_VALUE, true,
-			Integer.MAX_VALUE);
+	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, Integer.MAX_VALUE, Integer.MAX_VALUE);
 
 	private static final Optional<ScriptEngine> EACH_CODE_CORRECT = Optional
 		.of((_, _, _) -> new ScriptCheck.Correct());

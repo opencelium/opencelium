@@ -64,9 +64,9 @@ public record CheckResponse(
 					+ " script-syntax and script-service-missing are an error for a new node and for a changed node, and a"
 					+ " node without a change does not get them. Each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code. For above-admin-limit, it also has the setting key and"
-					+ " the number of the limit, for example 24 hours. For a full log that is not permitted, it has only"
-					+ " the setting key. For script-syntax, it is the cause as the script engine gives it, 200 characters or"
-					+ " less, and the fixed message only when core cannot read the cause.") String message,
+					+ " the number of the limit, for example 24 hours. For script-syntax, it is the cause as the script"
+					+ " engine gives it, 200 characters or less, and the fixed message only when core cannot read the"
+					+ " cause.") String message,
 			@Schema(description = "Only for the codes invalid-expression, expression-function, expression-pattern,"
 					+ " expression-outside-limits and placeholder-not-usable: the index of the first incorrect character in"
 					+ " the text of the expression, from 0. It counts the characters as JavaScript does. For a missing end,"

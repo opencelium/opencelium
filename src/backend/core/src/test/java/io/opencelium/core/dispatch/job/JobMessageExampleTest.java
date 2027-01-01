@@ -278,19 +278,18 @@ class JobMessageExampleTest {
 		assertThat(keyOf(openAndPrint(first))).as("the key of the first run").isNotEqualTo(keyOf(openAndPrint(second)));
 	}
 
-	/** The choices of the workflow are 7,200 seconds and a full log. An installation admin permits 1 hour and no full log. */
+	/** The longest run time of the workflow is 7,200 seconds. An installation admin permits 1 hour. */
 	@Test
-	void startGivesTheEngineTheAdminLimitsWhenTheChoicesOfTheWorkflowAreAboveThem() {
+	void startGivesTheEngineTheFullLogAndTheAdminLimitWhenTheLongestRunTimeOfTheWorkflowIsAboveIt() {
 		LoggedInUser owner = aMember();
 		String key = make(owner, WorkflowFixture.withSettings("""
 				{ "timeZone": "Asia/Tokyo", "maxDurationSeconds": 7200, "fullLog": { "enabled": true } }
 				"""));
 		SettingsRequests.set(mvc, "runs.max-duration-hours", "1");
-		SettingsRequests.set(mvc, "runs.full-log-permitted", "false");
 
 		start(owner, key);
 
-		assertThat(open(jobMessages.single()).message().settings()).isEqualTo(new RunSettings("Asia/Tokyo", 3600, false));
+		assertThat(open(jobMessages.single()).message().settings()).isEqualTo(new RunSettings("Asia/Tokyo", 3600, true));
 	}
 
 	@Test
