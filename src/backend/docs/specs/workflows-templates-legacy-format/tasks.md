@@ -20,7 +20,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
   5. Step 1 gives 201 and warnings. The run stops at the first stop script. Step 4 gives `invalid-old-template` with the index.
 - **Size:** approximately 700 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): convert the requests of an old template file
 - **Criteria:** WTL-02.3, WTL-03 for a part that a save refuses, WTL-04, WTL-06

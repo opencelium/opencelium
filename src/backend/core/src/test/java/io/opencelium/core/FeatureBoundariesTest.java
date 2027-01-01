@@ -64,9 +64,10 @@ class FeatureBoundariesTest {
 
 	/**
 	 * Each name that opens types of the invokers, and the 1 feature that can have that name in its list: the items of
-	 * the config of an invoker, and the contract that gives the invoker keys in use.
+	 * the config of an invoker, the contract that gives the invoker keys in use, and the old names of the operations.
 	 */
-	private static final Map<String, String> INVOKER_GROUPS = Map.of("connectors", CONNECTORS, "in-use", CONNECTORS);
+	private static final Map<String, String> INVOKER_GROUPS = Map.of("connectors", CONNECTORS, "in-use", CONNECTORS,
+			"legacy-names", WORKFLOWS);
 
 	/**
 	 * Each name that opens types of the connectors, and the 1 feature that can have that name in its list: the operation
@@ -163,14 +164,20 @@ class FeatureBoundariesTest {
 	}
 
 	/**
-	 * The invokers open the items of an invoker and the contract of the invoker keys in use to the connectors only. The
-	 * invokers have no other name, so no second name can open the same types to another feature. A feature can have a
-	 * name of the invokers in its list only when the name belongs to it, and {@code invoker::*}, which opens each name
-	 * of the invokers, only when each name belongs to it.
+	 * The invokers have no other name, so no other name can open the same types to another feature. No feature has
+	 * {@code invoker::*} in its list, because the 3 names belong to 2 features.
 	 */
 	@Test
-	void onlyTheConnectorsNameEachGroupOfInvokerTypes() {
+	void onlyTheFeatureOfAGroupNamesTheInvokerTypesForAConnectorAndForAnOldTemplateFile() {
 		assertOnlyTheFeatureOfAGroupNamesIt(INVOKERS, INVOKER_GROUPS);
+	}
+
+	@ParameterizedTest(name = "{0} names {1}: {2}")
+	@CsvSource({ "workflow, invoker::legacy-names, true", "workflow, invoker::connectors, false",
+			"workflow, invoker::*, false", "connector, invoker::legacy-names, false",
+			"dispatch, invoker::legacy-names, false" })
+	void onlyTheWorkflowsCanNameTheOldNamesOfTheOperations(String feature, String name, boolean permitted) {
+		assertThat(canNameTypesOf(INVOKERS, INVOKER_GROUPS, feature, name)).isEqualTo(permitted);
 	}
 
 	/**

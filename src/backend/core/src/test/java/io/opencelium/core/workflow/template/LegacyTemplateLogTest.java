@@ -1,0 +1,134 @@
+package io.opencelium.core.workflow.template;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.WorkflowTemplateRequests;
+import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/// An operator can set these levels to follow a request. The web layer of Spring writes the full body of a response
+/// only at the level TRACE.
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
+class LegacyTemplateLogTest {
+
+	private static final Map<String, LogLevel> LEVELS = Map.of("org.springframework.web", LogLevel.TRACE,
+			"org.springframework.data.mongodb", LogLevel.DEBUG, "io.opencelium", LogLevel.DEBUG);
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, LegacyTemplateLogTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
+
+	private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+
+	private final Map<String, LogLevel> configuredLevels = new LinkedHashMap<>();
+
+	private final String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
+
+	@BeforeEach
+	void setTheLevels() {
+		LEVELS.forEach((logger, level) -> {
+			configuredLevels.put(logger, logging.getLoggerConfiguration(logger).getConfiguredLevel());
+			logging.setLogLevel(logger, level);
+		});
+	}
+
+	/// A log level belongs to the JVM, so it must not stay for the next test class.
+	@AfterEach
+	void setTheConfiguredLevelsAgain() {
+		configuredLevels.forEach(logging::setLogLevel);
+	}
+
+	@Test
+	void uploadShowsNoValueOfTheFileInTheLogWhenCoreKeepsAndRefusesAnOldFile(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+
+		MvcTestResult upload = upload(owner, anOldFileWithTheMarker());
+		MvcTestResult withANameInUse = upload(owner, anOldFileWithTheMarker());
+		MvcTestResult withAnOldVersion = upload(owner, anOldFileWithTheMarker().put("version", "4.3-" + marker));
+		MvcTestResult withALongName = upload(owner, anOldFileWithTheMarker().put("name", marker.repeat(3)));
+		MvcTestResult withAnIncorrectIndex = upload(owner,
+				OldTemplateFiles.withSteps(OldTemplateFiles.method(marker, marker)).put("name", marker));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED).bodyText().contains(marker);
+		LoginRequests.assertProblem(withANameInUse, HttpStatus.CONFLICT, "workflow-template-name-in-use");
+		LoginRequests.assertProblem(withAnOldVersion, HttpStatus.BAD_REQUEST, "unknown-template-format");
+		LoginRequests.assertProblem(withALongName, HttpStatus.BAD_REQUEST, "invalid-workflow-template");
+		for (MvcTestResult refused : List.of(withANameInUse, withAnOldVersion, withALongName)) {
+			assertThat(refused).bodyText().as("the refused upload").doesNotContain(marker);
+		}
+		LoginRequests.assertProblem(withAnIncorrectIndex, HttpStatus.BAD_REQUEST, "invalid-old-template");
+		assertThat(withAnIncorrectIndex).bodyText().as("the refusal with the index").contains(marker);
+		// Core stores the name also in lower case.
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
+	private ObjectNode anOldFileWithTheMarker() {
+		ObjectNode method = withTheMarker(OldTemplateFiles.method("0", marker)).put("jump", marker);
+		((ObjectNode) method.get("connector")).put("invoker", marker);
+		return OldTemplateFiles
+			.withSteps(method, OldTemplateFiles.condition("1").put("expression", marker),
+					withTheMarker(OldTemplateFiles.webhook("1_0", marker)),
+					OldTemplateFiles.loop("2").put("expression", marker))
+			.put("name", marker)
+			.put("description", marker)
+			.put("link", marker);
+	}
+
+	private ObjectNode withTheMarker(ObjectNode method) {
+		method.put("label", marker);
+		ObjectNode request = (ObjectNode) method.get("request");
+		((ObjectNode) request.get("header")).put("X-Api-Key", marker);
+		((ObjectNode) request.at("/body/fields")).put("text", marker);
+		((ObjectNode) method.at("/response/success/body/fields")).put("text", marker);
+		return method;
+	}
+
+	private MvcTestResult upload(LoggedInUser sender, ObjectNode file) {
+		return WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(), file.toString());
+	}
+
+}

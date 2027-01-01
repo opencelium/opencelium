@@ -1,0 +1,162 @@
+package io.opencelium.core.workflow.legacy;
+
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.AutoClose;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.execution.script.ScriptCheck;
+import io.opencelium.execution.script.ScriptLimits;
+import io.opencelium.execution.script.ScriptOutcome;
+import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.script.WaitBudget;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
+
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/// With the real script engine, because only it reads the code as a run does.
+@Timeout(60)
+class StopScriptTest {
+
+	private static final int MAX_CHARACTERS = 50_000;
+
+	private static final String CONDITION = "/draft/nodes/if_1/condition";
+
+	private static final String ITEMS = "/draft/nodes/loop_1/items";
+
+	private static final String MARKER = "Marker4711";
+
+	/// Far above the time and the memory that a stop script needs.
+	private static final ScriptLimits LIMITS = new ScriptLimits(30, 64);
+
+	/// The script engine gives no message of an error, because it can hold a value of a run.
+	private static final String WITH_THE_MESSAGE_AS_THE_RESULT = """
+			try {
+			  (() => {
+			%s
+			  })();
+			} catch (error) {
+			  return error.message;
+			}
+			return 'The code stops with no error.';
+			""";
+
+	@AutoClose
+	private static final QuickJsScriptEngine ENGINE = new QuickJsScriptEngine();
+
+	@Test
+	void eachStopScriptIsCorrectAndStopsWithAnErrorWhenTheFileHasEachKindOfStep() {
+		ObjectNode file = withSteps(method("0", "tickets.read").put("jump", "1"), condition("1"),
+				webhook("1_0", "start.billing"), loop("2"), method("2_0", "tickets.make"),
+				method("3", "files.copy").put("methodType", "FTP"), condition("4").put("type", "switch"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).hasSize(8).allSatisfy((_, code) -> assertStopsWithAnError(code));
+	}
+
+	/// Each old text would end the run of the script without an error when its second line is no comment.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("oldTexts")
+	void aStopScriptHoldsEachLineOfTheOldExpressionAndStopsWhenItHasAnEndOfALine(String rule, ObjectNode step,
+			String field) {
+		String code = ConvertedTemplate.of(withSteps(step)).stopScripts().get(field);
+
+		assertThat(code).contains("a = 1", "return 'open';");
+		assertStopsWithAnError(code);
+	}
+
+	static Stream<Arguments> oldTexts() {
+		return Stream.of(anIf("a line feed", "a = 1\nreturn 'open';"),
+				anIf("a carriage return", "a = 1\rreturn 'open';"),
+				anIf("a carriage return and a line feed", "a = 1\r\nreturn 'open';"),
+				anIf("U+2028", "a = 1\u2028return 'open';"), anIf("U+2029", "a = 1\u2029return 'open';"),
+				anIf("empty lines", "a = 1\n\n\r\r\nreturn 'open';\n"),
+				anIf("the end of a comment", "a = 1 */ return 'open'; /*"),
+				arguments("a line feed in a LOOP", loop("0").put("expression", "a = 1\nreturn 'open';"), ITEMS));
+	}
+
+	private static Arguments anIf(String rule, String expression) {
+		return arguments(rule, condition("0").put("expression", expression), CONDITION);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "x", "\n", "\uD83D\uDE00" })
+	void aStopScriptIsNotLongerThanAScriptAndStopsWhenTheConditionIsLonger(String character) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(condition("0").put("expression", character.repeat(MAX_CHARACTERS + 1))));
+
+		String code = converted.stopScripts().get(CONDITION);
+		assertThat(code.codePointCount(0, code.length())).isLessThanOrEqualTo(MAX_CHARACTERS);
+		assertStopsWithAnError(code);
+	}
+
+	@Test
+	void aStopScriptStandsInTheItemsWithAWarningAndStopsWhenTheLoopHasNoExpression() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(loop("0").putNull("expression")));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(ITEMS);
+		assertStopsWithAnError(converted.stopScripts().get(ITEMS));
+		assertThat(converted.warnings()).extracting(CheckResponse.Entry::alias, CheckResponse.Entry::code)
+			.containsExactly(tuple("loop_1", "stop-script"));
+	}
+
+	/// An old text can be a credential, and core looks for none in the code of a script.
+	@Test
+	void aStopScriptHoldsNoOtherTextOfTheFileWhenItStandsForAStepOrAJump() {
+		ObjectNode method = withTheMarker(method("0", MARKER)).put("jump", MARKER);
+		method.putObject("globalWrites").put("global." + MARKER, MARKER);
+		ObjectNode file = withSteps(method, withTheMarker(webhook("1", MARKER))).put("name", MARKER)
+			.put("description", MARKER);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).hasSizeGreaterThanOrEqualTo(3)
+			.allSatisfy((_, code) -> assertThat(code).isNotBlank().doesNotContain(MARKER));
+	}
+
+	private static ObjectNode withTheMarker(ObjectNode method) {
+		method.put("label", MARKER);
+		ObjectNode request = (ObjectNode) method.get("request");
+		request.put("endpoint", "https://api.example.com/" + MARKER);
+		((ObjectNode) request.get("header")).put("Authorization", "Basic " + MARKER);
+		((ObjectNode) request.at("/body/fields")).put("password", MARKER);
+		return method;
+	}
+
+	private static void assertStopsWithAnError(String code) {
+		assertThat(ENGINE.check(code, List.of(), WaitBudget.withoutALimit())).as("the check of the code")
+			.isInstanceOf(ScriptCheck.Correct.class);
+		assertThat(run(code)).as("the run of the code")
+			.isInstanceOfSatisfying(ScriptOutcome.Failed.class,
+					failed -> assertThat(failed.error()).isEqualTo("Error"));
+		assertThat(run(WITH_THE_MESSAGE_AS_THE_RESULT.formatted(code))).as("the message of the error")
+			.isInstanceOfSatisfying(ScriptOutcome.Returned.class,
+					returned -> assertThat(returned.json()).startsWith("\"Not converted: "));
+	}
+
+	private static ScriptOutcome run(String code) {
+		ScriptPreparation preparation = ENGINE.prepare(code, List.of(), LIMITS, WaitBudget.withoutALimit());
+		assertThat(preparation).as("the preparation of the code").isInstanceOf(ScriptPreparation.Prepared.class);
+		return ENGINE.run(((ScriptPreparation.Prepared) preparation).script(), ZoneOffset.UTC,
+				_ -> Optional.of("{}"), () -> false);
+	}
+
+}
