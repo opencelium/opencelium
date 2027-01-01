@@ -33,6 +33,10 @@ final class RunPlaces {
 		}
 	}
 
+	void takeForASavedRun(String run) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** No caller holds the lock during this read: the end of a run must not wait for the database. */
 	private int readTheNumber() {
 		return settings.integer(RunLimitSettings.MAX_PARALLEL);

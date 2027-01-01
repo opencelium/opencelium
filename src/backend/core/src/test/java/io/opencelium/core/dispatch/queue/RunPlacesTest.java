@@ -26,6 +26,7 @@ import static org.mockito.Mockito.mock;
  * place.</li>
  * <li>A change of the setting applies to the next run. A larger number gives more places at once. A smaller one takes no
  * place away, so the next run gets a place only when enough open runs ended.</li>
+ * <li>A saved run of an earlier process gets a place in each case, because it started before this process.</li>
  * </ul>
  */
 @Timeout(30)
@@ -118,6 +119,33 @@ class RunPlacesTest {
 		assertThat(places.take("run-4")).as("a place while 1 run is open").isFalse();
 		places.giveBack("run-3");
 		assertThat(places.take("run-4")).as("a place while no run is open").isTrue();
+	}
+
+	@Test
+	void takeGivesNoPlaceUntilEnoughRunsEndedWhenMoreSavedRunsThanTheSettingContinue() {
+		maxParallel = 1;
+		List.of("saved-1", "saved-2", "saved-3").forEach(places::takeForASavedRun);
+
+		assertThat(places.isOneFree()).as("a free place while 3 saved runs are open").isFalse();
+		places.giveBack("saved-1");
+		places.giveBack("saved-2");
+		assertThat(places.isOneFree()).as("a free place while 1 saved run is open").isFalse();
+		assertThat(places.take("run-1")).as("a place while 1 saved run is open").isFalse();
+		places.giveBack("saved-3");
+		assertThat(places.isOneFree()).as("a free place while no saved run is open").isTrue();
+		assertThat(places.take("run-1")).as("a place while no saved run is open").isTrue();
+	}
+
+	@Test
+	void takeForASavedRunLeavesTheOtherPlacesFreeWhenTheSettingIsLarger() {
+		maxParallel = 2;
+
+		places.takeForASavedRun("saved-1");
+		places.takeForASavedRun("saved-1");
+
+		assertThat(places.take("saved-1")).as("a second place of the saved run").isFalse();
+		assertThat(places.take("run-1")).as("the other place").isTrue();
+		assertThat(places.take("run-2")).as("a third place").isFalse();
 	}
 
 	/** Each thread takes a place for a run of its own, and all of them start together. */

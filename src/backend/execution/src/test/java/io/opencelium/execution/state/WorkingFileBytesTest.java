@@ -21,6 +21,7 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunStartData;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.engine.SavedRunAnswer;
 import io.opencelium.execution.secrets.RunSecretCipher;
 import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 import io.opencelium.execution.testsupport.fixture.EngineWithAWorkingFile;
@@ -127,13 +128,15 @@ class WorkingFileBytesTest {
 	}
 
 	@Test
-	void openLeavesNoByteOfTheRunWhenTheEarlierProcessCrashedDuringARequest() {
+	void answerLeavesNoByteOfTheRunWhenTheProcessCrashedDuringARequestAndCoreAnswersDelete() {
 		engine.startUntilTheHeldRequest(theRun());
 		Path ofTheNextProcess = WorkingFileCopy.of(dataDirectory, copies).directory();
 		List<byte[]> encrypted = WorkingFileCopy.of(dataDirectory, copies).encryptedBytes();
 		assertTrue(DataDirectoryFiles.hold(ofTheNextProcess, RUN), "the run ID after the crash");
 
-		try (WorkingFile _ = WorkingFile.open(ofTheNextProcess, Thread.ofPlatform().daemon().factory())) {
+		try (EngineWithAWorkingFile next = engine.nextProcess(ofTheNextProcess)) {
+			next.answerEachSavedRun(new SavedRunAnswer.Delete());
+
 			assertHasNoByteOfTheRun(ofTheNextProcess, encrypted);
 		}
 	}

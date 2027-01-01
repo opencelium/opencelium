@@ -1,5 +1,6 @@
 package io.opencelium.common.transport;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -17,7 +18,15 @@ public interface RunReports {
 
 	void runStarted(String run, List<String> nodes);
 
+	default void runStarted(String run, List<String> nodes, Instant at) {
+		throw new UnsupportedOperationException();
+	}
+
 	void nodeStarted(String run, String alias, CurrentRounds rounds);
+
+	default void nodeStarted(String run, String alias, CurrentRounds rounds, Instant at) {
+		throw new UnsupportedOperationException();
+	}
 
 	/** Comes after the list of the LOOP is ready. {@code rounds} has only the LOOPs around it. */
 	void loopHasRounds(String run, String loop, CurrentRounds rounds, int number);
@@ -26,6 +35,10 @@ public interface RunReports {
 	void roundEnded(String run, String loop, CurrentRounds rounds);
 
 	void nodeEnded(NodeEndReport end);
+
+	default void nodeEnded(NodeEndReport end, Instant at) {
+		throw new UnsupportedOperationException();
+	}
 
 	/**
 	 * Comes 1 time for each run whose job message the engine could open, also when its flow never started, but not

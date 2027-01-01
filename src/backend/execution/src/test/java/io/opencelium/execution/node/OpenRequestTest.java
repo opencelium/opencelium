@@ -1,0 +1,336 @@
+package io.opencelium.execution.node;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import javax.crypto.spec.SecretKeySpec;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+
+import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.transport.CiphertextPlace;
+import io.opencelium.common.transport.ConnectorData;
+import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.secrets.RunSecretCipher;
+import io.opencelium.execution.testsupport.fixture.EngineWithAWorkingFile;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+import io.opencelium.execution.testsupport.fixture.NodeFixture;
+import io.opencelium.execution.testsupport.fixture.RunningCall;
+import io.opencelium.execution.testsupport.fixture.StopPoint;
+import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fixture.WorkingFileCopy;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
+import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The process ends during the request of a node. After a crash, nobody knows if the external system did the work, and a second
+/// `POST` can make a second object. Each test of a crash copies the files while the external system has the request, so a
+/// request that the file does not have yet at this moment would go out 2 times.
+@Timeout(60)
+class OpenRequestTest {
+
+	private static final Pagination BY_PAGE = new Pagination("page", "page", null, null, null, "body.$.items", null,
+			null);
+
+	private static final String PASSWORD = "Password-" + UUID.randomUUID();
+
+	@TempDir
+	private Path dataDirectory;
+
+	@TempDir
+	private Path copies;
+
+	private EngineWithAWorkingFile engine;
+
+	@BeforeEach
+	void startTheEngine() {
+		engine = new EngineWithAWorkingFile(dataDirectory);
+		engine.externalSystem().stubFor(any(anyUrl()).willReturn(okJson("{ \"id\": 7 }")));
+	}
+
+	@AfterEach
+	void stopTheEngine() {
+		if (engine != null) {
+			engine.close();
+		}
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "POST", "PUT", "PATCH", "DELETE", "HEAD" })
+	void theRunFailsWithRequestLostAndSendsNothingWhenAnotherRequestThanAGetWasOpenAtTheCrash(String method) {
+		engine.startUntilTheHeldRequest(twoNodes(method, "/held"));
+		assertEquals(List.of(method + " /held"), engine.requests(), "the request before the crash");
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			String message = end.errors().getFirst().message();
+			assertTrue(message.contains("external system") && message.contains("possibly"), message);
+			assertEquals(List.of("run-started createCI_1 sendReport_1", "node-started createCI_1",
+					"node-ended createCI_1 failed null"), next.reports().steps());
+			assertEquals(List.of(), next.requests());
+		}
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"retry\": { \"maxAttempts\": 3, \"delaySeconds\": 5 }", "\"onError\": \"continue\"" })
+	void theRunFailsWithRequestLostAndSendsNothingWhenAPostWithARepeatOrAContinueWasOpenAtTheCrash(String field) {
+		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "%s/held", %s }""".formatted(engine.url(), field))
+			.withNode("sendReport_1", NodeFixture.getOf(engine.url() + "/reports"))
+			.jobMessage());
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+			assertEquals(List.of(), next.requests());
+		}
+	}
+
+	@Test
+	void theNodeSendsItsRequestAgainWhenAGetWasOpenAtTheCrash() {
+		engine.startUntilTheHeldRequest(twoNodes("GET", "/held"));
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+			assertEquals(List.of("GET /held", "GET /reports"), next.requests());
+		}
+	}
+
+	/// The crash comes directly before the request goes out, so the external system never got it.
+	@Test
+	void theNodeSendsItsPostWhenTheCrashCameBeforeTheRequest() {
+		StopPoint beforeTheRequest = new StopPoint();
+		engine.reports().atTheStartOfTheNode("createCI_1", beforeTheRequest);
+		engine.start(twoNodes("POST", "/objects"));
+		beforeTheRequest.awaitTheThread();
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+			assertEquals(List.of("POST /objects", "GET /reports"), next.requests());
+		}
+		finally {
+			beforeTheRequest.letItGoOn();
+		}
+	}
+
+	/// The login is a `POST` too, but it makes no object, and the request of the node did not go out.
+	@Test
+	void theNodeSendsItsLoginAndItsPostWhenItsLoginWasOpenAtTheCrash() {
+		StopPoint login = startUntilTheLoginOfAPost();
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertExecutesThePostFromItsLogin(next);
+		}
+		finally {
+			login.letItGoOn();
+		}
+	}
+
+	/// The login ends while the process waits for it, and the stop then ends the node before its own request.
+	@Test
+	void theNodeSendsItsLoginAndItsPostWhenThePlannedStopCameDuringItsLogin() throws Exception {
+		StopPoint login = startUntilTheLoginOfAPost();
+
+		stopAsPlannedDuring(login);
+
+		assertEquals(List.of("POST /login"), engine.requests(), "the requests before the end of the process");
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertExecutesThePostFromItsLogin(next);
+		}
+	}
+
+	/// The file has no token, so the nodes after the crash need a new one, although the connector keeps it for 1 hour.
+	@Test
+	void theNextNodeSendsTheLoginAgainWhenAnEarlierNodeHadTheTokenBeforeTheCrash() {
+		engine.externalSystem()
+			.stubFor(post(urlPathEqualTo("/login")).withHeader("X-Password", equalTo(PASSWORD))
+				.willReturn(okJson("{ \"token\": \"Token-4711\" }")));
+		NodeConnectorFixture connector = aConnector(engine.url()).withLifetime("token", 3_600);
+		String withTheToken = """
+				"request": { "header": { "Authorization": "{bearer}" } }""";
+		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("getCI_1"))
+			.withNode("getTickets_1", NodeFixture.operationOf("GET", "{url}/tickets", withTheToken))
+			.withNode("getCI_1", NodeFixture.operationOf("GET", "{url}/held", withTheToken))
+			.withConnector("tickets", withThePassword(connector))
+			.withOperation("getTickets_1", connector.operation())
+			.withOperation("getCI_1", connector.operation())
+			.jobMessage());
+		assertEquals(List.of("POST /login", "GET /tickets", "GET /held"), engine.requests());
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+			assertEquals(List.of("POST /login", "GET /held"), next.requests());
+		}
+	}
+
+	/// The engine saves no page, so the later node gets the elements of each page 1 time only from a full new list.
+	@Test
+	void theNodeSendsItsListFromTheFirstPageWhenTheSecondPageOfAGetWasOpenAtTheCrash() {
+		StopPoint secondPage = startTheListUntilItsPage(2, "GET");
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertExecutesTheListFromItsFirstPage(next);
+		}
+		finally {
+			secondPage.letItGoOn();
+		}
+	}
+
+	/// The first page ends while the process waits for it, and the stop then ends the node before the second page.
+	@Test
+	void theNodeSendsItsListFromTheFirstPageWhenThePlannedStopCameDuringTheFirstPage() throws Exception {
+		StopPoint firstPage = startTheListUntilItsPage(1, "GET");
+
+		stopAsPlannedDuring(firstPage);
+
+		assertEquals(List.of("GET /items?page=1"), engine.requests(), "the requests before the end of the process");
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			assertExecutesTheListFromItsFirstPage(next);
+		}
+	}
+
+	@Test
+	void theRunFailsWithRequestLostAndSendsNothingWhenTheSecondPageOfAPostWasOpenAtTheCrash() {
+		StopPoint secondPage = startTheListUntilItsPage(2, "POST");
+
+		try (EngineWithAWorkingFile next = theNextProcess()) {
+			RunEndReport end = next.continueToTheEnd();
+
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "getItems_1 /draft/nodes/getItems_1 request-lost");
+			assertEquals(List.of(), next.requests());
+		}
+		finally {
+			secondPage.letItGoOn();
+		}
+	}
+
+	/// The external system answers the open request in the 30 seconds for which the process waits.
+	private void stopAsPlannedDuring(StopPoint openRequest) throws Exception {
+		RunningCall<Object> stopping = engine.startThePlannedStop().untilItWaitsOrEnds();
+		openRequest.letItGoOn();
+		stopping.result();
+		assertEquals(List.of(), engine.reports().ended(), "the reports of an end");
+	}
+
+	/// The first node needs the token of the login for its `POST`, and the second node sends a value of the response to it.
+	private StopPoint startUntilTheLoginOfAPost() {
+		StopPoint login = new StopPoint();
+		engine.duringTheRequestTo("/login", login);
+		engine.externalSystem()
+			.stubFor(post(urlPathEqualTo("/login")).withHeader("X-Password", equalTo(PASSWORD))
+				.willReturn(okJson("{ \"token\": \"Token-4711\" }")));
+		engine.start(WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", NodeFixture.operationOf("POST", "{url}/objects", """
+					"request": { "header": { "Authorization": "{bearer}" } }"""))
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "GET", "url": "%s/reports",
+					  "request": { "query": { "id": "{#createCI_1.rs.body.$.id}" } } }""".formatted(engine.url()))
+			.withConnector("tickets", withThePassword(aConnector(engine.url())))
+			.withOperation("createCI_1", aConnector(engine.url()).operation())
+			.jobMessage());
+		login.awaitTheThread();
+		return login;
+	}
+
+	private void assertExecutesThePostFromItsLogin(EngineWithAWorkingFile next) {
+		assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+		assertEquals(List.of("POST /login", "POST /objects", "GET /reports?id=7"), next.requests());
+		engine.externalSystem()
+			.verify(1, postRequestedFor(urlPathEqualTo("/objects")).withHeader("Authorization",
+					equalTo("Bearer Token-4711")));
+	}
+
+	/// The first page has 2 elements, the second one has 1, and the third one is empty.
+	private StopPoint startTheListUntilItsPage(int number, String method) {
+		Map<String, String> pages = Map.of("1", "[ 1, 2 ]", "2", "[ 3 ]", "3", "[]");
+		pages.forEach((page, items) -> engine.externalSystem()
+			.stubFor(any(urlPathEqualTo("/items")).withQueryParam("page", equalTo(page))
+				.willReturn(okJson("{ \"items\": " + items + " }"))));
+		StopPoint openPage = new StopPoint();
+		engine.duringTheRequestTo("/items", () -> {
+			if (engine.requests().size() == number) {
+				openPage.run();
+			}
+		});
+		NodeConnectorFixture connector = aConnector(engine.url()).withPagination(BY_PAGE);
+		engine.start(WorkflowFixture.withOrder(new Step("getItems_1"), new Step("sendReport_1"))
+			.withNode("getItems_1", NodeFixture.operationOf(method, "{url}/items", """
+					"request": { "query": { "page": 1 } }"""))
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "POST", "url": "%s/reports",
+					  "request": { "body": "{#getItems_1.rs.body.$.items}" } }""".formatted(engine.url()))
+			.withConnector("tickets", withThePassword(connector))
+			.withOperation("getItems_1", connector.operation())
+			.jobMessage());
+		openPage.awaitTheThread();
+		assertEquals(IntStream.rangeClosed(1, number).mapToObj(page -> method + " /items?page=" + page).toList(),
+				engine.requests(), "the requests until the open page");
+		return openPage;
+	}
+
+	private void assertExecutesTheListFromItsFirstPage(EngineWithAWorkingFile next) {
+		assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+		assertEquals(List.of("GET /items?page=1", "GET /items?page=2", "GET /items?page=3", "POST /reports"),
+				next.requests());
+		List<LoggedRequest> reports = engine.externalSystem()
+			.findAll(postRequestedFor(urlPathEqualTo("/reports")).withRequestBody(equalToJson("[ 1, 2, 3 ]")));
+		assertEquals(1, reports.size(), "the reports with each element 1 time");
+	}
+
+	private JobMessage twoNodes(String method, String path) {
+		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "%s", "url": "%s%s" }""".formatted(method, engine.url(), path))
+			.withNode("sendReport_1", NodeFixture.getOf(engine.url() + "/reports"))
+			.jobMessage();
+	}
+
+	private ConnectorData withThePassword(NodeConnectorFixture fixture) {
+		ConnectorData connector = fixture.data();
+		Map<String, String> secrets = new HashMap<>();
+		secrets.put("password", RunSecretCipher.encrypt(new SecretKeySpec(engine.runKey(), "AES"), RUN,
+				CiphertextPlace.ofItem("tickets", "password"), PASSWORD.getBytes(StandardCharsets.UTF_8)));
+		return new ConnectorData(connector.config(), connector.authentication(), connector.publicValues(),
+				connector.acceptedAddresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
+				connector.proxy(), connector.limits(), connector.refusalRules(), secrets);
+	}
+
+	private EngineWithAWorkingFile theNextProcess() {
+		return engine.nextProcess(WorkingFileCopy.of(dataDirectory, copies).directory());
+	}
+
+}

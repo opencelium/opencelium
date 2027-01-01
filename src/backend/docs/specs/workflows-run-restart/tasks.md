@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Runs 1 and 2 complete with `restarts` 1, and node 1 executes 1 time. Run 3 shows `request-lost`.
 - **Size:** approximately 800 lines, above 700 lines, the reviewer decides. Without the skip, the answer of core or the open request, a request can go out 2 times.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): continue a run inside a loop, a split or a retry
 - **Criteria:** WRR-01 for an open LOOP, WRR-02 for `retry`, `continue` and `split`, WRR-09 for the calculated values

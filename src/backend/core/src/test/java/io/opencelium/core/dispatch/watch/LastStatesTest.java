@@ -35,7 +35,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * The last writes at the end of core work for each tenant apart, and they end after 10 seconds in each case. A failed write
- * gets a next try. The log names the runs without their last state, 20 at the most, and only these runs.
+ * gets a next try. The log names the ended runs without their last state, 20 at the most, and only these runs. An open run
+ * continues after the next start, so the end of core does not wait for it.
  * <p>
  * The clock of the 10 seconds stands still until the test moves it.
  */
@@ -62,6 +63,7 @@ class LastStatesTest {
 	@BeforeEach
 	void theRecordsComeFromTheDatabase() {
 		when(records.findUnwrittenRuns()).thenAnswer(_ -> database.unwritten());
+		when(records.findUnwrittenEnds()).thenAnswer(_ -> database.unwrittenEnds());
 		doAnswer(_ -> {
 			database.write();
 			return null;
@@ -123,6 +125,32 @@ class LastStatesTest {
 			.doesNotContain("acme-run-21", "acme-run-22", "acme-run-23");
 	}
 
+	/** The clock stands still, so a call that waits for a last state of the open run does not end. */
+	@Test
+	void writeReturnsAndLogsNothingWhenOnlyAnOpenRunHasAnUnwrittenState(CapturedOutput output) {
+		database.addOpen(ACME, "open-run");
+
+		CompletableFuture<Void> call = write(Thread.ofVirtual().factory());
+
+		assertThat(call).as("the call").succeedsWithin(LONGEST_WAIT);
+		assertThat(output.getAll()).as("the application log").doesNotContain("last states", "open-run");
+	}
+
+	@Test
+	void writeNamesOnlyTheEndedRunWhenAnOpenRunAlsoHasAnUnwrittenState(CapturedOutput output) {
+		database.addOpen(ACME, "open-run");
+		database.add(ACME, "ended-run");
+		database.hangFor(ACME);
+
+		CompletableFuture<Void> call = write(Thread.ofVirtual().factory());
+		database.awaitAHangingWrite();
+		nanoTime.set(Duration.ofSeconds(10).toNanos());
+
+		assertThat(call).as("the call").succeedsWithin(LONGEST_WAIT);
+		assertThat(linesOfTheLostStates(output)).singleElement().asString().contains(" WARN ", "ended-run");
+		assertThat(output.getAll()).as("the application log").doesNotContain("open-run");
+	}
+
 	/** The JVM has no memory for the first thread. The text of the fault can hold a value, so the log has only its class. */
 	@Test
 	void writeWritesTheOtherTenantWhenTheThreadOf1TenantDoesNotStart(CapturedOutput output) {
@@ -174,6 +202,9 @@ class LastStatesTest {
 
 		private final Map<TenantId, Set<String>> unwritten = new ConcurrentHashMap<>();
 
+		/** An open run always needs a later write, so no write removes it. */
+		private final Map<TenantId, Set<String>> open = new ConcurrentHashMap<>();
+
 		private final List<TenantId> writes = new CopyOnWriteArrayList<>();
 
 		private final Set<TenantId> hangFor = ConcurrentHashMap.newKeySet();
@@ -188,7 +219,17 @@ class LastStatesTest {
 			unwritten.computeIfAbsent(tenant, _ -> ConcurrentHashMap.newKeySet()).add(run);
 		}
 
+		void addOpen(TenantId tenant, String run) {
+			open.computeIfAbsent(tenant, _ -> ConcurrentHashMap.newKeySet()).add(run);
+		}
+
 		Map<TenantId, Set<String>> unwritten() {
+			Map<TenantId, Set<String>> copy = unwrittenEnds();
+			open.forEach((tenant, runs) -> copy.computeIfAbsent(tenant, _ -> new HashSet<>()).addAll(runs));
+			return copy;
+		}
+
+		Map<TenantId, Set<String>> unwrittenEnds() {
 			Map<TenantId, Set<String>> copy = new HashMap<>();
 			unwritten.forEach((tenant, runs) -> copy.put(tenant, new HashSet<>(runs)));
 			return copy;

@@ -10,13 +10,18 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.webmvc.test.autoconfigure.SpringBootMockMvcBuilderCustomizer;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.Ordered;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -39,7 +44,8 @@ import io.opencelium.core.testsupport.fake.RecordedJobMessages;
  * key never lands in the working tree. {@link #mongoUri(String)} and {@link #arg(String, String)} build the others.
  * {@link #runWithClock} also gives the application the clock of a test. {@link #runAsAnInstance} starts it as 1 more core
  * instance of the installation of a test, {@link #runAsACloudInstance} does this in the cloud mode, and {@link #mvcOf} sends
- * requests to it. {@link #failAtTheLastStepOfAnInstance} lets such a start fail.
+ * requests to it. {@link #failAtTheLastStepOfAnInstance} lets such a start fail. {@link #runInTheDataDirectory} starts an
+ * instance again after its end or after a crash.
  */
 public final class CoreStartup {
 
@@ -132,6 +138,19 @@ public final class CoreStartup {
 	}
 
 	/**
+	 * The last step runs after each {@link ApplicationRunner} and before core knows that it is ready. Its exception lets the
+	 * start fail.
+	 */
+	public static ConfigurableApplicationContext runInTheDataDirectory(Clock clock, Path dataDirectory, String mongoUri,
+			Runnable lastStep, BeanPostProcessor... beanChanges) {
+		SpringApplication application = applicationWithClock(clock, Map.of());
+		application.addInitializers(
+				context -> Stream.of(beanChanges).forEach(context.getBeanFactory()::addBeanPostProcessor));
+		application.addListeners(new LastStep(lastStep));
+		return application.run(withDataDir(dataDirectory, argsOfAWebServer(mongoUri)));
+	}
+
+	/**
 	 * Sends the requests of a test to an application of {@link #runAsAnInstance}, with each filter of the application and
 	 * without its web server, as {@code @AutoConfigureMockMvc} does for the application of a test class. Call it 1 time for
 	 * each application, because it registers an object there.
@@ -152,10 +171,14 @@ public final class CoreStartup {
 	}
 
 	private static String[] argsOfAnInstance(Path dataDir, String mongoUri, String... moreArgs) {
+		return withDataDir(dataDirectoryOfAnotherInstance(dataDir), argsOfAWebServer(mongoUri, moreArgs));
+	}
+
+	private static String[] argsOfAWebServer(String mongoUri, String... moreArgs) {
 		List<String> args = new ArrayList<>(List.of(mongoUri(mongoUri), arg("spring.main.web-application-type", "servlet"),
 				arg("server.port", "0"), arg("server.address", HttpCalls.SERVER_ADDRESS)));
 		args.addAll(List.of(moreArgs));
-		return withDataDir(dataDirectoryOfAnotherInstance(dataDir), args.toArray(String[]::new));
+		return args.toArray(String[]::new);
 	}
 
 	/**
@@ -197,6 +220,21 @@ public final class CoreStartup {
 	/** {@code --<property>=<value>}, the command line form Spring Boot reads. */
 	public static String arg(String property, String value) {
 		return "--" + property + "=" + value;
+	}
+
+	/** Comes before each bean that waits for the same event. */
+	private record LastStep(Runnable step) implements ApplicationListener<ApplicationReadyEvent>, Ordered {
+
+		@Override
+		public void onApplicationEvent(ApplicationReadyEvent event) {
+			step.run();
+		}
+
+		@Override
+		public int getOrder() {
+			return HIGHEST_PRECEDENCE;
+		}
+
 	}
 
 	private static final class FixedVariablesEnvironment extends StandardEnvironment {

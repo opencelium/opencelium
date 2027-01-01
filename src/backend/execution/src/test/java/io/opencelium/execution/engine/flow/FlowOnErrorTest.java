@@ -207,31 +207,17 @@ class FlowOnErrorTest {
 	}
 
 	@Test
-	void walkGivesOnlyTheProcessAsTheReasonWhenTheProcessStopsTheRunAfterTheNode() throws Exception {
+	void walkGivesOnlyTheLostDatabaseAsTheReasonWhenTheDatabaseIsLostAfterTheNode() throws Exception {
 		continueAfter404("createCI_1");
 		StopPoint open = flow.nodes().hold("notify_1");
 
 		flow.start(SEQUENCE);
 		flow.awaitOpen(open);
-		stop.stopByProcess(ProcessStopReason.PROCESS_ENDED);
+		stop.stopByProcess(ProcessStopReason.DATABASE_LOST);
 		open.letItGoOn();
 
-		assertFailedWith("process-ended", flow.end());
+		assertFailedWith("database-lost", flow.end());
 		assertEquals(List.of("node-ended notify_1 done 200"), flow.stepsAfterTheOpenPoints());
-	}
-
-	@Test
-	void endWithOpenNodesGivesOnlyTheProcessAsTheReasonWhenANodeContinuedAndAnotherOneIsOpen() throws Exception {
-		continueAfter404("createCI_1");
-		StopPoint open = flow.nodes().hold("notify_1");
-
-		flow.start(SEQUENCE);
-		flow.awaitOpen(open);
-		stop.stopByProcess(ProcessStopReason.PROCESS_ENDED);
-		FlowEnd end = stop.endWithOpenNodes();
-		open.letItGoOn();
-
-		assertFailedWith("process-ended", end);
 	}
 
 	@Test

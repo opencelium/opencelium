@@ -1,5 +1,6 @@
 package io.opencelium.execution.testsupport.fake;
 
+import java.time.Instant;
 import java.util.List;
 
 import io.opencelium.common.transport.CurrentRounds;
@@ -19,7 +20,15 @@ public class NoReports implements RunReports {
 	}
 
 	@Override
+	public void runStarted(String run, List<String> nodes, Instant at) {
+	}
+
+	@Override
 	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
+	}
+
+	@Override
+	public void nodeStarted(String run, String alias, CurrentRounds rounds, Instant at) {
 	}
 
 	@Override
@@ -32,6 +41,10 @@ public class NoReports implements RunReports {
 
 	@Override
 	public void nodeEnded(NodeEndReport end) {
+	}
+
+	@Override
+	public void nodeEnded(NodeEndReport end, Instant at) {
 	}
 
 	@Override

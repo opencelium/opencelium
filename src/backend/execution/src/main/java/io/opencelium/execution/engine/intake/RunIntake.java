@@ -21,6 +21,8 @@ import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.ProcessStopReason;
+import io.opencelium.execution.engine.SavedRun;
+import io.opencelium.execution.engine.SavedRunAnswer;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.JobMessageOpen;
@@ -78,6 +80,14 @@ public final class RunIntake {
 	/** The run record has the end state, so the data of the run in the working file has no more use. */
 	public void confirmEnd(String run) {
 		workingFile.deleteRun(run);
+	}
+
+	public List<SavedRun> savedRuns() {
+		throw new UnsupportedOperationException();
+	}
+
+	public void answer(String run, SavedRunAnswer answer) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

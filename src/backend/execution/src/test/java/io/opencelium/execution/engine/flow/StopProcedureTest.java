@@ -365,32 +365,29 @@ class StopProcedureTest {
 
 	/** The process closes what an open node needs, so the late fault of the node is no defect. */
 	@Test
-	void walkGivesTheEndOfTheProcessWithoutAnInternalErrorWhenAnOpenNodeHasAFaultAfterTheEndOfTheRun() throws Exception {
+	void walkGivesNoInternalErrorWhenAnOpenNodeHasAFaultAfterTheEndOfTheProcess() throws Exception {
 		StopPoint open = flow.nodes().hold("notify_1", StopProcedureTest::aLateFault);
 
 		flow.start(List.of(new Step("notify_1"), new Step("archive_1")));
 		flow.awaitOpen(open);
-		FlowEnd reported = endWithTheOpenNodes(flow);
+		endWithTheOpenNodes(flow);
 		open.letItGoOn();
 
-		assertErrors(reported.errors(), "null null process-ended");
-		assertEquals(reported, flow.end());
-		assertEquals(List.of("node-ended notify_1 stopped null"), flow.stepsAfterTheOpenPoints());
+		assertNoInternalError(flow.end());
+		assertOnlyTheOpenNodeStartedAndHasNoResult("notify_1");
 	}
 
 	@Test
-	void walkGivesTheEndOfTheProcessWithoutAnInternalErrorWhenAnOpenConditionHasAFaultAfterTheEndOfTheRun()
-			throws Exception {
+	void walkGivesNoInternalErrorWhenAnOpenConditionHasAFaultAfterTheEndOfTheProcess() throws Exception {
 		StopPoint open = flow.conditions().hold("if_1", StopProcedureTest::aLateFault);
 
 		flow.start(List.of(new If("if_1", List.of(new Step("createCI_1")), List.of()), new Step("archive_1")));
 		flow.awaitOpen(open);
-		FlowEnd reported = endWithTheOpenNodes(flow);
+		endWithTheOpenNodes(flow);
 		open.letItGoOn();
 
-		assertErrors(reported.errors(), "null null process-ended");
-		assertEquals(reported, flow.end());
-		assertEquals(List.of("node-ended if_1 stopped null"), flow.stepsAfterTheOpenPoints());
+		assertNoInternalError(flow.end());
+		assertOnlyTheOpenNodeStartedAndHasNoResult("if_1");
 	}
 
 	/** An operator who stops core must not see an error for each request that was open. Each logger writes each level here. */
@@ -450,11 +447,8 @@ class StopProcedureTest {
 
 	static Stream<Arguments> stops() {
 		Consumer<StopSign> byTheUser = StopSign::stopByUser;
-		Consumer<StopSign> byTheEndOfTheProcess = stop -> stop.stopByProcess(ProcessStopReason.PROCESS_ENDED);
 		Consumer<StopSign> byTheLossOfTheDatabase = stop -> stop.stopByProcess(ProcessStopReason.DATABASE_LOST);
 		return Stream.of(arguments("an OpenCelium user", byTheUser, RunEndState.STOPPED, List.of("status-code")),
-				arguments("the end of the process", byTheEndOfTheProcess, RunEndState.FAILED,
-						List.of("process-ended", "status-code")),
 				arguments("the loss of the database", byTheLossOfTheDatabase, RunEndState.FAILED,
 						List.of("database-lost", "status-code")));
 	}
@@ -539,10 +533,20 @@ class StopProcedureTest {
 		return node;
 	}
 
-	/** Ends the run as the end of the process does, 30 seconds after its stop. */
-	private static FlowEnd endWithTheOpenNodes(FlowFixture flow) {
+	/** Gives up the open nodes as the end of the process does, 30 seconds after its stop. */
+	private static void endWithTheOpenNodes(FlowFixture flow) {
 		flow.stopSign().stopByProcess(ProcessStopReason.PROCESS_ENDED);
-		return flow.stopSign().endWithOpenNodes();
+		flow.stopSign().endWithOpenNodes();
+	}
+
+	private static void assertNoInternalError(FlowEnd end) {
+		assertEquals(List.of(), end.errors().stream().filter(error -> error.code().equals("internal-error")).toList());
+	}
+
+	/** The next process executes the node again, so a result of it here would be wrong. */
+	private void assertOnlyTheOpenNodeStartedAndHasNoResult(String alias) {
+		assertEquals(List.of("node-started " + alias),
+				flow.steps().stream().filter(step -> !step.equals("node-ended " + alias + " stopped null")).toList());
 	}
 
 	private static <T> T aLateFault() {

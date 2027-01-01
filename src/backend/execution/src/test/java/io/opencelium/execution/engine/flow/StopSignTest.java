@@ -11,7 +11,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 
-import static io.opencelium.execution.engine.ProcessStopReason.PROCESS_ENDED;
+import static io.opencelium.execution.engine.ProcessStopReason.DATABASE_LOST;
 import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode404;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,22 +64,23 @@ class StopSignTest {
 				List.of(statusCode404("createCI_1", List.of(1)))), stop.end());
 	}
 
-	/** The reasons alone can come to 101 errors, because the end of the process is 1 more. */
+	/** The reasons alone can come to 101 errors, because the loss of the database is 1 more. */
 	@Test
-	void endWithOpenNodesGives100ErrorsInBothListsTogetherWhenManyNodesFailAfterTheEndOfTheProcess() {
-		stop.stopByProcess(PROCESS_ENDED);
+	void endGives100ErrorsInBothListsTogetherWhenManyNodesFailAfterTheLossOfTheDatabase() {
+		stop.stopByProcess(DATABASE_LOST);
+		stop.preventedTheResultOfANode();
 		stop.fail(errorsOfNodes(98));
 		stop.addAcceptedError(statusCode404("createCI_1", List.of(0)));
 		stop.addAcceptedError(statusCode404("createCI_1", List.of(1)));
 
-		FlowEnd withSpaceFor1 = stop.endWithOpenNodes();
-		assertEquals("process-ended", withSpaceFor1.errors().getFirst().code());
+		FlowEnd withSpaceFor1 = stop.end();
+		assertEquals("database-lost", withSpaceFor1.errors().getFirst().code());
 		assertEquals(99, withSpaceFor1.errors().size(), "the number of the reasons");
 		assertEquals(List.of(statusCode404("createCI_1", List.of(0))), withSpaceFor1.acceptedErrors());
 
 		stop.fail(errorsOfNodes(2));
 
-		FlowEnd withoutSpace = stop.endWithOpenNodes();
+		FlowEnd withoutSpace = stop.end();
 		assertEquals(100, withoutSpace.errors().size(), "the number of the reasons");
 		assertEquals(List.of(), withoutSpace.acceptedErrors());
 	}
