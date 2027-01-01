@@ -52,6 +52,7 @@ All messages between core and a worker have 1 format number. The admin can upgra
 - Without an answer, the run waits, and the worker asks again.
 - Without a "yes" until the latest start time, the run fails with `start-too-late`. A later "yes" does not start it. Core selects no other worker.
 - A job message that comes a second time gives no second run and no error.
+- At its start, a worker tells core which runs it has. A run with a "yes" that the worker does not have fails with `saved-data-not-usable` (workflows-run-restart spec).
 
 **The states.** The worker sends each state to core, and a read shows it 5 seconds later or earlier (assumption). When RabbitMQ or core does not answer, the run continues, and the worker sends the states later. A restart of RabbitMQ loses no job message, no stop and no state.
 
@@ -59,11 +60,12 @@ All messages between core and a worker have 1 format number. The admin can upgra
 
 If the worker is `not-reachable` for 5 minutes, the run shows `stopped` ([workflows-run-restart spec](../workflows-run-restart/spec.md)). `errors` then has `worker-not-reachable`. The message tells that the worker possibly sent more requests.
 
-**A worker that does not answer.** Core answers each heartbeat of a worker with its own. The workflows-run-restart spec gives the rules for a downtime. For core, the downtime starts at the last heartbeat that it got. For the worker, it starts when it sent the last heartbeat that core answered. Thus the worker is always earlier. The [workers-control spec](../workers-control/spec.md) gives the times with a supervisor.
+**A worker that does not answer.** Core answers a heartbeat of a worker with its own, after the database has that heartbeat. Thus a lost database is a downtime for the worker too. The workflows-run-restart spec gives the rules for a downtime. For core, the downtime starts at the last heartbeat that it got. For the worker, it starts when it sent the last heartbeat that core answered. Thus the worker is always earlier. The [workers-control spec](../workers-control/spec.md) gives the times with a supervisor.
 
 - If the worker is `not-reachable`, `workerReachable` in the run record is `false`. The run keeps its state.
 - After `runs.max-downtime-hours`, core fails the run with `downtime-too-long`. The worker ends its runs 5 minutes earlier with the same code.
-- When core fails a run itself, also with `database-lost`, it sends a stop to the worker.
+- When the database does not answer, the worker ends its runs with `downtime-too-long`. Thus no run on a worker shows `database-lost`.
+- When core fails a run itself, it sends a stop to the worker.
 - When a worker sends a state of a run that has an end state, core answers with a stop. The worker then deletes the data of the run.
 
 **The remove of a worker with open runs.** Core answers 409 with `worker-has-open-runs` and the number of the open runs. After the admin confirms this in a second request, the runs fail immediately with `worker-removed`, and the worker gets a stop for each run. The message tells that the worker possibly sent more requests.
@@ -79,7 +81,7 @@ If the worker is `not-reachable` for 5 minutes, the run shows `stopped` ([workfl
 
 - Only the selected worker can open the job message.
 - The worker encrypts each state with the key of the run. Core accepts a state only for an open run, only with this key, and each state 1 time.
-- Without this key, a worker signs its report of a refused job message.
+- Without this key, a worker signs its report of a refused job message and the list of its runs.
 - Core signs each message to a worker, but not its public key (workers spec). A worker ignores a message without a correct signature, a message for another worker, and an old message. An answer applies only to its question.
 - On RabbitMQ, only the IDs, the format number and the kind of a message are readable.
 - Only the application log of core names the worker of a run, because the name can be a host name.
@@ -152,7 +154,7 @@ If the worker is `not-reachable` for 5 minutes, the run shows `stopped` ([workfl
 - The screens of the frontend.
 
 ## Decisions that apply
-Decisions 4, 9, 13, 14, 20, 21, 22, 23, 72, 73, 74, 75, 77 to 80, 82, 86 and 87.
+Decisions 4, 9, 13, 14, 20, 21, 22, 23, 72, 73, 74, 75, 77 to 80, 82, 86, 87 and 89.
 
 The feature closes these open decisions:
 
@@ -162,7 +164,7 @@ The feature closes these open decisions:
 - "The limit of runs of a worker"
 - "Payload encryption and key distribution"
 
-It changes clauses of decisions 4, 73, 74, 77, 78 and 82. They are about a broker that does not answer, the format number, the signed messages, and the question of a worker.
+It changes clauses of decisions 4, 11, 14, 73, 74, 77, 78, 82 and 87. They are about a broker that does not answer, the format number, the signed messages and the question of a worker. The other clauses are about the tenant of an event and the copy of the key of a run.
 
 ## Open questions
 None.
