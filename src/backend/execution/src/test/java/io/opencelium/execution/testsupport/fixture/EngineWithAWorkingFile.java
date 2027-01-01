@@ -1,10 +1,12 @@
 package io.opencelium.execution.testsupport.fixture;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -13,8 +15,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
+import javax.crypto.spec.SecretKeySpec;
+
 import com.github.tomakehurst.wiremock.WireMockServer;
 
+import io.opencelium.common.transport.CiphertextPlace;
+import io.opencelium.common.transport.ConnectorData;
+import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.RunEndReport;
@@ -28,6 +35,7 @@ import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
+import io.opencelium.execution.secrets.RunSecretCipher;
 import io.opencelium.execution.state.WorkingFile;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
@@ -129,7 +137,7 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 	private RunIntake newIntake() {
 		return new RunIntake(new JobMessageOpen(core.keys()), workingFile, reports, clock,
 				new RunPreparation(NodeFixture.actionWith(evaluations), scripts),
-				new RunExecution(NodeFixture.actionWith(evaluations), evaluations, CalculationFixture.calculation(),
+				new RunExecution(NodeFixture.actionWith(evaluations, clock), evaluations, CalculationFixture.calculation(),
 						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				Thread.ofVirtual().factory());
 	}
@@ -172,6 +180,25 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 		return runKey.clone();
 	}
 
+	/// A secret global variable of a run of this engine. Only the external system can get it.
+	public GlobalVariableData aSecretVariable(String name, String secret) {
+		return new GlobalVariableData(null, encrypted(CiphertextPlace.ofGlobalVariable(name), secret), Set.of(url()));
+	}
+
+	/// The connector `tickets` of a run of this engine, with the value of its protected item `password`.
+	public ConnectorData withThePassword(NodeConnectorFixture fixture, String password) {
+		ConnectorData connector = fixture.data();
+		return new ConnectorData(connector.config(), connector.authentication(), connector.publicValues(),
+				connector.acceptedAddresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
+				connector.proxy(), connector.limits(), connector.refusalRules(),
+				Map.of("password", encrypted(CiphertextPlace.ofItem("tickets", "password"), password)));
+	}
+
+	private String encrypted(CiphertextPlace place, String secret) {
+		return RunSecretCipher.encrypt(new SecretKeySpec(runKey, "AES"), SealedJobMessages.RUN, place,
+				secret.getBytes(StandardCharsets.UTF_8));
+	}
+
 	/// The bytes that the engine got for the last run.
 	public byte[] jobMessage() {
 		return jobMessage.clone();
@@ -211,6 +238,11 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 	public RunEndReport letItEnd() {
 		letTheHeldRequestGoOn();
 		return awaitTheEnd();
+	}
+
+	/// Returns when [#requests()] has this number of requests. The external system can still hold its answer to the last one.
+	public void awaitTheRequests(int number) {
+		awaitThat(() -> number + " requests, but the external system got " + requests(), () -> received.size() >= number);
 	}
 
 	/// Returns when [RecordedReports#steps()] has the line. The engine saves each step before its report.

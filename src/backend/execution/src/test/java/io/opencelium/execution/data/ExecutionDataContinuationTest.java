@@ -162,6 +162,113 @@ class ExecutionDataContinuationTest {
 		}
 	}
 
+	/// The LOOP is open at the crash. The engine saved the element with the list, and not with a node.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("valuesOfAnOpenRound")
+	void aNodeAfterTheCrashReadsTheValueInItsOpenRoundWhenItNeedsIt(String reference, String expected) {
+		engine.externalSystem()
+			.stubFor(get(urlPathEqualTo("/elements")).willReturn(okJson("""
+					{ "result": [ { "serial": 12345678901234567890.123456789012345678901, "room": null,
+					                "title": "Grüße \\"€\\"" } ] }""")));
+
+		assertTheReportOfBothProcesses(WorkflowFixture
+			.withOrder(new Step("createCI_1"), new Step("getElements_1"),
+					new Loop("loop_1", List.of(new Step("getText_1"), new Step("getCI_1"), new Step("sendReport_1"))))
+			.withStartData(aWebhook())
+			.withNode("createCI_1", postWithATitle())
+			.withNode("getElements_1", getOf("/elements"))
+			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": \"{#getElements_1.rs.body.$.result[*]}\" }")
+			.withNode("getText_1", getOf("/text"))
+			.withNode("getCI_1", getOf("/held"))
+			.withNode("sendReport_1", reportWith(reference)), expected);
+	}
+
+	static Stream<Arguments> valuesOfAnOpenRound() {
+		return Stream.of(
+				arguments("{#loop_1.item}", """
+						{ "serial": 12345678901234567890.123456789012345678901, "room": null, "title": "Grüße \\"€\\"" }"""),
+				arguments("{#loop_1.item.$.serial}", "12345678901234567890.123456789012345678901"),
+				arguments("{#loop_1.item.$.room}", "null"),
+				arguments("{#loop_1.item.$.unknown?}", "null"),
+				arguments("{#loop_1.index}", "0"),
+				arguments("{#getText_1.rs.body}", "\"Printer\""),
+				arguments("{#createCI_1.rs.body.$.id}", "9001"),
+				arguments("{#createCI_1.rs.body.$.ports[{#loop_1.index}].name}", "\"eth0\""));
+	}
+
+	/// The crash comes in round 1, so round 0 is from the first process and round 2 from the next one.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|',
+			value = { "{#getTicket_1[*].rs.body.$.title} | [ \"Ticket 7\", \"Ticket 8\", \"Ticket 9\" ]",
+					"{#getTicket_1[0].rs.body.$.title} | \"Ticket 7\"", "{#getTicket_1[1].rs.body.$.title} | \"Ticket 8\"",
+					"{#getTicket_1[-1].rs.body.$.title} | \"Ticket 9\"", "{#getTicket_1[*].failed} | [ false, false, false ]",
+					"{#getCI_1[*].rs.status} | [ null, 200, null ]" })
+	void aNodeAfterTheLoopReadsTheRoundsOfBothProcessesWhenTheLoopWasOpenAtTheCrash(String reference, String expected) {
+		for (int ticket : List.of(7, 8, 9)) {
+			engine.externalSystem()
+				.stubFor(get(urlPathEqualTo("/tickets/" + ticket))
+					.willReturn(okJson("{ \"title\": \"Ticket " + ticket + "\" }")));
+		}
+
+		assertTheReportOfBothProcesses(WorkflowFixture
+			.withOrder(
+					new Loop("loop_1",
+							List.of(new Step("getTicket_1"), new If("if_1", List.of(new Step("getCI_1")), List.of()))),
+					new Step("sendReport_1"))
+			.withVariable("tickets", List.of(7, 8, 9))
+			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": \"{#global.tickets}\" }")
+			.withNode("getTicket_1", """
+					{ "type": "request", "method": "GET", "url": "%s/tickets/:id",
+					  "request": { "path": { "id": "{#loop_1.item}" } } }""".formatted(engine.url()))
+			.withNode("if_1", "{ \"type\": \"if\", \"condition\": \"{#loop_1.item} == 8\" }")
+			.withNode("getCI_1", getOf("/held"))
+			.withNode("sendReport_1", reportWith(reference)), expected);
+	}
+
+	/// The request of `createCI_1` is lost. Its script gives another value in the next process, but the external system possibly
+	/// got the first value.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|',
+			value = { "{#createCI_1.failed} | true", "{#createCI_1.rs.body.$.id?} | null", "{#createCI_1.rs.status?} | null",
+					"{#createCI_1.rq.body.$.title} | \"Ticket 4711\"", "{#createCI_1.rq.body.$.key.open} | 2",
+					"{#createCI_1.rq.query.$.team} | \"blue\"", "{#createCI_1.rq.header.$.X-Team} | \"green\"" })
+	void aNodeAfterTheCrashReadsTheRequestThatWentOutWhenItIsLostAndItsNodeContinues(String reference, String expected) {
+		engine.startUntilTheHeldRequest(WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withStartData(aWebhook())
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "%s/held", "onError": "continue",
+					  "request": { "query": { "team": "blue" }, "header": { "X-Team": "green" },
+					               "body": { "title": "Ticket {#webhook.body.$.ticket}", "key": %s } } }"""
+				.formatted(engine.url(), NodeFixture.scriptOf("return { open: 2 };")))
+			.withNode("sendReport_1", reportWith(reference))
+			.jobMessage());
+
+		try (EngineWithAWorkingFile next = engine.nextProcess(copyOfTheFiles(),
+				FakeRunScriptEngine.returning("{ \"open\": 3 }"))) {
+			assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+			assertEquals(1, reports().size(), "the requests of the last node");
+			assertEquals(valueOf("{ \"value\": " + expected + " }"), valueOf(reports().getFirst()));
+		}
+	}
+
+	/// The name is half of a character of 2 Java characters. In UTF-8 it has no bytes of its own, so a save can change it.
+	@Test
+	void aNodeAfterTheCrashReadsTheSameTextWhenAnExternalSystemSentHalfOfACharacter() {
+		String halfOfACharacter = "{ \"name\": \"\\ud83d\" }";
+		engine.externalSystem().stubFor(get(urlPathEqualTo("/names")).willReturn(okJson(halfOfACharacter)));
+		engine.externalSystem().stubFor(get(urlPathEqualTo("/held")).willReturn(okJson(halfOfACharacter)));
+
+		assertTheReportOfBothProcesses(WorkflowFixture
+			.withOrder(new Step("getName_1"), new Step("getCI_1"), new Step("sendReport_1"))
+			.withNode("getName_1", getOf("/names"))
+			.withNode("getCI_1", getOf("/held"))
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "POST", "url": "%s/reports",
+					  "request": { "body": { "value": {
+					    "$oc_expr": "{#getName_1.rs.body.$.name} == {#getCI_1.rs.body.$.name}" } } } }"""
+				.formatted(engine.url())), "true");
+	}
+
 	/// The finished nodes end before the held request, and only the last node reads them.
 	private WorkflowFixture aRunWithTheReport(String reference) {
 		return WorkflowFixture

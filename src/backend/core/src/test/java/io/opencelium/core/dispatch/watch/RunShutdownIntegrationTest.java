@@ -62,7 +62,7 @@ import static org.awaitility.Awaitility.await;
  * <li>The run record shows {@code running} after the end of the instance, because the run continues after the next start. A
  * run whose last request ends during the wait gets its usual end.</li>
  * <li>A {@code POST} that is open after the 30 seconds is lost: the external system possibly did the work, so the next start
- * fails the run and sends nothing. The next start also fails a run in an open LOOP.</li>
+ * fails the run and sends nothing. A run in an open LOOP continues in its open round.</li>
  * <li>A run that an OpenCelium user stopped before gets its end after the next start.</li>
  * <li>The instance does not wait for a node that waits before its next try.</li>
  * <li>When the database gives no answer, the instance gives up its last writes after 10 seconds. A line in the application
@@ -193,12 +193,14 @@ class RunShutdownIntegrationTest {
 		assertNoRequestTo(MESSAGES);
 	}
 
+	/** The external system answers the request of the second round in the 30 seconds, so no request is lost. */
 	@Test
-	void theNextStartFailsTheRunWithProcessEndedAndSendsNothingWhenALoopWasOpenAtTheEnd() {
+	void theNextStartContinuesInTheOpenRoundAndCompletesTheRunWhenALoopWasOpenAtTheEnd() {
 		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(okJson("""
 				{ "result": [ { "id": 1, "title": "Printer" }, { "id": 2, "title": "Screen" }, { "id": 3, "title": "Mouse" } ] }
 				""")));
 		external.server().stubFor(post(urlPathMatching("/objects/.*")).willReturn(okJson("{ \"id\": 9001 }")));
+		external.server().stubFor(post(urlPathEqualTo("/reports")).willReturn(aResponse().withStatus(204)));
 		external.holdAnswersTo("/objects/2");
 		String run = RunRequests.makeAndStart(instance.mvc(), WorkflowFixture.withALoop(), external);
 		awaitTheRequestTo("/objects/2");
@@ -206,20 +208,21 @@ class RunShutdownIntegrationTest {
 		Map<String, Object> open = RunRequests.readAsTheDefaultAdmin(mvc, run);
 		assertOpen(open);
 		assertThat(nodesOf(open).get("loop_1")).as("the open LOOP").containsEntry("state", "running");
-		int requestsBeforeTheStart = external.server().getAllServeEvents().size();
 
 		instance.start();
 
-		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, run);
-		assertThat(failed).as("the run record").containsEntry("state", "failed");
-		assertThat(errorsOf(failed)).filteredOn(error -> error.get("alias") == null)
-			.extracting(error -> error.get("code"))
-			.as("the errors of the full run")
-			.containsExactly("process-ended");
-		assertThat(nodesOf(failed).get("getTickets_1")).as("the node before the LOOP").containsEntry("state", "done");
-		assertThat(nodesOf(failed)).as("the nodes").containsEntry("sendReport_1", NOT_STARTED);
-		assertThat(external.server().getAllServeEvents()).as("the requests of the 2 processes")
-			.hasSize(requestsBeforeTheStart);
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, run);
+		assertThat(completed).as("the run record")
+			.containsEntry("state", "completed")
+			.containsEntry("errors", List.of())
+			.containsEntry("restarts", 1);
+		assertThat(nodesOf(completed).get("loop_1")).as("the LOOP")
+			.containsEntry("state", "done")
+			.containsEntry("rounds", Map.of("total", 3, "ended", 3));
+		assertThat(List.of(TICKETS, "/objects/1", "/objects/2", "/objects/3", MESSAGES, "/reports"))
+			.extracting(external::numberOfRequestsTo)
+			.as("the requests of the 2 processes to the tickets, to the objects 1, 2 and 3, to the messages and to the reports")
+			.containsExactly(1, 1, 1, 1, 3, 1);
 	}
 
 	/** The clock moves only 29 seconds, so only the end of the request ends the wait of the instance. */
@@ -288,7 +291,8 @@ class RunShutdownIntegrationTest {
 			.containsEntry("errors", List.of())
 			.containsEntry("restarts", 1);
 		assertThat(nodesOf(completed).get("createCI_1")).as("the node after its second request")
-			.containsEntry("state", "done");
+			.containsEntry("state", "done")
+			.containsEntry("repeats", 1);
 		assertThat(external.numberOfRequestsTo(TICKETS)).as("the requests of getTickets_1").isEqualTo(1);
 		assertThat(external.numberOfRequestsTo(OBJECTS)).as("the requests of createCI_1").isEqualTo(2);
 		assertThat(external.numberOfRequestsTo(MESSAGES)).as("the requests of notify_1").isEqualTo(1);

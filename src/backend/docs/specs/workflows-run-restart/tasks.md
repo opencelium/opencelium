@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The 2 runs complete. The server gets each element 1 time, except the elements of an open request.
 - **Size:** approximately 450 lines. A LOOP and a node with `split` or `retry` use the same saved steps, and the tests are the same.
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): fail a run after its longest downtime
 - **Criteria:** WRR-04, WRR-05, WRR-06 for another core instance
