@@ -57,6 +57,7 @@ import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
@@ -694,7 +695,7 @@ class RunExecutionTest {
 	}
 
 	private RunIntake intake(Optional<RunScriptEngine> engine) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), engine), execution, threads);
 	}
 

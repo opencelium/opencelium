@@ -28,7 +28,7 @@ public final class LocalTransport implements JobMessageTransport {
 
 	@Override
 	public void confirmEnd(String run) {
-		throw new UnsupportedOperationException();
+		intake.confirmEnd(run);
 	}
 
 }

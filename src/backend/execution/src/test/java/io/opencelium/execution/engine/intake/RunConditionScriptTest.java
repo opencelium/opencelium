@@ -43,6 +43,7 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -486,7 +487,7 @@ class RunConditionScriptTest {
 	}
 
 	private RunIntake intake(FakeRunScriptEngine scriptEngine, ThreadFactory threadsOfTheRun) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock(),
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock(),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),

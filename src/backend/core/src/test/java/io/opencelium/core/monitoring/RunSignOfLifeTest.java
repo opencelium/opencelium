@@ -95,7 +95,7 @@ class RunSignOfLifeTest {
 	private final RunRepository databases = mock(RunRepository.class, this::answerOfTheDatabase);
 
 	private final EngineReports reports = new EngineReports(databases, openRuns, tenantRunner, clock,
-			RunSignOfLifeTest::onTheThreadOfTheReport, () -> {
+			RunSignOfLifeTest::onTheThreadOfTheReport, _ -> {
 			});
 
 	private final OpenRunRecords records = new OpenRunRecords(reports, openRuns, databases, new CurrentTenant());

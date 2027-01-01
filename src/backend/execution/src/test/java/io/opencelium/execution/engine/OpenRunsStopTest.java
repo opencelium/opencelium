@@ -39,6 +39,7 @@ import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -395,7 +396,7 @@ class OpenRunsStopTest {
 
 	private RunIntake intake() {
 		Calculation calculation = CalculationFixture.calculation();
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
 						new ConnectorCounts(System::nanoTime, InstantSource.system())),

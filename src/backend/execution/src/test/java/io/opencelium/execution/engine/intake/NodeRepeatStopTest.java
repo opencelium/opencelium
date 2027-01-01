@@ -48,6 +48,7 @@ import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -209,7 +210,7 @@ class NodeRepeatStopTest {
 	/// The test executes the run on a thread of its own, so that it sees the wait of this thread.
 	private RunIntake intake() {
 		NodeAction action = NodeFixture.actionWith(EVALUATION_THREADS);
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		return new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(action, Optional.empty()),
 				new RunExecution(action, EVALUATION_THREADS,
 						CalculationFixture.calculation(),

@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.intake;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -47,6 +48,10 @@ final class NodeInputs {
 			.forEach((key, connector) -> connectors.put(key, new SharedConnector(connector.config(),
 					connector.authentication(), connector.publicValues(), connector.acceptedAddresses(),
 					connector.refusalRules())));
+	}
+
+	List<String> loopsAround(String alias) {
+		return sourceLists.loopsAround(alias);
 	}
 
 	PathLimits pathLimits() {

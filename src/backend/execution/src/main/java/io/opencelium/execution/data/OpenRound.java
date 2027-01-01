@@ -59,6 +59,11 @@ final class OpenRound {
 		return loop(loop).element(number);
 	}
 
+	/** Only before the end of the first round, which deletes its element. */
+	List<PathValue> elementsOf(String loop) {
+		return List.copyOf(loop(loop).elements);
+	}
+
 	private OpenLoop loop(String alias) {
 		OpenLoop loop = loops.get(alias);
 		if (loop == null) {

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Step;
@@ -125,6 +126,18 @@ class SavedStepsTest {
 			.jobMessage());
 
 		assertEquals(5, valuesIn(copy()), "the values for the node after the LOOP");
+	}
+
+	/// 1 node, so that no later write finds the failure.
+	@Test
+	void theRunFailsWhenTheFileDoesNotGetTheEndOfItsLastNode() {
+		engine.duringTheRequestTo("/objects", engine::letEachWriteFail);
+
+		engine.start(WorkflowFixture.withOrder(new Step("getCI_1"))
+			.withNode("getCI_1", NodeFixture.getOf(engine.url() + "/objects"))
+			.jobMessage());
+
+		assertEquals(RunEndState.FAILED, engine.letItEnd().state());
 	}
 
 	private WorkflowFixture twoNodes() {

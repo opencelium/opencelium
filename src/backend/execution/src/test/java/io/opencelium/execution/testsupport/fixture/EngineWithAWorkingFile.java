@@ -131,6 +131,11 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 		return reports.ended().getFirst();
 	}
 
+	/// As on a full disk: each later write of a run fails.
+	public void letEachWriteFail() {
+		workingFile.close();
+	}
+
 	public void confirmEnd(String run) {
 		transport.confirmEnd(run);
 	}

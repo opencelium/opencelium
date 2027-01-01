@@ -45,6 +45,8 @@ import io.opencelium.execution.path.Pauses;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.OpenedJobMessage;
+import io.opencelium.execution.secrets.SavedValueCipher;
+import io.opencelium.execution.state.WorkingFile;
 
 @Component
 public final class RunExecution {
@@ -66,7 +68,7 @@ public final class RunExecution {
 	}
 
 	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,
-			ThreadFactory threads) {
+			ThreadFactory threads, WorkingFile workingFile) {
 		JobMessage message = opened.message();
 		List<String> aliases = List.copyOf(message.nodes().keySet());
 		boolean started = false;
@@ -103,7 +105,9 @@ public final class RunExecution {
 							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
 									stop.ofTheRequests()),
 							new RunLoops(calculation, inputs.calculationLimits(), items, data, stop.ofTheRequests()),
-							reports, threads, stop, turnsOf(workflow, connectors))
+							new RunSteps(reports, workingFile, new SavedValueCipher(message.run(), opened.key()), data,
+									inputs, stop),
+							threads, stop, turnsOf(workflow, connectors))
 						.walk(message.order());
 				}
 			}

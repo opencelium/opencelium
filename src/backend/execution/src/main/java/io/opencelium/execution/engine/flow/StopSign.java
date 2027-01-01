@@ -175,7 +175,7 @@ public final class StopSign {
 	 * The process then closes what an open node needs, for example the key of the run, so an exception of the node is
 	 * no defect.
 	 */
-	synchronized boolean hasEndedBeforeItsNodes() {
+	public synchronized boolean hasEndedBeforeItsNodes() {
 		return endedBeforeItsNodes;
 	}
 

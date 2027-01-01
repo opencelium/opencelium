@@ -10,6 +10,10 @@ tasks.named('compileJava') {
 
 tasks.named('bootJar') {
 	archiveBaseName = 'oc-app'
+	// The library of SQLite loads native code, and Java warns about it without this permission.
+	manifest {
+		attributes 'Enable-Native-Access': 'ALL-UNNAMED'
+	}
 }
 
 tasks.named('test') {

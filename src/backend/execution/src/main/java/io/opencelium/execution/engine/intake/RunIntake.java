@@ -36,6 +36,8 @@ public final class RunIntake {
 
 	private final JobMessageOpen jobMessages;
 
+	private final WorkingFile workingFile;
+
 	private final RunReports reports;
 
 	private final Clock clock;
@@ -49,9 +51,10 @@ public final class RunIntake {
 	/** By run ID. A removal must compare the open run too, because a second job message can have the same run ID. */
 	private final Map<String, OpenRun> openRuns = new ConcurrentHashMap<>();
 
-	public RunIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation,
-			RunExecution execution, ThreadFactory threads) {
+	public RunIntake(JobMessageOpen jobMessages, WorkingFile workingFile, RunReports reports, Clock clock,
+			RunPreparation preparation, RunExecution execution, ThreadFactory threads) {
 		this.jobMessages = jobMessages;
+		this.workingFile = workingFile;
 		this.reports = reports;
 		this.clock = clock;
 		this.preparation = preparation;
@@ -59,15 +62,10 @@ public final class RunIntake {
 		this.threads = threads;
 	}
 
-	public RunIntake(JobMessageOpen jobMessages, WorkingFile workingFile, RunReports reports, Clock clock,
-			RunPreparation preparation, RunExecution execution, ThreadFactory threads) {
-		throw new UnsupportedOperationException();
-	}
-
 	public void start(byte[] jobMessage) {
 		// Before the key of the run is open, so that no missing memory for this object leaves the key open.
 		OpenRun open = new OpenRun(reports);
-		accept(jobMessage).ifPresent(accepted -> startThread(accepted, open));
+		accept(jobMessage).ifPresent(accepted -> startThread(accepted, jobMessage, open));
 	}
 
 	public void stop(String run) {
@@ -77,8 +75,9 @@ public final class RunIntake {
 		}
 	}
 
+	/** The run record has the end state, so the data of the run in the working file has no more use. */
 	public void confirmEnd(String run) {
-		throw new UnsupportedOperationException();
+		workingFile.deleteRun(run);
 	}
 
 	/**
@@ -107,12 +106,15 @@ public final class RunIntake {
 		return withoutAnEnd;
 	}
 
-	private void startThread(OpenedJobMessage accepted, OpenRun open) {
+	private void startThread(OpenedJobMessage accepted, byte[] jobMessage, OpenRun open) {
 		String run = accepted.message().run();
 		try {
 			open.setKey(accepted.key());
 			open.setNodes(run, List.copyOf(accepted.message().nodes().keySet()));
+			// Before the write, so that a stop during the write reaches the run.
 			openRuns.put(run, open);
+			// Before the thread, so that the disk has the run before the run sends a request.
+			workingFile.saveRun(run, accepted.message().tenant().value(), jobMessage);
 			threads.newThread(() -> run(accepted, open)).start();
 		}
 		catch (RuntimeException | Error failure) {
@@ -121,7 +123,18 @@ public final class RunIntake {
 			accepted.key().close();
 			open.endWithoutAThread();
 			openRuns.remove(run, open);
+			deleteAfter(failure, run);
 			throw failure;
+		}
+	}
+
+	/** Without a report of the end, nobody confirms it. */
+	private void deleteAfter(Throwable failure, String run) {
+		try {
+			workingFile.deleteRun(run);
+		}
+		catch (RuntimeException | Error alsoFailed) {
+			failure.addSuppressed(alsoFailed);
 		}
 	}
 
@@ -161,7 +174,7 @@ public final class RunIntake {
 			open.endBeforeTheFlow(message.run(), List.of(LatestStart.TOO_LATE));
 		}
 		else if (mistakes.get().isEmpty()) {
-			execution.execute(accepted, scripts, open.stopSign(), clock, open, threads);
+			execution.execute(accepted, scripts, open.stopSign(), clock, open, threads, workingFile);
 		}
 		else {
 			open.endBeforeTheFlow(message.run(), mistakes.get());

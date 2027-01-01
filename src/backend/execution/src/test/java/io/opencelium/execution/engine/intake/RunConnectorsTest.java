@@ -43,6 +43,7 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
@@ -259,7 +260,7 @@ class RunConnectorsTest {
 		RecordedReports reports = new RecordedReports();
 		HeldThreads threads = new HeldThreads();
 		String ciphertext = itemOf("cmdb", "password", password);
-		RunIntake intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
+		RunIntake intake = new RunIntake(new JobMessageOpen(core.keys()), SharedWorkingFile.get(), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation(),

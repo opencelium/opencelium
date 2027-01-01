@@ -1,6 +1,15 @@
 package io.opencelium.execution.secrets;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.util.Arrays;
+
+import javax.crypto.Cipher;
+
 public final class SavedValueCipher {
+
+	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final String run;
 
@@ -14,7 +23,22 @@ public final class SavedValueCipher {
 	/// A later version of the engine must decrypt this form too: a change of it needs a new format number of the working
 	/// file.
 	public byte[] encrypt(long step, byte[] value) {
-		throw new UnsupportedOperationException();
+		byte[] iv = new byte[AesGcm.IV_LENGTH];
+		RANDOM.nextBytes(iv);
+		try {
+			Cipher cipher = AesGcm.cipher(Cipher.ENCRYPT_MODE, key.secretKey(), iv, associatedData(step));
+			byte[] encrypted = Arrays.copyOf(iv, AesGcm.IV_LENGTH + cipher.getOutputSize(value.length));
+			cipher.doFinal(value, 0, value.length, encrypted, AesGcm.IV_LENGTH);
+			return encrypted;
+		}
+		catch (GeneralSecurityException ex) {
+			throw new IllegalStateException("AES-GCM is not available in this JVM.", ex);
+		}
+	}
+
+	/// Binds a ciphertext to its run and its step, so that it decrypts in no other place.
+	private byte[] associatedData(long step) {
+		return ("opencelium-saved-value:" + run + ":" + step).getBytes(StandardCharsets.UTF_8);
 	}
 
 }
