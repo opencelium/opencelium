@@ -11,19 +11,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
 - **Criteria:** WTL-01, WTL-02 without WTL-02.3, WTL-03 for a step without an equal part, WTL-05. **Status:** done
 
 ## Task 2: feat(core): convert the requests of an old template file
-- **Criteria:** WTL-02.3, WTL-03 for a part that a save refuses, WTL-04, WTL-06
-- **Read:** plan: Modules and packages, Interfaces and contracts (the old names, the conversion warnings, the errors of a converted file), Test strategy (WTL-02, WTL-03, WTL-04, WTL-06, an incorrect form), Risks, decisions 2, 3; architecture: 3.4, 6.5, decisions 62, 64, 80, 81
-- **Function:** Each node has the header, the query and the body of the old request. A typed credential and each other part that a save refuses becomes a stop script. Until task 3, a value with a reference has a stop script, and until task 4 also the field of each field binding.
-- **Tests:** `OldQueryTest`, `RequestConversionTest`, `RefusedPartsTest`, `StopScriptPlaceTest`, `OldTemplateConversionTest` (unit); `LegacyTemplateUploadIntegrationTest`, `LegacyTemplateRunIntegrationTest`, `LegacyTemplateLogTest` (full application)
-- **Hand test:**
-  1. Write a typed password into the header `Authorization` of a method in an old template file.
-  2. Upload the file, and download the new template file.
-  3. Look for the password in the response and in the download.
-  4. Upload an old file with `@{offset}` in a query, and read its warnings.
-  5. The password is in no part. A stop script stands before the node. Step 4 shows `part-removed`.
-- **Size:** approximately 650 lines. Without the repair of the refused parts, 1 typed credential refuses the full file.
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WTL-02.3, WTL-03 for a part that a save refuses, WTL-04, WTL-06. **Status:** done
 
 ## Task 3: feat(core): convert the references of an old template file
 - **Criteria:** WTL-07

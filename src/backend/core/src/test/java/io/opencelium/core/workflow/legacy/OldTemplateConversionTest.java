@@ -264,6 +264,8 @@ class OldTemplateConversionTest {
 	static Stream<Arguments> bindingsWithoutAFieldOfTheBody() {
 		ObjectNode withoutABody = aTarget();
 		((ObjectNode) withoutABody.get("request")).putNull("body");
+		ObjectNode withAListAsTheBody = aTarget();
+		((ObjectNode) withAListAsTheBody.at("/request/body")).put("type", "array");
 		ObjectNode ofAResponse = fieldBinding(TARGET, "body.$.title");
 		((ObjectNode) ofAResponse.at("/to/0")).put("type", "response");
 		return Stream.of(arguments("an unknown name", aTarget(), fieldBinding(TARGET, "body.$.other")),
@@ -273,6 +275,12 @@ class OldTemplateConversionTest {
 				arguments("no body", withoutABody, fieldBinding(TARGET, "body.$.title")),
 				arguments("a body without fields", withFields(aTarget(), "null"),
 						fieldBinding(TARGET, "body.$.title")),
+				arguments("an element of no body", withoutABody, fieldBinding(TARGET, "body.$.[0].id")),
+				arguments("each element of a body without fields", withFields(aTarget(), "null"),
+						fieldBinding(TARGET, "body.$.[*].id")),
+				arguments("each element of a body that is no list", aTarget(), fieldBinding(TARGET, "body.$.[*].id")),
+				arguments("an unknown name in an element of a list as the body", withAListAsTheBody,
+						fieldBinding(TARGET, "body.$.[0].other")),
 				arguments("a header", aTarget(), fieldBinding(TARGET, "header.$.Accept")),
 				arguments("a field of the response", aTarget(), ofAResponse));
 	}

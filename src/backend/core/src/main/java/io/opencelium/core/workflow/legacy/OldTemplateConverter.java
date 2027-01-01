@@ -34,19 +34,23 @@ public final class OldTemplateConverter {
 			return new OldTemplateResult.UnknownVersion();
 		}
 		try {
-			return templateFileOf(old, OldSteps.read(old.get(CONNECTION)));
+			Object connection = old.get(CONNECTION);
+			List<OldStep> steps = OldSteps.read(connection);
+			return templateFileOf(old, steps, FieldBindings.read(connection, steps));
 		}
-		catch (OldSteps.NoOrderException refused) {
+		catch (InvalidOldTemplateException refused) {
 			return new OldTemplateResult.InvalidOldTemplate(refused.index());
 		}
 	}
 
-	private static OldTemplateResult templateFileOf(Map<String, Object> old, List<OldStep> steps) {
-		ContentConversion content = new ContentConversion();
+	private static OldTemplateResult templateFileOf(Map<String, Object> old, List<OldStep> steps,
+			FieldBindings bindings) {
+		ContentConversion content = new ContentConversion(bindings);
 		List<Object> order = content.orderOf(steps);
 		Map<String, Object> draft = new LinkedHashMap<>();
 		draft.put(WorkflowRules.NODES, content.nodes());
 		draft.put(WorkflowRules.ORDER, order);
+		RefusedParts.repair(draft, content);
 		Map<String, Object> file = new LinkedHashMap<>();
 		file.put(TemplateFileRules.FORMAT, TemplateFileRules.KNOWN_FORMAT);
 		// A missing field stays missing, so that the rules of an upload name it.

@@ -219,6 +219,27 @@ class StopScriptPlaceTest {
 		assertThat(converted.eachText()).doesNotContain(MARKER);
 	}
 
+	/// A body of the type `array` shows the fields of 1 element.
+	@ParameterizedTest(name = "{0}, {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			array  | body.$.[*].title | { "title": "New" }
+			array  | body.$.[i].title | { "title": "New" }
+			array  | body.$.[].title  | { "title": "New" }
+			array  | body.$.[0].title | { "title": "New" }
+			object | body.$.[*].title | [ { "title": "New" } ]
+			object | body.$.[0].title | [ { "title": "New" } ]
+			""")
+	void convertPutsOnly1StopScriptInPlaceOfTheFullBodyWhenTheTargetIsInAListAsTheBody(String type, String field,
+			String fields) {
+		ObjectNode file = withATarget(fields);
+		((ObjectNode) file.at("/connection/fromConnector/methods/1/request/body")).put("type", type);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file, fieldBinding(TARGET, field)));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY);
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY, STOP_SCRIPT));
+	}
+
 	private static ObjectNode withATarget(String fields) {
 		return withSteps(method("0", "tickets.make").put("color", "#FFCFB5"),
 				withFields(method("1", "tickets.read").put("color", TARGET), fields));

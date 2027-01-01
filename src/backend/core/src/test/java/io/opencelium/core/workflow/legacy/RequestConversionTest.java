@@ -1,6 +1,8 @@
 package io.opencelium.core.workflow.legacy;
 
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -101,7 +103,7 @@ class RequestConversionTest {
 
 	/// The old engine sends the braces as a text. As a placeholder, they would send a value of the connector.
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "%7Btoken%7D", "see%20%7btoken%7d", "%7Btoken}" })
+	@ValueSource(strings = { "%7Btoken%7D", "see%20%7btoken%7d", "%7Btoken}", "%5C{a}%7Btoken%7D" })
 	void convertGivesAStopScriptInPlaceOfTheParameterWhenAnEncodedBraceStartsAPlaceholder(String value) {
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(withEndpoint(method("0", "tickets.read"), "{url}/tickets?state=open&note=" + value)));
@@ -110,6 +112,36 @@ class RequestConversionTest {
 		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, REQUEST + "/query/note", "stop-script"));
 		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("query"))).containsEntry("state", "open");
 		assertThat(converted.eachText()).doesNotContain("token");
+	}
+
+	/// The old engine fills a name of a query too, but a name in a workflow is sent as it is.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{%#FFCFB5.(response).body.$.next%}=5", "#FFCFB5.(response).body.$.next", "${next}=5",
+			"{{global.filter.name}}=5", "{token}=5" })
+	void convertPutsAStopScriptBeforeTheNodeAndRemovesTheParameterWhenItsNameHasAReferenceOrAPlaceholder(
+			String parameter) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withEndpoint(method("0", "tickets.read"), "{url}/tickets?" + parameter + "&state=open")));
+
+		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", ALIAS);
+		assertThat(converted.requestOf(ALIAS)).containsEntry("query", Map.of("state", "open"));
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("script_1", "/draft/nodes/script_1", "stop-script"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			@{cursor}   | @{cursor}
+			@{cursor}=5 | @{cursor}
+			p@{page}=5  | p@{page}
+			""")
+	void convertRemovesTheParameterWithAWarningWhenItsNameHasAPagingValue(String parameter, String name) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withEndpoint(method("0", "tickets.read"), "{url}/tickets?" + parameter + "&state=open")));
+
+		assertThat(converted.requestOf(ALIAS)).containsEntry("query", Map.of("state", "open"));
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, REQUEST + "/query/" + name, "part-removed"));
+		assertThat(converted.stopScripts()).isEmpty();
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -208,6 +240,55 @@ class RequestConversionTest {
 		assertThat(converted.stopScripts()).containsOnlyKeys(REQUEST + "/body/page");
 		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, REQUEST + "/body/page", "stop-script"));
 		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"))).containsEntry("limit", 50);
+	}
+
+	@Test
+	void convertGivesAStopScriptAndNoPartRemovedWhenAListHasAPagingValueAndTheTargetOfAFieldBinding() {
+		ObjectNode method = withFields(method("1", "tickets.read").put("color", "#9EC798"),
+				"{ \"limit\": 50, \"ids\": [ 5, \"@{page}\" ] }");
+		ObjectNode file = withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method);
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(file, fieldBinding("#9EC798", "body.$.ids[0]", "RESULT_VAR = VAR_0.trim();")));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(REQUEST + "/body/ids");
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, REQUEST + "/body/ids", "stop-script"));
+		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"))).containsEntry("limit", 50);
+	}
+
+	/// A save refuses a node without an HTTP method, so the stop script takes the place of this node.
+	@Test
+	void convertGivesTheWarningOfTheStopScriptWhenTheReplacedNodeHadMoreThan100RemovedParts() {
+		ObjectNode method = withFields(method("1", "tickets.read"), pagingFields(120));
+		((ObjectNode) method.get("request")).putNull("method");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method("0", "tickets.make"), method));
+
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("script_1", "/draft/nodes/script_1", "stop-script"));
+	}
+
+	@Test
+	void convertGivesTheWarningsOfTheStopScriptsFirstWhenTheFileHasMoreThan100RemovedParts() {
+		ObjectNode method = withFields(method("1", "tickets.make"), "{ \"title\": \"{{global.title}}\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withFields(method("0", "tickets.read"), pagingFields(120)), method));
+
+		assertThat(converted.warningTuples()).hasSize(100)
+			.startsWith(tuple("tickets_make_1", "/draft/nodes/tickets_make_1/request/body/title", "stop-script"));
+	}
+
+	/// The path of each of these fields has 450 names: kept for each field, the paths would fill the memory.
+	@Test
+	void convertGives100WarningsWhenVeryManyFieldsFarBelowTheBodyHaveAPagingValue() {
+		String marker = "\"" + MARKER + "\"";
+		String file = withSteps(withFields(method("0", "tickets.read"), "{ \"a\": " + marker + " }")).toString()
+			.replace(marker, "{\"a\":".repeat(450) + pagingFields(400_000) + "}".repeat(450));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.warnings()).hasSize(100);
 	}
 
 	/// No rule removes a part of the path, and without it the request goes to another URL.
@@ -317,7 +398,7 @@ class RequestConversionTest {
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "#FFCFB5.(response).body.$.result[0].id", "#FFCFB5.(request).body.$.title",
-			"#00AA11.(response).body.$.id", "{{global.limit.max}}", "${ticketId:string}" })
+			"#00AA11.(response).body.$.id", "#FFCFB5.(response).body.$.amp:ap", "{{global.limit.max}}", "${ticketId:string}" })
 	void convertGivesAStopScriptWithTheReferenceAsACommentWhenTheFullValueIsAReference(String reference) {
 		ObjectNode method = withFields(method("1", "tickets.read"),
 				"{ \"title\": \"" + reference + "\", \"count\": 5 }");
@@ -342,6 +423,12 @@ class RequestConversionTest {
 
 		assertThat(converted.stopScripts()).containsOnlyKeys(TITLE);
 		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	private static String pagingFields(int count) {
+		return IntStream.range(0, count)
+			.mapToObj(i -> "\"f" + i + "\":\"@{}\"")
+			.collect(Collectors.joining(",", "{", "}"));
 	}
 
 	private static ObjectNode withBody(String header, String body) {

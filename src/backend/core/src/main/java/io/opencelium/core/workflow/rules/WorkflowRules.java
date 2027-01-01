@@ -44,6 +44,12 @@ public final class WorkflowRules {
 
 	public static final String CONNECTOR = NodeRules.CONNECTOR;
 
+	public static final String EXPRESSION_KEY = ExpressionRules.EXPRESSION;
+
+	public static final String REFERENCE_START = NodeRules.REFERENCE_START;
+
+	public static final String ESCAPED_REFERENCE_START = NodeRules.ESCAPED_REFERENCE_START;
+
 	public static final int NAME_MAX_LENGTH = 100;
 
 	public static final int NODE_NAME_MAX_LENGTH = NodeRules.NAME_MAX_LENGTH;
@@ -61,7 +67,7 @@ public final class WorkflowRules {
 
 	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, Integer.MAX_VALUE, Integer.MAX_VALUE);
 
-	private static final Optional<ScriptEngine> EACH_CODE_CORRECT = Optional
+	static final Optional<ScriptEngine> EACH_CODE_CORRECT = Optional
 		.of((_, _, _) -> new ScriptCheck.Correct());
 
 	private static final FieldTable DRAFT_FIELDS = FieldTable.of(

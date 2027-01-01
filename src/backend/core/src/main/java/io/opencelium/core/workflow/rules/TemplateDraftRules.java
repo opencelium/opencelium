@@ -24,6 +24,12 @@ public final class TemplateDraftRules {
 		return withoutWarnings(findings, names);
 	}
 
+	/// For the converter of an old template file, which puts stop scripts into the draft until no error is left. Each
+	/// code counts as correct, so that only the examination of the upload waits for the script engine.
+	public static CheckResult examineWithEachCodeCorrect(Map<String, ?> draft) {
+		return examine(draft, WorkflowRules.EACH_CODE_CORRECT);
+	}
+
 	static List<String> examine(JsonPart draft, Optional<ScriptEngine> scriptEngine, Findings findings) {
 		List<String> names = new ArrayList<>();
 		WorkflowRules.draft(draft, UnaryOperator.identity(), UnaryOperator.identity(), (pathsByName, addresses) -> {

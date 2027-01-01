@@ -23,8 +23,6 @@ final class OldSteps {
 	private static final Comparator<String> BY_VALUE = Comparator.<String>comparingInt(String::length)
 		.thenComparing(Comparator.naturalOrder());
 
-	private static final int MAX_INDEX_CHARACTERS_OF_AN_ERROR = 100;
-
 	private OldSteps() {
 	}
 
@@ -54,7 +52,7 @@ final class OldSteps {
 			Indexed next = rest.poll();
 			boolean repeated = !rest.isEmpty() && rest.peek().index().equals(next.index());
 			if (repeated || next.numbers().length != level) {
-				throw new NoOrderException(next.index());
+				throw new InvalidOldTemplateException(next.index());
 			}
 			OldStep step = next.step();
 			steps.add(switch (step.kind()) {
@@ -71,7 +69,7 @@ final class OldSteps {
 			return Stream.empty();
 		}
 		if (!(entries instanceof List<?> list)) {
-			throw new NoOrderException(null);
+			throw new InvalidOldTemplateException(null);
 		}
 		return list.stream().map(OldSteps::objectOf);
 	}
@@ -109,36 +107,22 @@ final class OldSteps {
 
 	private static Indexed indexed(OldStep step) {
 		if (!(step.fields().get("index") instanceof String index)) {
-			throw new NoOrderException(null);
+			throw new InvalidOldTemplateException(null);
 		}
 		// With the limit, a very long index gives only a few parts.
 		String[] numbers = index.split("_", WorkflowRules.ORDER_MAX_LEVELS + 1);
 		if (numbers.length > WorkflowRules.ORDER_MAX_LEVELS
 				|| !Arrays.stream(numbers).allMatch(number -> NUMBER.matcher(number).matches())) {
-			throw new NoOrderException(index);
+			throw new InvalidOldTemplateException(index);
 		}
 		return new Indexed(index, numbers, step);
 	}
 
 	private static Map<?, ?> objectOf(@Nullable Object value) {
 		if (!(value instanceof Map<?, ?> object)) {
-			throw new NoOrderException(null);
+			throw new InvalidOldTemplateException(null);
 		}
 		return object;
-	}
-
-	static final class NoOrderException extends RuntimeException {
-
-		private final @Nullable String index;
-
-		private NoOrderException(@Nullable String index) {
-			this.index = index == null ? null : TextCut.cut(index, MAX_INDEX_CHARACTERS_OF_AN_ERROR);
-		}
-
-		@Nullable String index() {
-			return index;
-		}
-
 	}
 
 	private record Indexed(String index, String[] numbers, OldStep step) {

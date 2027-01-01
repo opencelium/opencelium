@@ -3,11 +3,11 @@ package io.opencelium.core.invoker.legacy;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
+import io.opencelium.core.invoker.names.OldQuery;
+
 final class BraceEscape {
 
 	private static final char OPEN = '{';
-
-	private static final char CLOSE = '}';
 
 	private static final String ESCAPED_OPEN = "\\{";
 
@@ -27,7 +27,7 @@ final class BraceEscape {
 		int plainStart = 0;
 		int i = 0;
 		while (i < text.length()) {
-			int close = text.charAt(i) == OPEN ? closingBrace(text, i) : -1;
+			int close = text.charAt(i) == OPEN ? OldQuery.closingBrace(text, i) : -1;
 			if (close > i + 1 && itemNames.contains(text.substring(i + 1, close))) {
 				if (!appendPlain(escaped, text.substring(plainStart, i), plain)) {
 					return null;
@@ -41,19 +41,6 @@ final class BraceEscape {
 			}
 		}
 		return appendPlain(escaped, text.substring(plainStart), plain) ? escaped.toString() : null;
-	}
-
-	static int closingBrace(String text, int open) {
-		for (int i = open + 1; i < text.length(); i++) {
-			char character = text.charAt(i);
-			if (character == CLOSE) {
-				return i;
-			}
-			if (character == OPEN) {
-				return -1;
-			}
-		}
-		return -1;
 	}
 
 	private static boolean appendPlain(StringBuilder escaped, String part, UnaryOperator<String> plain) {
