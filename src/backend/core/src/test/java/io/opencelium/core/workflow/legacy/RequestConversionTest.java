@@ -270,7 +270,7 @@ class RequestConversionTest {
 
 	@Test
 	void convertGivesTheWarningsOfTheStopScriptsFirstWhenTheFileHasMoreThan100RemovedParts() {
-		ObjectNode method = withFields(method("1", "tickets.make"), "{ \"title\": \"{{global.title}}\" }");
+		ObjectNode method = withFields(method("1", "tickets.make"), "{ \"title\": \"#00AA11.(response).body.$.title\" }");
 
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(withFields(method("0", "tickets.read"), pagingFields(120)), method));
@@ -397,11 +397,12 @@ class RequestConversionTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "#FFCFB5.(response).body.$.result[0].id", "#FFCFB5.(request).body.$.title",
-			"#00AA11.(response).body.$.id", "#FFCFB5.(response).body.$.amp:ap", "{{global.limit.max}}", "${ticketId:string}" })
-	void convertGivesAStopScriptWithTheReferenceAsACommentWhenTheFullValueIsAReference(String reference) {
+	@ValueSource(strings = { "#00AA11.(response).body.$.id", "{%#00AA11.(request).body.$.title%}",
+			"#00AA11.(response).body.$.amp:ap", "#FFCFB5.(response).body.$.result[i].id",
+			"#FFCFB5.(response).fail.message" })
+	void convertGivesAStopScriptWithTheReferenceAsACommentWhenTheFullValueIsAReferenceWithoutARule(String reference) {
 		ObjectNode method = withFields(method("1", "tickets.read"),
-				"{ \"title\": \"" + reference + "\", \"count\": 5 }");
+				"{ \"title\": \"" + reference + "\", \"count\": 5, \"id\": \"#FFCFB5.(response).body.$.id\" }");
 
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));
@@ -409,14 +410,15 @@ class RequestConversionTest {
 		assertThat(converted.stopScripts()).containsOnlyKeys(TITLE);
 		assertThat(converted.stopScripts().get(TITLE)).contains("// " + reference);
 		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, TITLE, "stop-script"));
-		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"))).containsEntry("count", 5);
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("count", 5)
+			.containsEntry("id", "{#tickets_make_1.rs.body.$.id}");
 	}
 
 	/// The text around a reference can be a credential.
 	@Test
-	void convertGivesAStopScriptWithoutTheOtherTextWhenAValueHasAReferenceAndAText() {
-		ObjectNode method = withFields(method("1", "tickets.read"),
-				"{ \"title\": \"" + MARKER + " {%#FFCFB5.(response).body.$.id%}\" }");
+	void convertGivesAStopScriptWithoutTheOtherTextWhenAValueHasAnUnknownColorAndAText() {
+		ObjectNode method = withFields(method("1", "tickets.read"), "{ \"title\": \"" + MARKER
+				+ " {%#00AA11.(response).body.$.id%}\", \"id\": \"#FFCFB5.(response).body.$.id\" }");
 
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));

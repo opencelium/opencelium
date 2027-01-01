@@ -69,6 +69,10 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		return objectOf(node(alias).get("request"));
 	}
 
+	Map<String, Object> fieldsOfTheBody(String alias) {
+		return objectOf(requestOf(alias).get("body"));
+	}
+
 	List<String> aliasesOf(String nodeType) {
 		return nodes().keySet().stream().filter(alias -> nodeType.equals(typeOf(alias))).toList();
 	}

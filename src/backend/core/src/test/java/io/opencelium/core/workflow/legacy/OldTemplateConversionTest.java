@@ -34,8 +34,10 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOver;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
@@ -207,6 +209,25 @@ class OldTemplateConversionTest {
 					tuple("script-service-missing", "script_1"));
 	}
 
+	/// An installation without a script service refuses each script.
+	@Test
+	void convertGivesNoScriptAndNoWarningWhenEachReferenceOfTheFileHasARule() {
+		ObjectNode inTheLoop = withFields(
+				withEndpoint(method("1_0", "objects.make"), "{url}/objects/{%#FFCFB5.(response).body.$.result[i].id%}"),
+				"{ \"title\": \"${title:string}\", \"limit\": \"{{global.limit.max}}\" }");
+		ObjectNode file = withSteps(method("0", "tickets.read").put("color", "#FFCFB5"),
+				loopOver("1", "i", "#FFCFB5.(response).body.$.result[]"), inTheLoop);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.node("loop_1")).isEqualTo(Map.of("type", "loop", "items",
+				"{#tickets_read_1.rs.body.$.result[*]}"));
+		assertThat(converted.node("objects_make_1")).containsEntry("url",
+				"{url}/objects/{#tickets_read_1.rs.body.$.result[{#loop_1.index}].id}");
+		assertThat(converted.warnings()).isEmpty();
+		assertThat(TemplateFileRules.examine(converted.body(), Optional.empty()).errors()).isEmpty();
+	}
+
 	/// A save accepts each of these codes and the expression, so no error of a save shows their place.
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("requestsWithCode")
@@ -291,11 +312,11 @@ class OldTemplateConversionTest {
 	}
 
 	/// Also the file without a field binding: an incorrect part of the target can refuse the other file too early.
-	@ParameterizedTest(name = "{1}, with a field binding: {0}")
+	@ParameterizedTest(name = "{1}, with a field binding and references: {0}")
 	@MethodSource("placesOfTheCorrectFiles")
-	void convertGivesAResultWhenAPartOfTheFileHasAnotherJsonType(boolean withAFieldBinding, String place) {
+	void convertGivesAResultWhenAPartOfTheFileHasAnotherJsonType(boolean withReferences, String place) {
 		for (String value : VALUES_OF_EACH_JSON_TYPE) {
-			ObjectNode file = withAFieldBinding ? correctWithAFieldBinding() : OldTemplateFiles.correct();
+			ObjectNode file = withReferences ? correctWithAFieldBindingAndReferences() : OldTemplateFiles.correct();
 			replace(file, place, JSON.readTree(value));
 
 			assertThatCode(() -> {
@@ -309,14 +330,18 @@ class OldTemplateConversionTest {
 	static Stream<Arguments> placesOfTheCorrectFiles() {
 		List<String> places = new ArrayList<>();
 		addPlaces(OldTemplateFiles.correct(), "", places);
-		List<String> placesWithAFieldBinding = new ArrayList<>();
-		addPlaces(correctWithAFieldBinding(), "", placesWithAFieldBinding);
+		List<String> placesWithReferences = new ArrayList<>();
+		addPlaces(correctWithAFieldBindingAndReferences(), "", placesWithReferences);
 		return Stream.concat(places.stream().map(place -> arguments(false, place)),
-				placesWithAFieldBinding.stream().map(place -> arguments(true, place)));
+				placesWithReferences.stream().map(place -> arguments(true, place)));
 	}
 
-	private static ObjectNode correctWithAFieldBinding() {
+	/// The LOOP of the correct file goes through a list of the first method.
+	private static ObjectNode correctWithAFieldBindingAndReferences() {
 		ObjectNode file = OldTemplateFiles.correct();
+		withFields(withEndpoint((ObjectNode) file.at("/connection/fromConnector/methods/2"),
+				"{url}/tickets/{%#FFCFB5.(response).body.$.result[i].id%}?id={%#9EC798.(response).body.$.id%}"),
+				"{ \"title\": \"${title:string}\", \"limit\": \"{{global.limit.max}}\" }");
 		((ObjectNode) file.at("/connection/fromConnector/methods/0")).put("color", "#FFCFB5");
 		((ObjectNode) file.at("/connection/fromConnector/methods/1")).put("color", TARGET);
 		return withFieldBindings(file, fieldBinding(TARGET, "body.$.limit"));

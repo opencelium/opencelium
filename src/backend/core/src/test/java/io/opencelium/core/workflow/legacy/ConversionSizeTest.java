@@ -1,0 +1,188 @@
+package io.opencelium.core.workflow.legacy;
+
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import com.sun.management.ThreadMXBean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+import io.opencelium.core.workflow.shared.WorkflowBody;
+
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/// A conversion that reads a text again for each reference needs minutes for these files.
+@Timeout(60)
+class ConversionSizeTest {
+
+	private static final int LIMIT = 10 * 1024 * 1024;
+
+	private static final int LOOPS_IN_EACH_OTHER = 19;
+
+	private static final int REFUSED_NUMBERS = 250;
+
+	private static final String READER = "objects_make_1";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	/// The `rest` comes after the part that is above the limit. A conversion that looks at the limit only at its end
+	/// would convert it too, and a file of 10 MB could then fill the memory of core.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("growingFiles")
+	void convertRefusesTheFileWithoutAWorkForTheRestWhenTheResultGrowsAboveTheLimit(String part,
+			GrowingFile growingFile) {
+		WorkflowBody onlyAboveTheLimit = ConvertedTemplate.bodyOf(growingFile.withTheRest(false));
+		WorkflowBody withTheRest = ConvertedTemplate.bodyOf(growingFile.withTheRest(true));
+
+		Measured first = convert(onlyAboveTheLimit);
+		Measured second = convert(withTheRest);
+
+		assertThat(first.result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+		assertThat(second.result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+		assertThat(second.allocatedBytes()).as("the bytes that the conversion of the longer file allocates")
+			.isLessThan(first.allocatedBytes() * 3 / 2);
+	}
+
+	static Stream<Arguments> growingFiles() {
+		return Stream.of(arguments("a stop script for each element of a list", (GrowingFile) rest -> {
+			ObjectNode method = method("0", "tickets.read");
+			ArrayNode list = ((ObjectNode) method.at("/request/body/fields")).putArray("ids");
+			IntStream.range(0, rest ? 400_000 : 200_000).forEach(_ -> list.add("${}"));
+			return withSteps(method);
+		}), arguments("a stop script for each value of the query",
+				(GrowingFile) rest -> withSteps(withEndpoint(method("0", "tickets.read"),
+						"{url}/tickets?" + "a=${}&".repeat(200_000) + "a&".repeat(rest ? 2_000_000 : 0)))),
+				arguments("a stop script for each global write", (GrowingFile) rest -> {
+					ObjectNode method = method("0", "tickets.read");
+					ObjectNode writes = method.putObject("globalWrites");
+					IntStream.range(0, rest ? 260_000 : 130_000).forEach(i -> writes.put("w" + i, ""));
+					return withSteps(method);
+				}), arguments("19 round selectors for each reference", (GrowingFile) rest -> {
+					ObjectNode reader = method("1" + "_0".repeat(LOOPS_IN_EACH_OTHER), "objects.make");
+					ObjectNode fields = (ObjectNode) reader.at("/request/body/fields");
+					IntStream.range(0, rest ? 64_000 : 32_000)
+						.forEach(i -> fields.put("f" + i, "#FFCFB5.(response).body.$.a"));
+					List<ObjectNode> steps = new ArrayList<>(loopsInEachOther("0"));
+					steps.add(method("0" + "_0".repeat(LOOPS_IN_EACH_OTHER), "tickets.read").put("color", "#FFCFB5"));
+					steps.addAll(loopsInEachOther("1"));
+					steps.add(reader);
+					return withSteps(steps.toArray(ObjectNode[]::new));
+				}));
+	}
+
+	/// The converter keeps the script 1 time, but the template file has it 1 time for each field.
+	@Test
+	void convertRefusesTheFileWhenTheResultHasTheScriptOfAFieldBindingForVeryManyFields() {
+		ObjectNode file = OldTemplateFiles.withAScriptForManyFields(250, "x".repeat(60_000));
+
+		assertThat(convert(ConvertedTemplate.bodyOf(file)).result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+	}
+
+	/// The size before the repairs is also below the limit, so only the removed numbers could make a count too high.
+	@Test
+	void convertKeepsTheFileWithItsRepairsWhenItsSizeIsDirectlyBelowTheLimit() {
+		int size = sizeOf(ConvertedTemplate.of(withRepairsAndAText(0)));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withRepairsAndAText(LIMIT - size - 10));
+
+		assertThat(sizeOf(converted)).as("the size of the template file").isBetween(LIMIT - 20, LIMIT);
+		assertThat(converted.fieldsOfTheBody(READER).get("id")).isEqualTo("{#tickets_read_1.rs.body.$.id}");
+		assertThat(converted.stopScripts().size()).as("the number of the stop scripts").isEqualTo(REFUSED_NUMBERS);
+	}
+
+	/// Without the stop scripts of the repairs, the size is below the limit.
+	@Test
+	void convertRefusesTheFileWhenTheStopScriptsOfTheRepairsMakeItTooLarge() {
+		int size = sizeOf(ConvertedTemplate.of(withRepairsAndAText(0)));
+
+		Measured conversion = convert(ConvertedTemplate.bodyOf(withRepairsAndAText(LIMIT - size + 12_000)));
+
+		assertThat(conversion.result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+	}
+
+	@Test
+	void convertGivesEachReferenceInTimeWhenATextHasVeryManyOfThem() {
+		ObjectNode reader = method("1", "objects.make");
+		((ObjectNode) reader.at("/request/body/fields")).put("title",
+				"{%#FFCFB5.(response).body.$.a%}".repeat(330_000));
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), reader));
+
+		assertIsTheTitle("{#tickets_read_1.rs.body.$.a}".repeat(330_000), converted);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{%", "{{", "${" })
+	void convertKeepsTheTextInTimeWhenVeryManyReferencesInItHaveNoEnd(String opening) {
+		String openings = opening.repeat(2_000_000);
+		ObjectNode reader = method("1", "objects.make");
+		((ObjectNode) reader.at("/request/body/fields")).put("title",
+				"{%#FFCFB5.(response).body.$.id%} " + openings);
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), reader));
+
+		assertIsTheTitle("{#tickets_read_1.rs.body.$.id} " + openings, converted);
+	}
+
+	/// A failure shows no text of some megabytes.
+	private static void assertIsTheTitle(String title, ConvertedTemplate converted) {
+		assertThat(title.equals(converted.fieldsOfTheBody(READER).get("title"))).as("the title is the expected text")
+			.isTrue();
+	}
+
+	private static Measured convert(WorkflowBody file) {
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		long before = threads.getCurrentThreadAllocatedBytes();
+		OldTemplateResult result = OldTemplateConverter.convert(file);
+		return new Measured(result, threads.getCurrentThreadAllocatedBytes() - before);
+	}
+
+	private static List<ObjectNode> loopsInEachOther(String index) {
+		return IntStream.range(0, LOOPS_IN_EACH_OTHER).mapToObj(i -> loop(index + "_0".repeat(i))).toList();
+	}
+
+	/// The database keeps 34 digits of a number, so a save refuses each of the numbers.
+	private static ObjectNode withRepairsAndAText(int characters) {
+		String numbers = IntStream.range(0, REFUSED_NUMBERS)
+			.mapToObj(i -> "\"n" + i + "\": 12345678901234567890123456789012345")
+			.collect(Collectors.joining(", "));
+		ObjectNode reader = withFields(method("1", "objects.make"),
+				"{ \"id\": \"#FFCFB5.(response).body.$.id\", " + numbers + " }");
+		((ObjectNode) reader.at("/request/body/fields")).put("title", "x".repeat(characters));
+		return withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), reader);
+	}
+
+	private static int sizeOf(ConvertedTemplate converted) {
+		return JSON.writeValueAsBytes(converted.body().fields()).length;
+	}
+
+	private interface GrowingFile {
+
+		ObjectNode withTheRest(boolean rest);
+
+	}
+
+	private record Measured(OldTemplateResult result, long allocatedBytes) {
+	}
+
+}

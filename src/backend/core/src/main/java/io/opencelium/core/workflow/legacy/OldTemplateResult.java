@@ -32,4 +32,8 @@ public sealed interface OldTemplateResult {
 
 	}
 
+	record TooLarge() implements OldTemplateResult {
+
+	}
+
 }

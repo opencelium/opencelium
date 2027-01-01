@@ -26,7 +26,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
   5. The server gets 1 request for each `id`. The second upload has a stop script at the reference.
 - **Size:** approximately 550 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): convert the field bindings of an old template file
 - **Criteria:** WTL-02.4, WTL-08, WTL-09

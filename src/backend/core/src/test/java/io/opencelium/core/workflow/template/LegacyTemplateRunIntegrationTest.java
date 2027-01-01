@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.template;
 
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -22,11 +26,14 @@ import tools.jackson.databind.node.ObjectNode;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.ConnectorRequests;
+import io.opencelium.core.testsupport.HttpCalls;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.WebhookCalls;
+import io.opencelium.core.testsupport.WebhookCalls.Webhook;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
@@ -37,17 +44,20 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.havingExactly;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.singleErrorOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@MongoIntegrationTest
-@AutoConfigureMockMvc
+/// Without the print of a failed request: the body of the make of a webhook has the access key.
+@MongoIntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 class LegacyTemplateRunIntegrationTest {
 
 	private static FakeExternalSystem external;
@@ -58,7 +68,11 @@ class LegacyTemplateRunIntegrationTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		LocalMongo.register(registry, LegacyTemplateRunIntegrationTest.class, () -> dataDir);
+		registry.add("server.address", () -> HttpCalls.SERVER_ADDRESS);
 	}
+
+	@LocalServerPort
+	int port;
 
 	@Autowired
 	MockMvcTester mvc;
@@ -172,6 +186,75 @@ class LegacyTemplateRunIntegrationTest {
 			.containsEntry("path", "/draft/nodes/tickets_make_1/request/body/id/$oc_script")
 			.containsEntry("code", "script-failed");
 		external.server().verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	@Test
+	void runSendsTheRequestForEachElementOfTheListWhenAnOldLoopGoesThroughIt() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode close = withPost(OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1_0", "tickets.close"),
+				"{url}/queue/{%#FFCFB5.(response).body.$.result[i].id%}/close"));
+
+		Map<String, Object> run = runOf(owner, OldTemplateFiles.withSteps(theListOf2Tickets(),
+				OldTemplateFiles.loopOver("1", "i", "#FFCFB5.(response).body.$.result[]"), close));
+
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		external.server().verify(3, anyRequestedFor(anyUrl()));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/queue/11/close")));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/queue/12/close")));
+	}
+
+	@Test
+	void runReadsTheRoundWithTheSameNumberWhenTheMethodOfAnOldReferenceIsInAnotherLoop() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		external.server().stubFor(post(urlPathEqualTo("/queue/11/close")).willReturn(okJson("{ \"id\": 811 }")));
+		external.server().stubFor(post(urlPathEqualTo("/queue/12/close")).willReturn(okJson("{ \"id\": 812 }")));
+		ObjectNode close = withPost(OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1_0", "tickets.close"),
+				"{url}/queue/{%#FFCFB5.(response).body.$.result[i].id%}/close"))
+			.put("color", "#9EC798");
+		ObjectNode note = withPost(OldTemplateFiles.withFields(OldTemplateFiles.withEndpoint(
+				OldTemplateFiles.method("2_0", "notes.make"), "{url}/notes"),
+				"{ \"ticket\": \"#FFCFB5.(response).body.$.result[i].id\", \"closed\": \"#9EC798.(response).body.$.id\" }"));
+
+		Map<String, Object> run = runOf(owner,
+				OldTemplateFiles.withSteps(theListOf2Tickets(),
+						OldTemplateFiles.loopOver("1", "i", "#FFCFB5.(response).body.$.result[]"), close,
+						OldTemplateFiles.loopOver("2", "i", "#FFCFB5.(response).body.$.result[]"), note));
+
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		external.server().verify(2, postRequestedFor(urlPathEqualTo("/notes")));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/notes"))
+			.withRequestBody(equalToJson("{ \"ticket\": 11, \"closed\": 811 }")));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/notes"))
+			.withRequestBody(equalToJson("{ \"ticket\": 12, \"closed\": 812 }")));
+	}
+
+	@Test
+	void runReadsTheValuesOfTheCallInTheirTypesWhenAnOldFileHasWebhookValues() throws Exception {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode method = withPost(OldTemplateFiles.withFields(OldTemplateFiles.method("0", "tickets.make"), """
+				{ "id": "${ticketId:string}", "count": "${count:integer}", "open": "${open:boolean}",
+				  "team": "${ticket.team}" }"""));
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, owner.sessionJwt(),
+				OldTemplateFiles.withSteps(method).toString());
+		Webhook webhook = WebhookCalls.make(mvc, owner.sessionJwt(),
+				useOf(owner, WorkflowTemplateRequests.keyOf(upload)), "link-and-key");
+
+		HttpResponse<String> call = new WebhookCalls(port).send("POST", webhook.callPath() + "?count=5&open=true",
+				Map.of(WebhookCalls.ACCESS_KEY_HEADER, webhook.accessKey(), "Content-Type", "application/json"),
+				"{ \"ticketId\": 4711, \"ticket\": { \"team\": \"eu\" } }");
+
+		assertThat(RunRequests.awaitTheEnd(mvc, WebhookCalls.runOf(call))).as("the run record")
+			.containsEntry("state", "completed")
+			.containsEntry("errors", List.of());
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/tickets")).withRequestBody(
+				equalToJson("{ \"id\": \"4711\", \"count\": 5, \"open\": true, \"team\": \"eu\" }")));
+	}
+
+	private static ObjectNode theListOf2Tickets() {
+		external.server().stubFor(get(urlPathEqualTo("/queue"))
+			.willReturn(okJson("{ \"result\": [ { \"id\": 11 }, { \"id\": 12 } ] }")));
+		return OldTemplateFiles.withEndpoint(OldTemplateFiles.method("0", "tickets.read"), "{url}/queue")
+			.put("color", "#FFCFB5");
 	}
 
 	private static ObjectNode withPost(ObjectNode method) {
