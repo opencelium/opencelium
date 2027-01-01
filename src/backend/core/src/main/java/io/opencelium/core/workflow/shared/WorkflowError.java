@@ -49,8 +49,8 @@ public enum WorkflowError {
 					+ " version 4.4 or later."),
 
 	INVALID_OLD_TEMPLATE(HttpStatus.BAD_REQUEST, "invalid-old-template",
-			"The steps of the old template file give no order. The field index has the index of the step, or null without"
-					+ " one."),
+			"The steps of the old template file give no order, or a field binding names no method or no field. The field"
+					+ " index has the index of the step, or null without one."),
 
 	POSSIBLE_CREDENTIAL(HttpStatus.BAD_REQUEST, "possible-credential",
 			"A value can be a typed credential, and a template file has no place for a warning. The field warnings names"

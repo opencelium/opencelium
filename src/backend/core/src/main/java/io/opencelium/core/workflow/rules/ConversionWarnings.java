@@ -20,24 +20,23 @@ public final class ConversionWarnings {
 		.at(WorkflowRules.NODES);
 
 	/// Without a field, the node is the stop script.
-	public void stopScript(String alias, String... fields) {
+	public void stopScript(String alias, List<String> fields) {
 		add(CheckCode.STOP_SCRIPT, alias, fields);
 	}
 
-	public void partRemoved(String alias, String field) {
-		add(CheckCode.PART_REMOVED, alias, field);
+	public void partRemoved(String alias, List<String> fields) {
+		add(CheckCode.PART_REMOVED, alias, fields);
 	}
 
 	public List<CheckResponse.Entry> entries() {
 		return findings.toResult(List.of()).toResponse().warnings();
 	}
 
-	/// The conversion warnings come first, and the limits are for the 2 lists together.
-	public static List<CheckResponse.Entry> before(List<CheckResponse.Entry> conversionWarnings,
-			List<CheckResponse.Entry> warnings) {
+	/// The warnings of `first` come first, and the limits are for the 2 lists together.
+	public static List<CheckResponse.Entry> before(List<CheckResponse.Entry> first, List<CheckResponse.Entry> then) {
 		List<CheckResponse.Entry> together = new ArrayList<>();
 		int pathCharacters = 0;
-		for (CheckResponse.Entry warning : Stream.concat(conversionWarnings.stream(), warnings.stream()).toList()) {
+		for (CheckResponse.Entry warning : Stream.concat(first.stream(), then.stream()).toList()) {
 			if (Findings.isAtTheLimit(together.size(), pathCharacters)) {
 				break;
 			}
@@ -47,7 +46,11 @@ public final class ConversionWarnings {
 		return together;
 	}
 
-	private void add(CheckCode code, String alias, String... fields) {
+	private void add(CheckCode code, String alias, List<String> fields) {
+		// First: a file can have very many parts with long paths, and each path is built only when it is kept.
+		if (findings.isFullOfWarnings()) {
+			return;
+		}
 		JsonPart part = nodes.at(alias);
 		for (String field : fields) {
 			part = part.at(field);

@@ -3,9 +3,14 @@ package io.opencelium.core.workflow.template;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
+import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +22,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
@@ -29,14 +35,26 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
+import io.opencelium.core.testsupport.fake.FakeScriptEngine;
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.WaitBudget;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class LegacyTemplateUploadIntegrationTest {
+
+	@AutoClose
+	private static final QuickJsScriptEngine QUICK_JS = new QuickJsScriptEngine();
+
+	/// Each code gets the result of the real script engine, and a test can count the checks.
+	private static final FakeScriptEngine SCRIPT_ENGINE = FakeScriptEngine
+		.thatGives(code -> QUICK_JS.check(code, List.of(), WaitBudget.withoutALimit()));
 
 	@TempDir
 	static Path dataDir;
@@ -44,6 +62,13 @@ class LegacyTemplateUploadIntegrationTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		LocalMongo.register(registry, LegacyTemplateUploadIntegrationTest.class, () -> dataDir);
+	}
+
+	@TestBean
+	ScriptEngine scriptEngine;
+
+	static ScriptEngine scriptEngine() {
+		return SCRIPT_ENGINE;
 	}
 
 	@Autowired
@@ -103,6 +128,82 @@ class LegacyTemplateUploadIntegrationTest {
 		assertKeeps(0, sender);
 	}
 
+	@Test
+	void uploadGivesAnErrorWithoutAnIndexAndKeepsNothingWhenAFieldBindingNamesNoKnownMethod() {
+		LoggedInUser sender = aMember();
+
+		MvcTestResult upload = upload(sender, OldTemplateFiles.withFieldBindings(OldTemplateFiles.correct(),
+				OldTemplateFiles.fieldBinding("#0000AA", "body.$.limit")));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "invalid-old-template");
+		assertThat(WorkflowRequests.fieldsOf(upload)).containsEntry("index", null);
+		assertKeeps(0, sender);
+	}
+
+	@Test
+	void uploadKeepsAndShowsNoPartOfTheCredentialWhenTheHeaderAuthorizationHasATypedOne() {
+		LoggedInUser sender = aMember();
+		String credential = "Typed" + UUID.randomUUID().toString().replace("-", "");
+		ObjectNode method = OldTemplateFiles.withHeader(OldTemplateFiles.method("0", "tickets.read"),
+				"{ \"X-Kind\": \"a\", \"Authorization\": \"Basic " + credential + "\" }");
+
+		MvcTestResult upload = upload(sender, OldTemplateFiles.withSteps(method));
+
+		String key = WorkflowTemplateRequests.keyOf(upload);
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(), key);
+		MvcTestResult download = WorkflowTemplateRequests.downloadFile(mvc, sender.sessionJwt(), key);
+		assertThat(upload).bodyText().as("the response of the upload").doesNotContain(credential);
+		assertThat(read).hasStatusOk().bodyText().as("the read").doesNotContain(credential);
+		assertThat(download).hasStatusOk().bodyText().as("the download").doesNotContain(credential);
+		assertThat(WorkflowTemplateRequests.stored(mongo, key).toJson()).as("the stored workflow template")
+			.doesNotContain(credential);
+		List<String> order = JsonPath.read(LoginRequests.bodyOf(download), "$.draft.order[*].alias");
+		assertThat(order).as("the order of the download").containsExactly("script_1", "tickets_read_1");
+		assertThat(download).bodyJson().extractingPath("$.draft.nodes.tickets_read_1.request.header")
+			.isEqualTo(Map.of("X-Kind", "a"));
+		assertThat(warningsOf(upload))
+			.containsExactly(tuple("script_1", "/draft/nodes/script_1", "stop-script"));
+		assertThat(warningsOf(read)).as("the warnings of a read").isEmpty();
+	}
+
+	@Test
+	void uploadGivesPartRemovedBeforeTheWarningOfATypedCredentialWhenTheQueryHasAPagingValue() {
+		LoggedInUser sender = aMember();
+		ObjectNode method = OldTemplateFiles.withHeader(OldTemplateFiles.withEndpoint(
+				OldTemplateFiles.method("0", "tickets.read"), "{url}/tickets?state=open&offset=@{offset}"),
+				"{ \"X-Api-Key\": \"abc\" }");
+
+		MvcTestResult upload = upload(sender, OldTemplateFiles.withSteps(method));
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.keyOf(upload));
+		String request = "/draft/nodes/tickets_read_1/request";
+		assertThat(warningsOf(upload)).as("the warnings of the upload")
+			.containsExactly(tuple("tickets_read_1", request + "/query/offset", "part-removed"),
+					tuple("tickets_read_1", request + "/header/X-Api-Key", "possible-credential"));
+		assertThat(warningsOf(read)).as("the warnings of a read")
+			.containsExactly(tuple("tickets_read_1", request + "/header/X-Api-Key", "possible-credential"));
+		assertThat(read).bodyJson().extractingPath("$.draft.nodes.tickets_read_1.request.query")
+			.isEqualTo(Map.of("state", "open"));
+	}
+
+	/// The repair of 150 parts needs more than 1 examination, and a check of a code can wait for a thread.
+	@Test
+	void uploadChecksEachCodeOnly1TimeWhenMoreThan100PartsNeedAStopScript() {
+		LoggedInUser sender = aMember();
+		String fields = IntStream.range(0, 150)
+			.mapToObj(i -> "\"n" + i + "\": 12345678901234567890123456789012345")
+			.collect(Collectors.joining(", ", "{ ", " }"));
+		ObjectNode method = OldTemplateFiles.withFields(OldTemplateFiles.method("0", "tickets.read"), fields);
+		int checksBefore = SCRIPT_ENGINE.examinedCodes().size();
+
+		MvcTestResult upload = upload(sender, OldTemplateFiles.withSteps(method));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		assertThat(SCRIPT_ENGINE.examinedCodes().size() - checksBefore).as("the checks of the script engine")
+			.isEqualTo(150);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("filesAgainstARuleOfAnUpload")
 	void uploadNamesThePathInTheConvertedFileAndKeepsNothingWhenItBreaksARuleOfAnUpload(String rule, ObjectNode file,
@@ -126,6 +227,13 @@ class LegacyTemplateUploadIntegrationTest {
 	private void assertKeeps(long templates, LoggedInUser sender) {
 		assertThat(WorkflowTemplateRequests.countOf(mongo, sender)).as("the workflow templates of the sender")
 			.isEqualTo(templates);
+	}
+
+	private static List<Tuple> warningsOf(MvcTestResult template) {
+		List<Map<String, Object>> warnings = JsonPath.read(LoginRequests.bodyOf(template), "$.warnings");
+		return warnings.stream()
+			.map(warning -> tuple(warning.get("alias"), warning.get("path"), warning.get("code")))
+			.toList();
 	}
 
 	private LoggedInUser aMember() {

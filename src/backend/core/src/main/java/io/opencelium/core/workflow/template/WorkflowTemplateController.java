@@ -194,12 +194,13 @@ class WorkflowTemplateController {
 					+ " also be an old template file of OpenCelium 4.4 or later: a JSON object with the field connection and"
 					+ " without the field format. Core makes a template file from it in memory, examines that file with the"
 					+ " rules above, and does not keep the old file. The paths of the errors are paths in that template"
-					+ " file. A step that has no equal part in a workflow becomes a stop script: a script that stops a run"
-					+ " with an error. The operation nodes and request nodes of that file have no header, no query and no"
-					+ " body, and a stop script stands before each one. The response has the conversion warnings first:"
-					+ " stop-script for"
-					+ " each stop script, and part-removed for each part that core removed. Core does not keep them. A sender"
-					+ " that was deleted after its login gets the answer to a request without a valid token.",
+					+ " file. The operation nodes and request nodes have the header, the query and the body of the old"
+					+ " request. A step or a value without an equal part in a workflow becomes a stop script: a script that"
+					+ " stops a run with an error. Each part that a save refuses also becomes a stop script, for example a"
+					+ " typed credential in the header Authorization. Where a field accepts no script, a script node with"
+					+ " the stop script stands before the node. The response has the conversion warnings first: stop-script"
+					+ " for each stop script, and part-removed for each part that core removed. Core does not keep them. A"
+					+ " sender that was deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The template file or the old template file, at most " + TemplateFile.MAX_BYTES
 							+ " bytes.",
@@ -213,8 +214,10 @@ class WorkflowTemplateController {
 			+ " not the number 1, or the file does not have the field. Or an old template file has no version 4.4 or"
 			+ " later. invalid-old-template: the steps of an old template file give no order. An index is missing or"
 			+ " incorrect, occurs 2 times, or has no IF or LOOP above it. Or the order has more than "
-			+ WorkflowRules.ORDER_MAX_LEVELS + " levels. Or the field connection, a connector in it, a list of steps or a"
-			+ " step has an incorrect JSON type. The field index has the index of the step. invalid-workflow-template:"
+			+ WorkflowRules.ORDER_MAX_LEVELS + " levels. Or the field connection, a connector in it, a list of steps, a"
+			+ " step or the list of the field bindings has an incorrect JSON type. Or a field binding names no known"
+			+ " method, or no field of the body of its method. The field index has the index of the step, or null"
+			+ " without one. invalid-workflow-template:"
 			+ " the template file has an error. The field errors"
 			+ " names each error with its path. invalid-workflow-body: the body is not exactly 1 JSON object, or "
 			+ WorkflowError.READER_REFUSAL_TEXT,

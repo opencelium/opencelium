@@ -1,7 +1,10 @@
 package io.opencelium.core.workflow.legacy;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
@@ -14,6 +17,10 @@ import io.opencelium.execution.script.ScriptForm;
 final class StopScript {
 
 	static final String CODE = "code";
+
+	static final String A_REFERENCE = "a reference";
+
+	static final String MARKED_VALUE = "a value with the key of a script or of an expression";
 
 	private static final String COMMENT_START = "// ";
 
@@ -29,6 +36,32 @@ final class StopScript {
 		String stop = "throw new Error('Not converted: " + cause + ". Replace this script.');";
 		int room = WorkflowRules.CODE_MAX_CHARACTERS - stop.length();
 		return oldText instanceof String text ? commentOf(text, room) + stop : stop;
+	}
+
+	/// Calls `found` with the names and the numbers down to each stop script of the value. The list is correct only
+	/// during the call.
+	static void forEachIn(Object value, Consumer<List<String>> found) {
+		forEachIn(value, new ArrayList<>(), found);
+	}
+
+	private static void forEachIn(@Nullable Object value, List<String> path, Consumer<List<String>> found) {
+		switch (value) {
+			case Map<?, ?> script when script.containsKey(ScriptForm.KEY) -> found.accept(path);
+			case Map<?, ?> object -> object.forEach((name, below) -> {
+				path.add((String) name);
+				forEachIn(below, path, found);
+				path.removeLast();
+			});
+			case List<?> list -> {
+				for (int i = 0; i < list.size(); i++) {
+					path.add(String.valueOf(i));
+					forEachIn(list.get(i), path, found);
+					path.removeLast();
+				}
+			}
+			case null, default -> {
+			}
+		}
 	}
 
 	/// Each line needs its own comment start, because each line end of JavaScript ends a comment.

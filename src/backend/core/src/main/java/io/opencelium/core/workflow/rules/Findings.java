@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 final class Findings {
 
@@ -79,6 +80,10 @@ final class Findings {
 		return !takesErrors || isAtTheLimit(errors.size(), pathCharactersOfTheErrors);
 	}
 
+	boolean isFullOfWarnings() {
+		return isAtTheLimit(warnings.size(), pathCharactersOfTheWarnings);
+	}
+
 	static boolean isAtTheLimit(int findings, int pathCharacters) {
 		return findings >= MAX_FINDINGS || pathCharacters > MAX_PATH_CHARACTERS;
 	}
@@ -92,7 +97,7 @@ final class Findings {
 	}
 
 	private void addWarning(JsonPart part, CheckCode code, String message, Integer position) {
-		if (isAtTheLimit(warnings.size(), pathCharactersOfTheWarnings)) {
+		if (isFullOfWarnings()) {
 			return;
 		}
 		Finding warning = findingOf(part, code, message, position, null);
@@ -165,6 +170,13 @@ final class Findings {
 			pointer.append('/').append(step.replace("~", "~0").replace("/", "~1"));
 		}
 		return pointer.toString();
+	}
+
+	static List<String> stepsOf(String pointer) {
+		return Stream.of(pointer.split("/", -1))
+			.skip(1)
+			.map(step -> step.replace("~1", "/").replace("~0", "~"))
+			.toList();
 	}
 
 }

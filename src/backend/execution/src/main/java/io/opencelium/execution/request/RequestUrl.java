@@ -62,7 +62,8 @@ public final class RequestUrl {
 		return filled.append(otherText.apply(url.substring(copied))).toString();
 	}
 
-	static int endOfHost(String url) {
+	/** The position at which the path starts: {@link #pathNames} finds no name before it. */
+	public static int endOfHost(String url) {
 		int i = 0;
 		while (i < url.length() && url.charAt(i) != QUESTION_MARK) {
 			if (url.startsWith(HOST_START, i)) {

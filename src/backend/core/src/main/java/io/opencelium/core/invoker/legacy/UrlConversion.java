@@ -1,14 +1,12 @@
 package io.opencelium.core.invoker.legacy;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import io.opencelium.core.invoker.model.XmlCharacters;
 import io.opencelium.core.invoker.model.XmlElement;
+import io.opencelium.core.invoker.names.OldQuery;
 
 final class UrlConversion {
 
@@ -19,14 +17,6 @@ final class UrlConversion {
 	private static final char SLASH = '/';
 
 	private static final char COLON = ':';
-
-	private static final char QUESTION_MARK = '?';
-
-	private static final char AMPERSAND = '&';
-
-	private static final char EQUALS = '=';
-
-	private static final char REPLACEMENT_CHARACTER = '\uFFFD';
 
 	private static final String ESCAPED_OPEN = "\\{";
 
@@ -69,10 +59,12 @@ final class UrlConversion {
 
 	Url convert() {
 		String text = endpoint.text().strip();
-		int queryStart = queryStart(text);
+		int queryStart = OldQuery.startOf(text);
 		path(queryStart < 0 ? text : text.substring(0, queryStart));
 		if (queryStart >= 0) {
-			query(text, queryStart + 1);
+			OldQuery.streamOf(text.substring(queryStart + 1))
+				.takeWhile(_ -> !limit.passed())
+				.forEach(this::queryParameter);
 		}
 		return new Url(url.toString(), params, renamed);
 	}
@@ -105,7 +97,7 @@ final class UrlConversion {
 	}
 
 	private int brace(String path, int open, boolean inPath) {
-		int close = BraceEscape.closingBrace(path, open);
+		int close = OldQuery.closingBrace(path, open);
 		String name = close < 0 ? "" : path.substring(open + 1, close);
 		if (!name.isEmpty() && itemNames.contains(name)) {
 			url.append(OPEN).append(name).append(CLOSE);
@@ -128,26 +120,9 @@ final class UrlConversion {
 		}
 	}
 
-	private void query(String text, int from) {
-		int start = from;
-		while (start <= text.length() && !limit.passed()) {
-			int end = text.indexOf(AMPERSAND, start);
-			if (end < 0) {
-				end = text.length();
-			}
-			queryParameter(text.substring(start, end));
-			start = end + 1;
-		}
-	}
-
-	private void queryParameter(String pair) {
-		int equals = pair.indexOf(EQUALS);
-		String oldName = equals < 0 ? pair : pair.substring(0, equals);
-		if (oldName.isEmpty()) {
-			return;
-		}
-		String name = queryName(oldName);
-		String value = equals < 0 ? "" : queryValue(pair.substring(equals + 1));
+	private void queryParameter(OldQuery.Pair pair) {
+		String name = pair.name();
+		String value = queryValue(pair.oldValue());
 		long markup = value.isEmpty() ? QUERY_MARKUP : QUERY_MARKUP_WITH_VALUE;
 		if (limit.add(markup + SizeLimit.bytesOf(name) + SizeLimit.bytesOf(value))) {
 			params.add(param(name, QUERY, value));
@@ -161,47 +136,10 @@ final class UrlConversion {
 			.build();
 	}
 
-	/** A name has no placeholders in the invoker format, so a brace in it gets no backslash. */
-	private static String queryName(String old) {
-		String decoded = decoded(old);
-		return decoded != null ? decoded : old;
-	}
-
+	/** A name has no placeholders in the invoker format, so only a value gets a backslash before a brace. */
 	private String queryValue(String old) {
-		String decoded = BraceEscape.escaped(old, itemNames, UrlConversion::decoded);
+		String decoded = BraceEscape.escaped(old, itemNames, OldQuery::decoded);
 		return decoded != null ? decoded : BraceEscape.escaped(old, itemNames);
-	}
-
-	/**
-	 * A plus sign must stay, but {@code URLDecoder} reads it as a space. For bytes that are not UTF-8 it gives U+FFFD
-	 * without an error, and the character would be lost. A text with a character that XML 1.0 cannot hold stays encoded,
-	 * because core could not write the invoker file.
-	 */
-	private static String decoded(String text) {
-		if (text.indexOf('%') < 0) {
-			return text;
-		}
-		String decoded;
-		try {
-			decoded = URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
-		}
-		catch (IllegalArgumentException incorrectSequence) {
-			return null;
-		}
-		return decoded.indexOf(REPLACEMENT_CHARACTER) < 0 && XmlCharacters.holdsOnly(decoded) ? decoded : null;
-	}
-
-	private static int queryStart(String text) {
-		int i = 0;
-		while (i < text.length()) {
-			char character = text.charAt(i);
-			if (character == QUESTION_MARK) {
-				return i;
-			}
-			int close = character == OPEN ? BraceEscape.closingBrace(text, i) : -1;
-			i = close < 0 ? i + 1 : close + 1;
-		}
-		return -1;
 	}
 
 	private static String permitted(String name) {

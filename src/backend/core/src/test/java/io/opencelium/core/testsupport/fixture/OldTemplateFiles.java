@@ -96,6 +96,52 @@ public final class OldTemplateFiles {
 				""".formatted(index));
 	}
 
+	/// Changes the step, as each `with` operation with a step does.
+	public static ObjectNode withEndpoint(ObjectNode step, String endpoint) {
+		requestOf(step).put("endpoint", endpoint);
+		return step;
+	}
+
+	public static ObjectNode withHeader(ObjectNode step, String json) {
+		requestOf(step).set("header", JSON.readTree(json));
+		return step;
+	}
+
+	public static ObjectNode withFields(ObjectNode step, String json) {
+		((ObjectNode) requestOf(step).get("body")).set("fields", JSON.readTree(json));
+		return step;
+	}
+
+	/// Changes the file.
+	public static ObjectNode withFieldBindings(ObjectNode file, ObjectNode... bindings) {
+		ArrayNode all = (ArrayNode) file.at("/connection/fieldBinding");
+		for (ObjectNode binding : bindings) {
+			all.add(binding);
+		}
+		return file;
+	}
+
+	/// The script of this binding only copies the value of its reference.
+	public static ObjectNode fieldBinding(String color, String field) {
+		return fieldBinding(color, field, "RESULT_VAR = VAR_0;");
+	}
+
+	public static ObjectNode fieldBinding(String color, String field, String script) {
+		ObjectNode binding = object("""
+				{ "from": [ { "color": "#FFCFB5", "type": "response", "field": "body.$.result[0].id" } ],
+				  "to": [ { "type": "request" } ],
+				  "enhancement": { "name": "Old name", "description": "Old text", "language": "js",
+				    "expertVar": "//var VAR_0 = #FFCFB5.(response).body.$.result[0].id;", "simpleCode": null } }
+				""");
+		((ObjectNode) binding.at("/to/0")).put("color", color).put("field", field);
+		((ObjectNode) binding.get("enhancement")).put("expertCode", script);
+		return binding;
+	}
+
+	private static ObjectNode requestOf(ObjectNode step) {
+		return (ObjectNode) step.get("request");
+	}
+
 	private static ObjectNode file(String version, ObjectNode fromConnector) {
 		ObjectNode file = object("""
 				{ "templateId": "5f2c", "name": "%s", "description": "%s", "version": "%s", "link": "/template/5f2c",

@@ -106,6 +106,31 @@ class LegacyTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
 	}
 
+	/// The marker is in each part that the converter keeps, removes or replaces with a stop script.
+	@Test
+	void uploadShowsNoValueOfARequestInTheLogWhenCoreConvertsItAndRefusesAFieldBinding(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode method = OldTemplateFiles.withFields(OldTemplateFiles.withHeader(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("0", "tickets.read"),
+						"{url}/" + marker + "?state=" + marker + "&page" + marker + "=@{" + marker + "}"),
+				"{ \"Authorization\": \"Basic " + marker + "\", \"X-Note\": \"" + marker + "\" }"),
+				"{ \"" + marker + "\": \"" + marker + "\", \"params\": { \"$oc_" + marker + "\": 5 } }");
+		ObjectNode file = OldTemplateFiles.withFieldBindings(OldTemplateFiles.withSteps(method.put("color", "#9EC798")),
+				OldTemplateFiles.fieldBinding("#9EC798", "body.$." + marker, "RESULT_VAR = '" + marker + "';"));
+
+		MvcTestResult upload = upload(owner, file);
+		MvcTestResult refused = upload(owner, OldTemplateFiles.withFieldBindings(file.deepCopy(),
+				OldTemplateFiles.fieldBinding(marker, "body.$." + marker, marker)));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		assertThat(upload).bodyJson().extractingPath("$.draft.nodes.tickets_read_1.request.query.state")
+			.as("the value in the response")
+			.isEqualTo(marker);
+		LoginRequests.assertProblem(refused, HttpStatus.BAD_REQUEST, "invalid-old-template");
+		assertThat(refused).bodyText().as("the refused upload").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
 	private ObjectNode anOldFileWithTheMarker() {
 		ObjectNode method = withTheMarker(OldTemplateFiles.method("0", marker)).put("jump", marker);
 		((ObjectNode) method.get("connector")).put("invoker", marker);

@@ -3,9 +3,13 @@ package io.opencelium.core.workflow.legacy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -20,7 +24,7 @@ import io.opencelium.core.workflow.shared.CheckResponse;
 /// Makes the content of a template file from the old steps. 1 object is for 1 old template file.
 final class ContentConversion {
 
-	private static final String ALIAS = "alias";
+	static final String ALIAS = "alias";
 
 	private static final String THEN = "then";
 
@@ -31,10 +35,6 @@ final class ContentConversion {
 	private static final String TYPE = "type";
 
 	private static final String NAME = "name";
-
-	private static final String METHOD = "method";
-
-	private static final String URL = "url";
 
 	private static final String OPERATION = "operation";
 
@@ -50,11 +50,19 @@ final class ContentConversion {
 
 	private final Map<String, String> placesByInvoker = new HashMap<>();
 
-	private final Map<String, Object> nodes = new LinkedHashMap<>();
+	private final Map<String, Map<String, Object>> nodes = new LinkedHashMap<>();
+
+	private final ConversionWarnings removedParts = new ConversionWarnings();
+
+	private final Set<String> nodesAfterAStopScript = new HashSet<>();
 
 	private final Aliases aliases = new Aliases();
 
-	private final ConversionWarnings warnings = new ConversionWarnings();
+	private final FieldBindings bindings;
+
+	ContentConversion(FieldBindings bindings) {
+		this.bindings = bindings;
+	}
 
 	List<Object> orderOf(List<OldStep> steps) {
 		List<Object> order = new ArrayList<>();
@@ -62,16 +70,58 @@ final class ContentConversion {
 		return order;
 	}
 
+	/// Without a place that has no node, which an upload refuses: a stop script can take the place of its only node.
 	Map<String, Object> places() {
-		return places;
+		Set<Object> named = nodes.values()
+			.stream()
+			.map(node -> node.get(WorkflowRules.CONNECTOR))
+			.collect(Collectors.toSet());
+		Map<String, Object> used = new LinkedHashMap<>(places);
+		used.keySet().retainAll(named);
+		return used;
 	}
 
-	Map<String, Object> nodes() {
+	Map<String, Map<String, Object>> nodes() {
 		return nodes;
 	}
 
+	/// 1 warning for each stop script and each removed part of the nodes that stay. The stop scripts come first, so
+	/// that many removed parts do not hide them.
 	List<CheckResponse.Entry> warnings() {
-		return warnings.entries();
+		ConversionWarnings stopScripts = new ConversionWarnings();
+		nodes.forEach((alias, node) -> {
+			if (NodeType.SCRIPT.text().equals(node.get(TYPE))) {
+				stopScripts.stopScript(alias, List.of());
+			}
+			else {
+				StopScript.forEachIn(node, steps -> stopScripts.stopScript(alias, steps));
+			}
+		});
+		// A repair can replace a node that had a removed part.
+		return ConversionWarnings.before(stopScripts.entries(),
+				removedParts.entries().stream().filter(warning -> nodes.containsKey(warning.alias())).toList());
+	}
+
+	/// Adds a script node, which the caller puts into the order. Its code holds no text of the file, which can be a
+	/// credential.
+	String addStopScript(String cause) {
+		String alias = aliases.claim(NodeType.SCRIPT.text());
+		Map<String, Object> node = nodeOf(NodeType.SCRIPT);
+		node.put(StopScript.CODE, StopScript.code(cause, null));
+		nodes.put(alias, node);
+		return alias;
+	}
+
+	/// Empty when the node has such a script node: 1 stop before a node is sufficient. The caller puts it into the
+	/// order.
+	Optional<String> addStopScriptBefore(String alias, String cause) {
+		return nodesAfterAStopScript.add(alias) ? Optional.of(addStopScript(cause)) : Optional.empty();
+	}
+
+	static Map<String, Object> entryOf(String alias) {
+		Map<String, Object> entry = new LinkedHashMap<>();
+		entry.put(ALIAS, alias);
+		return entry;
 	}
 
 	private void add(OldStep step, List<Object> order) {
@@ -86,7 +136,7 @@ final class ContentConversion {
 		};
 		Object aggregator = step.fields().get(DATA_AGGREGATOR);
 		if (aggregator != null && !(aggregator instanceof Number number && number.doubleValue() == 0)) {
-			warnings.partRemoved(alias, DATA_AGGREGATOR);
+			removedParts.partRemoved(alias, List.of(DATA_AGGREGATOR));
 		}
 		if (step.fields().get("jump") != null) {
 			stopScript("a jump", order);
@@ -97,22 +147,25 @@ final class ContentConversion {
 	}
 
 	private String method(OldStep step, NodeType type, List<Object> order) {
-		stopScript("the values of the request", order);
 		String oldName = step.fields().get("name") instanceof String name ? name : "";
 		String id = OldOperationNames.idOf(oldName);
 		String alias = aliases.claim(id);
 		Map<String, Object> node = nodeOf(type);
 		String label = step.fields().get("label") instanceof String text && !text.isEmpty() ? text : oldName;
 		node.put(NAME, TextCut.cut(label, WorkflowRules.NODE_NAME_MAX_LENGTH));
-		if (step.fields().get("request") instanceof Map<?, ?> request) {
-			putText(node, METHOD, request.get("method"));
-			putText(node, URL, request.get("endpoint"));
-		}
+		Map<?, ?> old = step.fields().get("request") instanceof Map<?, ?> object ? object : Map.of();
+		RequestConversion request = new RequestConversion(old, bindings.targetOf(step),
+				part -> removedParts.partRemoved(alias, part));
+		request.writeTo(node);
 		if (type == NodeType.OPERATION) {
 			node.put(WorkflowRules.CONNECTOR, placeOf(step));
 			node.put(OPERATION, id);
 		}
 		nodes.put(alias, node);
+		if (request.removedAFilledName()) {
+			addStopScriptBefore(alias, "a query name with a reference or a placeholder")
+				.ifPresent(script -> order.add(entryOf(script)));
+		}
 		order.add(entryOf(alias));
 		return alias;
 	}
@@ -139,17 +192,11 @@ final class ContentConversion {
 		Map<String, Object> node = nodeOf(type);
 		node.put(field, StopScript.field(cause, step.fields().get("expression")));
 		nodes.put(alias, node);
-		warnings.stopScript(alias, field);
 		return alias;
 	}
 
-	/// This script holds no text of the file, which can be a credential.
 	private String stopScript(String cause, List<Object> order) {
-		String alias = aliases.claim(NodeType.SCRIPT.text());
-		Map<String, Object> node = nodeOf(NodeType.SCRIPT);
-		node.put(StopScript.CODE, StopScript.code(cause, null));
-		nodes.put(alias, node);
-		warnings.stopScript(alias);
+		String alias = addStopScript(cause);
 		order.add(entryOf(alias));
 		return alias;
 	}
@@ -176,19 +223,6 @@ final class ContentConversion {
 		Map<String, Object> node = new LinkedHashMap<>();
 		node.put(TYPE, type.text());
 		return node;
-	}
-
-	private static Map<String, Object> entryOf(String alias) {
-		Map<String, Object> entry = new LinkedHashMap<>();
-		entry.put(ALIAS, alias);
-		return entry;
-	}
-
-	/// Only a text: an old object in the field could be a script with code of the file.
-	private static void putText(Map<String, Object> node, String field, @Nullable Object value) {
-		if (value instanceof String text) {
-			node.put(field, text);
-		}
 	}
 
 	private static int numberOfGlobalWrites(@Nullable Object writes) {

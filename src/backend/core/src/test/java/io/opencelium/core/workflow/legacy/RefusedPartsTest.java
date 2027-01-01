@@ -1,0 +1,265 @@
+package io.opencelium.core.workflow.legacy;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.workflow.rules.TemplateFileRules;
+
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+class RefusedPartsTest {
+
+	private static final String MARKER = "Marker4711";
+
+	private static final String ALIAS = "tickets_read_1";
+
+	private static final String NODE = "/draft/nodes/" + ALIAS;
+
+	private static final String BODY = NODE + "/request/body";
+
+	private static final String STOP_SCRIPT = "stop-script";
+
+	/// More digits than the database keeps.
+	private static final String NUMBER_OF_35_DIGITS = "12345678901234567890123456789012345";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("headersWithATypedCredential")
+	void convertKeepsNoPartOfTheCredentialAndPutsAStopScriptBeforeTheNodeWhenAHeaderHasATypedOne(String header,
+			String value) {
+		ObjectNode method = withHeader(method("0", "tickets.read"),
+				"{ \"X-Kind\": \"a\", \"" + header + "\": " + value + " }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", ALIAS);
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1");
+		assertThat(converted.requestOf(ALIAS)).containsEntry("header", Map.of("X-Kind", "a"));
+	}
+
+	static Stream<Arguments> headersWithATypedCredential() {
+		String typed = "\"Basic " + MARKER + "\"";
+		return Stream.of(arguments("Authorization", typed), arguments("authorization", typed),
+				arguments(" Authorization ", typed), arguments("Proxy-Authorization", typed),
+				arguments("Cookie", "\"session=" + MARKER + "\""),
+				arguments("Authorization", "[ \"{token}\", " + typed + " ]"),
+				arguments("Authorization", "{ \"value\": " + typed + " }"));
+	}
+
+	/// Only an operation node has a connector, so a placeholder is typed text here.
+	@Test
+	void convertPutsAStopScriptBeforeTheNodeWhenAnHttpRequestHasAPlaceholderInTheHeaderAuthorization() {
+		ObjectNode request = withHeader(httpRequest("0", "notify"),
+				"{ \"X-Kind\": \"a\", \"Authorization\": \"{token}\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(request));
+
+		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", "notify_1");
+		assertThat(converted.requestOf("notify_1")).containsEntry("header", Map.of("X-Kind", "a"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "https://anna:" + MARKER + "@desk.example.com/tickets",
+			"https://" + MARKER + "@desk.example.com/tickets?state=open" })
+	void convertKeepsNoPartOfTheCredentialAndGivesAStopScriptWhenTheUrlHasATypedOne(String endpoint) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withEndpoint(method("0", "tickets.read"), endpoint),
+					withEndpoint(httpRequest("1", "notify"), endpoint)));
+
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+		assertThat(converted.stopScripts()).containsOnlyKeys(NODE + "/url", "/draft/nodes/notify_1/url");
+	}
+
+	/// The file holds the value as raw JSON, because a Java text with half of a surrogate pair does not keep it in
+	/// UTF-8.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { NUMBER_OF_35_DIGITS, "1e99999", "\"a\\ud800b\"" })
+	void convertGivesAStopScriptInPlaceOfTheValueWhenTheDatabaseCannotKeepIt(String value) {
+		String file = withSteps(withFields(method("0", "tickets.read"), "{ \"title\": \"New\", \"id\": \"" + MARKER
+				+ "\" }")).toString().replace("\"" + MARKER + "\"", value);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/id");
+		assertThat(bodyOf(converted)).containsEntry("title", "New");
+	}
+
+	/// A script in place of the value does not change the key, so the error returns.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "a\\u0000b", "$oc_note" })
+	void convertGives1StopScriptInPlaceOfTheValueAroundTheKeyWhenASaveRefusesTheKey(String key) {
+		String file = withSteps(withFields(method("0", "tickets.read"),
+				"{ \"title\": \"New\", \"params\": { \"sort\": \"id\", \"" + MARKER + "\": 5 } }")).toString()
+			.replace(MARKER, key);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/params");
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/params", STOP_SCRIPT));
+		assertThat(bodyOf(converted)).containsEntry("title", "New");
+	}
+
+	@Test
+	void convertGives1StopScriptInPlaceOfTheFullBodyWhenASaveRefusesAKeyAtItsFirstLevel() {
+		String file = withSteps(withFields(method("0", "tickets.read"), "{ \"title\": \"New\", \"" + MARKER + "\": 5 }"))
+			.toString()
+			.replace(MARKER, "a\\u0000b");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY);
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY, STOP_SCRIPT));
+	}
+
+	/// The value around the name is the full header, which accepts no script.
+	@Test
+	void convertPutsAStopScriptBeforeTheNodeWhenASaveRefusesTheNameOfAHeader() {
+		String file = withSteps(withHeader(method("0", "tickets.read"), "{ \"" + MARKER + "\": \"a\" }")).toString()
+			.replace(MARKER, "X\\u0000");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", ALIAS);
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1");
+		assertThat(converted.requestOf(ALIAS)).containsEntry("body", Map.of("limit", 50));
+	}
+
+	/// The levels above the limit are in the body, and a stop script adds 2 levels of its own.
+	@Test
+	void convertGivesAStopScriptInTheBodyWhenItHasMoreLevelsThanADraft() {
+		String levels = "{ \"a\": ".repeat(150) + "5" + " }".repeat(150);
+		ObjectNode method = withFields(method("0", "tickets.read"),
+				"{ \"title\": \"New\", \"params\": " + levels + " }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(converted.stopScripts()).hasSize(1)
+			.allSatisfy((pointer, _) -> assertThat(pointer).startsWith(BODY + "/params"));
+		assertThat(bodyOf(converted)).containsEntry("title", "New");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			header | body   | { "limit": 50 }
+			body   | header | { "Accept": "application/json" }
+			""")
+	void convertGivesAStopScriptWithoutTheOldTextAndKeepsTheOtherPartWhenAPartOfTheRequestIsNoObject(String part,
+			String otherPart, String otherValue) {
+		for (String value : List.of("\"" + MARKER + "\"", "[ \"" + MARKER + "\" ]", "4711")) {
+			ObjectNode method = method("0", "tickets.read");
+			((ObjectNode) method.get("request")).set(part, JSON.readTree(value));
+
+			ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+			assertThat(converted.stopScripts()).as("the stop scripts for %s", value).isNotEmpty();
+			assertThat(converted.requestOf(ALIAS)).as("the request for %s", value)
+				.containsEntry(otherPart, WorkflowRequests.fieldsOf(otherValue));
+			assertThat(converted.eachText()).as("the result for %s", value).doesNotContain("4711");
+		}
+	}
+
+	@Test
+	void convertGivesAFileWithoutAnErrorWhenAPartOfARequestHasAnotherJsonType() {
+		List<String> withAnError = new ArrayList<>();
+		for (String place : List.of("", "/method", "/endpoint", "/header", "/header/Accept", "/body", "/body/type",
+				"/body/format", "/body/data", "/body/fields", "/body/fields/limit")) {
+			for (String value : List.of("null", "true", "5", "\"text\"", "[]", "{}", "[ [ 5 ], null, \"text\" ]",
+					"{ \"name\": { \"text\": [] } }")) {
+				ObjectNode method = method("0", "tickets.read");
+				int lastStep = ("/request" + place).lastIndexOf('/');
+				((ObjectNode) method.at(("/request" + place).substring(0, lastStep)))
+					.set(("/request" + place).substring(lastStep + 1), JSON.readTree(value));
+				if (!errorsOf(withSteps(method)).isEmpty()) {
+					withAnError.add(place + " = " + value);
+				}
+			}
+		}
+
+		assertThat(withAnError).as("the parts of the request with another value").isEmpty();
+	}
+
+	@Test
+	void convertGivesAStopScriptForEachPartWhenASaveRefusesMoreThan100Parts() {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withFields(method("0", "tickets.read"), fieldsWithRefusedNumbers(250))));
+
+		assertThat(converted.stopScripts()).hasSize(250)
+			.containsKeys(BODY + "/n0", BODY + "/n100", BODY + "/n249");
+		assertThat(bodyOf(converted)).containsEntry("title", "New");
+		assertThat(converted.warnings()).hasSize(100);
+	}
+
+	/// A save refuses more than 500 scripts at the nodes, where no stop script can stand.
+	@Test
+	void convertLeavesTheErrorToTheRulesOfAnUploadWhenTheStopScriptsAreAboveTheLimitOfADraft() {
+		ObjectNode file = withSteps(withFields(method("0", "tickets.read"), fieldsWithRefusedNumbers(501)));
+
+		assertThat(errorsOf(file)).containsExactly(tuple("/draft/nodes", "script-outside-limits"));
+	}
+
+	/// The path of each error has more than 1,000,000 characters, so 1 examination gives only 1 error.
+	@Test
+	void convertRepairsTheFileWhenTheLastOf10ExaminationsFindsNoError() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withRefusedNumbersBelowLongKeys(9));
+
+		assertThat(converted.stopScripts().size()).isEqualTo(9);
+	}
+
+	@Test
+	void convertLeavesTheErrorToTheRulesOfAnUploadWhen10ExaminationsAreNotSufficient() {
+		assertThat(errorsOf(withRefusedNumbersBelowLongKeys(11)).size()).as("the number of the errors").isPositive();
+	}
+
+	private static String fieldsWithRefusedNumbers(int count) {
+		return IntStream.range(0, count)
+			.mapToObj(i -> "\"n" + i + "\": " + NUMBER_OF_35_DIGITS)
+			.collect(Collectors.joining(", ", "{ \"title\": \"New\", ", " }"));
+	}
+
+	private static ObjectNode withRefusedNumbersBelowLongKeys(int count) {
+		String start = ("{ \"" + "k".repeat(49_000) + "\": ").repeat(21);
+		return withSteps(withFields(method("0", "tickets.read"),
+				start + fieldsWithRefusedNumbers(count) + " }".repeat(21)));
+	}
+
+	private static Map<String, Object> bodyOf(ConvertedTemplate converted) {
+		return ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"));
+	}
+
+	private static List<Tuple> errorsOf(ObjectNode file) {
+		OldTemplateResult result = OldTemplateConverter.convert(ConvertedTemplate.bodyOf(file));
+		assertThat(result).isInstanceOf(OldTemplateResult.Converted.class);
+		return TemplateFileRules
+			.examine(((OldTemplateResult.Converted) result).body(), ConvertedTemplate.EACH_CODE_CORRECT)
+			.errors()
+			.stream()
+			.map(error -> tuple(error.path(), error.code().code()))
+			.toList();
+	}
+
+}
