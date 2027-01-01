@@ -15,6 +15,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -97,8 +99,8 @@ class WorkflowTemplateListIntegrationTest {
 
 		assertThat(list).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(WorkflowRequests.entriesOf(list)).containsExactly(Map.of("key", key, "name", "Tickets to CMDB",
-				"description", "Each day.", "owner", LoginRequests.usernameOf(mongo, owner), "connectors",
-				Map.of("ticketSystem", Map.of("invoker", "Connector Desk"), "connector_1",
+				"description", "Each day.", "owner", LoginRequests.usernameOf(mongo, owner), "access", "admin",
+				"connectors", Map.of("ticketSystem", Map.of("invoker", "Connector Desk"), "connector_1",
 						Map.of("invoker", "Connector Desk"))));
 	}
 
@@ -144,6 +146,58 @@ class WorkflowTemplateListIntegrationTest {
 			.containsExactly(ofTheOther);
 		assertThat(WorkflowRequests.entriesOf(listOfTheOwner)).as("the list of the owner")
 			.containsExactly(entry(key, "Tickets to CMDB", owner, Map.of()));
+	}
+
+	@ParameterizedTest(name = "for everyone: {0}, {1}")
+	@CsvSource({ "false, view", "false, edit", "false, delete", "false, admin", "true, view", "true, edit",
+			"true, delete" })
+	void listGivesTheWorkflowTemplateOfTheOwnerWithTheLevelOfTheUserWhenAnEntryGivesIt(boolean everyone,
+			String level) {
+		LoggedInUser owner = aMember();
+		LoggedInUser user = aMember();
+		Map<String, @Nullable Object> shared = make(owner, "Tickets to CMDB");
+		if (everyone) {
+			WorkflowTemplateRequests.shareWithEveryone(mvc, owner, level, (String) shared.get("key"));
+		}
+		else {
+			share(owner, user, level, shared);
+		}
+
+		MvcTestResult list = WorkflowTemplateRequests.list(mvc, user.sessionJwt());
+
+		shared.put("access", level);
+		assertThat(WorkflowRequests.entriesOf(list)).containsExactly(shared);
+	}
+
+	@Test
+	void listGivesTheOwnAndTheSharedOnesInTheOrderOfTheNamesWhenOtherOnesGiveTheUserNoAccess() {
+		LoggedInUser owner = aMember();
+		LoggedInUser user = aMember();
+		Map<String, @Nullable Object> gamma = make(owner, "Gamma");
+		Map<String, @Nullable Object> beta = make(user, "beta");
+		Map<String, @Nullable Object> alpha = make(owner, "Alpha");
+		make(owner, "delta");
+		share(owner, aMember(), "admin", make(owner, "epsilon"));
+		share(owner, user, "edit", alpha);
+		WorkflowTemplateRequests.shareWithEveryone(mvc, owner, "view", (String) gamma.get("key"));
+
+		MvcTestResult list = WorkflowTemplateRequests.list(mvc, user.sessionJwt());
+
+		alpha.put("access", "edit");
+		gamma.put("access", "view");
+		assertThat(WorkflowRequests.entriesOf(list)).containsExactly(alpha, beta, gamma);
+	}
+
+	@Test
+	void listGivesTheTenantAdminAdminInAccessWhenTheEntryIsOnlyView() {
+		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		LoggedInUser owner = aMember();
+		Map<String, @Nullable Object> shared = make(owner, "Tickets to CMDB");
+		share(owner, admin, "view", shared);
+
+		MvcTestResult list = WorkflowTemplateRequests.list(mvc, admin.sessionJwt());
+
+		assertThat(WorkflowRequests.entriesOf(list)).containsExactly(shared);
 	}
 
 	/// A case-sensitive order puts `Alpha` and `Gamma` before `beta`.
@@ -263,6 +317,10 @@ class WorkflowTemplateListIntegrationTest {
 		return entry(WorkflowTemplateRequests.makeWithName(mvc, owner, name), name, owner, Map.of());
 	}
 
+	private void share(LoggedInUser owner, LoggedInUser user, String level, Map<String, @Nullable Object> entry) {
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, user, level, (String) entry.get("key"));
+	}
+
 	private Map<String, @Nullable Object> entry(String key, String name, LoggedInUser owner,
 			Map<String, ?> connectors) {
 		Map<String, @Nullable Object> entry = new HashMap<>();
@@ -270,6 +328,7 @@ class WorkflowTemplateListIntegrationTest {
 		entry.put("name", name);
 		entry.put("description", null);
 		entry.put("owner", LoginRequests.usernameOf(mongo, owner));
+		entry.put("access", "admin");
 		entry.put("connectors", connectors);
 		return entry;
 	}

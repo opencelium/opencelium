@@ -170,7 +170,6 @@ class WorkflowTemplateMoveIntegrationTest {
 		assertThat(readBy(newOwner, moved, SECOND_ETAG)).containsEntry("name", "x".repeat(98) + "_2");
 	}
 
-	/// No request gives an ACL entry of a workflow template, so the test writes them into the documents.
 	@Test
 	void deleteRemovesOnlyTheEntriesOfTheNewOwnerAndOfTheDeletedUserWhenTheDocumentsHaveMoreEntries() {
 		LoggedInUser admin = anAdmin();
@@ -179,10 +178,11 @@ class WorkflowTemplateMoveIntegrationTest {
 		LoggedInUser other = aMember();
 		String moved = WorkflowTemplateRequests.makeWithName(mvc, owner, NAME);
 		String ofTheOther = WorkflowTemplateRequests.makeWithName(mvc, other, NAME);
-		WorkflowTemplateRequests.setField(mongo, moved, "acl",
-				List.of(userEntry(other, "execute"), userEntry(newOwner, "edit"), everyoneEntry("view")));
-		WorkflowTemplateRequests.setField(mongo, ofTheOther, "acl",
-				List.of(userEntry(owner, "edit"), userEntry(newOwner, "view")));
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, other, "delete", moved);
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, newOwner, "edit", moved);
+		WorkflowTemplateRequests.shareWithEveryone(mvc, owner, "view", moved);
+		WorkflowTemplateRequests.shareWith(mvc, mongo, other, owner, "edit", ofTheOther);
+		WorkflowTemplateRequests.shareWith(mvc, mongo, other, newOwner, "view", ofTheOther);
 		Document movedBefore = WorkflowTemplateRequests.stored(mongo, moved);
 		Document otherBefore = WorkflowTemplateRequests.stored(mongo, ofTheOther);
 
@@ -190,9 +190,30 @@ class WorkflowTemplateMoveIntegrationTest {
 
 		assertThat(WorkflowTemplateRequests.stored(mongo, moved)).as("the moved one")
 			.isEqualTo(new Document(movedBefore).append("owner", newOwner.userId())
-				.append("acl", List.of(userEntry(other, "execute"), everyoneEntry("view"))));
+				.append("acl", List.of(userEntry(other, "delete"), everyoneEntry("view"))));
 		assertThat(WorkflowTemplateRequests.stored(mongo, ofTheOther)).as("the one of the other owner")
 			.isEqualTo(new Document(otherBefore).append("acl", List.of(userEntry(newOwner, "view"))));
+	}
+
+	@Test
+	void newOwnerGetsAdminAndTheOtherUserKeepsItsLevelWhenAnAdminDeletesTheOwnerOfASharedWorkflowTemplate() {
+		LoggedInUser admin = anAdmin();
+		LoggedInUser owner = aMember();
+		LoggedInUser newOwner = aMember();
+		LoggedInUser other = aMember();
+		String key = WorkflowTemplateRequests.makeWithName(mvc, owner, NAME);
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, other, "view", key);
+		WorkflowTemplateRequests.shareWith(mvc, mongo, owner, newOwner, "edit", key);
+
+		assertDeleted(UserRequests.delete(mvc, admin.sessionJwt(), owner.userId(), newOwner.userId()));
+
+		String username = LoginRequests.usernameOf(mongo, newOwner);
+		assertThat(readBy(newOwner, key, FIRST_ETAG)).containsEntry("owner", username).containsEntry("access", "admin");
+		assertThat(readBy(other, key, FIRST_ETAG)).containsEntry("owner", username).containsEntry("access", "view");
+		MvcTestResult access = WorkflowTemplateRequests.readAccess(mvc, newOwner.sessionJwt(), key);
+		assertThat(access).as("the read of the access").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(access)).isEqualTo(Map.of("owner", username, "entries",
+				List.of(Map.of("user", LoginRequests.usernameOf(mongo, other), "level", "view"))));
 	}
 
 	/// The self-host mode has only 1 tenant, so the test moves a stored workflow template to another one.

@@ -13,4 +13,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Share a workflow template with a second OpenCelium user at `view`. 2. Use it as that OpenCelium user; expect a new workflow. 3. Change its name as that OpenCelium user; expect 403. 4. Set `edit` and change the name again; expect 200. 5. Set `none` and read it as that OpenCelium user; expect 404.
 - **Size:** approximately 280 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work

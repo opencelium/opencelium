@@ -114,7 +114,8 @@ class WorkflowTemplateMakeIntegrationTest {
 		assertThat(make).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(make.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
 		assertThat(WorkflowRequests.fieldsOf(make)).isEqualTo(Map.of("key", key, "name", "Tickets to CMDB",
-				"description", "For each team.", "owner", LoginRequests.usernameOf(mongo, owner), "connectors",
+				"description", "For each team.", "owner", LoginRequests.usernameOf(mongo, owner), "access", "admin",
+				"connectors",
 				Map.of("connector_1", Map.of("invoker", "Connector Desk"), "cmdb", Map.of("invoker", "Connector Desk")),
 				"globalVariables", List.of(), "draft",
 				draftOf(WorkflowFixture.withEachNodeType("connector_1", "cmdb")), "warnings", List.of()));
