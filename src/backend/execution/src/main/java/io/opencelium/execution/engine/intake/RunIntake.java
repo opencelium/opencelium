@@ -26,6 +26,7 @@ import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.secrets.RunKey;
+import io.opencelium.execution.state.WorkingFile;
 
 public final class RunIntake {
 
@@ -58,6 +59,11 @@ public final class RunIntake {
 		this.threads = threads;
 	}
 
+	public RunIntake(JobMessageOpen jobMessages, WorkingFile workingFile, RunReports reports, Clock clock,
+			RunPreparation preparation, RunExecution execution, ThreadFactory threads) {
+		throw new UnsupportedOperationException();
+	}
+
 	public void start(byte[] jobMessage) {
 		// Before the key of the run is open, so that no missing memory for this object leaves the key open.
 		OpenRun open = new OpenRun(reports);
@@ -69,6 +75,10 @@ public final class RunIntake {
 		if (open != null) {
 			open.stopSign().stopByUser();
 		}
+	}
+
+	public void confirmEnd(String run) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

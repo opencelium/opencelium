@@ -45,7 +45,8 @@ class CoreApplicationTest {
 	@ExtendWith(OutputCaptureExtension.class)
 	void startMakesNoSpringSecurityUserAndLogsNoPasswordWhenTheWebServerRuns(CapturedOutput output) {
 		// Spring Security configures itself for a web application only, so this start runs the web server.
-		try (ConfigurableApplicationContext context = CoreStartup.run(Map.of(), dataDir,
+		try (ConfigurableApplicationContext context = CoreStartup.run(Map.of(),
+				CoreStartup.dataDirectoryOfAnotherInstance(dataDir),
 				CoreStartup.mongoUri(LocalMongo.uriFor(CoreApplicationTest.class)),
 				CoreStartup.arg("spring.main.web-application-type", "servlet"), CoreStartup.arg("server.port", "0"))) {
 			assertThat(context.getEnvironment().getProperty("local.server.port")).isNotNull();

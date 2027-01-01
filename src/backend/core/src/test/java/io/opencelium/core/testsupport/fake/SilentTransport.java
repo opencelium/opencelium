@@ -33,6 +33,11 @@ public final class SilentTransport implements JobMessageTransport {
 		stops.add(run);
 	}
 
+	@Override
+	public void confirmEnd(String run) {
+		// The engine behind this transport has no data of a run.
+	}
+
 	/**
 	 * Waits until core gave the job message of the run, which comes after the response of the start. The run had its turn
 	 * then, and core does nothing more for it.

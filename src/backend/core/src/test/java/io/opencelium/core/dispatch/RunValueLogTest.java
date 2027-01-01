@@ -1,6 +1,7 @@
 package io.opencelium.core.dispatch;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
@@ -48,6 +50,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * No run record and no application log line holds a value of a run, a header or a body, also when an operator sets the
@@ -56,16 +59,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  * a header and in the body, and the trace ID in the body. This is true when the run is completed, when the external system
  * refuses the second request and repeats the values in its answer, when a value is incorrect in the second node, when the
  * condition of an IF has the title as its result, when the title is in an element of the list of a LOOP or of a divided
- * list, and when it is the value of a global variable in a connector.
+ * list, and when it is the value of a global variable in a connector. It is also true for the lines that come from the save
+ * of the values in the working file.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class RunValueLogTest {
 
-	/** The parents of the loggers of the application, of Spring, of Apache HttpClient and of Jayway JsonPath. */
+	/** The parents of the loggers of the application, of Spring, of Apache HttpClient, of Jayway JsonPath and of SQLite. */
 	private static final List<String> PARENT_LOGGERS = List.of("io.opencelium", "org.springframework", "org.apache",
-			"com.jayway");
+			"com.jayway", "org.sqlite");
+
+	private static final Duration LONGEST_WAIT = Duration.ofSeconds(15);
 
 	private static final String TICKETS = "/tickets";
 
@@ -128,6 +134,24 @@ class RunValueLogTest {
 		assertThat(run).as("the run record").containsEntry("state", "completed");
 		assertTheExternalSystemGotTheValues();
 		assertNoValueIn(run, output);
+	}
+
+	@Test
+	void theLogHoldsNoValueOfTheRunWhenTheWorkingFileHoldsTheRun(CapturedOutput output) {
+		answerWith(title, okJson("{}"));
+		external.holdAnswersTo(OBJECTS);
+
+		String run = startTheWorkflow(WorkflowFixture.withNodes(the2Requests()));
+
+		try {
+			await("the second request").atMost(LONGEST_WAIT)
+				.untilAsserted(() -> external.server().verify(1, postRequestedFor(urlPathEqualTo(OBJECTS))));
+			assertThat(DataDirectoryFiles.hold(dataDir, run)).as("the run ID in the working file").isTrue();
+		}
+		finally {
+			external.release();
+		}
+		assertNoValueIn(RunRequests.awaitTheEnd(mvc, run), output);
 	}
 
 	@Test
@@ -311,6 +335,10 @@ class RunValueLogTest {
 
 	/** Runs the 2 nodes that send a request, and gives the run record after the end. */
 	private Map<String, Object> runTheWorkflow() {
+		return runTheWorkflow(the2Requests());
+	}
+
+	private Map<String, String> the2Requests() {
 		Map<String, String> nodes = new LinkedHashMap<>();
 		nodes.put("getTickets_1", GET_TICKETS.replace("API-KEY", apiKey));
 		nodes.put("createCI_1", """
@@ -320,25 +348,28 @@ class RunValueLogTest {
 				               "body": { "title": "Ticket {#getTickets_1.rs.body.$.title}",
 				                         "trace": "{#getTickets_1.rs.header.$.X-Trace}" } } }
 				""");
-		return runTheWorkflow(nodes);
+		return nodes;
 	}
 
 	private Map<String, Object> runTheWorkflow(Map<String, String> nodes) {
 		return runTheWorkflow(WorkflowFixture.withNodes(nodes));
 	}
 
+	private Map<String, Object> runTheWorkflow(ObjectNode workflow) {
+		return RunRequests.awaitTheEnd(mvc, startTheWorkflow(workflow));
+	}
+
 	/**
 	 * The loggers go to TRACE after the make of the workflow, so the log has only the lines of the run and of its read at
 	 * this level.
 	 */
-	private Map<String, Object> runTheWorkflow(ObjectNode workflow) {
+	private String startTheWorkflow(ObjectNode workflow) {
 		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				workflow.put("name", "Sync " + UUID.randomUUID())
 					.toString()
 					.replace("https://api.example.com", external.url())));
 		PARENT_LOGGERS.forEach(logger -> logging.setLogLevel(logger, LogLevel.TRACE));
-		String run = RunRequests.runOf(RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key));
-		return RunRequests.awaitTheEnd(mvc, run);
+		return RunRequests.runOf(RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key));
 	}
 
 	private void assertTheExternalSystemGotTheValues() {

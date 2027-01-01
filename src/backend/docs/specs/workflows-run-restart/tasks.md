@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The log has no native-access warning. The host refuses the read, core 2 stops, and no file has the title.
 - **Size:** approximately 750 lines, above 700 lines, the reviewer decides. Without the write thread, the encryption or the steps, a person cannot examine the file.
 - **Depends on:** no task of this list. Tasks 3 and 4 of workflows-run-split and tasks 2, 3 and 4 of connectors-limits must be on `next`, because they change the same code.
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): continue an open run after a restart
 - **Criteria:** WRR-01 for a run without an open LOOP, WRR-02 for a node without `retry`, `continue` and `split`, WRR-03, WRR-06 for the start of core

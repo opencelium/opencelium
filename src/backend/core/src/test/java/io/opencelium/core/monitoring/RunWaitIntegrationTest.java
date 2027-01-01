@@ -243,9 +243,9 @@ class RunWaitIntegrationTest {
 		return WorkflowRequests.fieldsOf(read);
 	}
 
-	/** Starts core with its web server on the database, the data directory and the clock of this test. */
+	/** Starts core with its web server on the database, the master key and the clock of this test. */
 	private static ConfigurableApplicationContext startCoreAgain() {
-		return CoreStartup.runWithClock(CLOCK, Map.of(), dataDir,
+		return CoreStartup.runWithClock(CLOCK, Map.of(), CoreStartup.dataDirectoryOfAnotherInstance(dataDir),
 				CoreStartup.mongoUri(LocalMongo.uriFor(RunWaitIntegrationTest.class)),
 				CoreStartup.arg("spring.main.web-application-type", "servlet"), CoreStartup.arg("server.port", "0"));
 	}

@@ -15,4 +15,10 @@ public interface JobMessageTransport {
 	 */
 	void stop(String run);
 
+	/**
+	 * Only after the run record has the end state, because the engine then deletes the data of the run. Must do nothing
+	 * for a run that the engine does not have.
+	 */
+	void confirmEnd(String run);
+
 }
