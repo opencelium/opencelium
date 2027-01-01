@@ -489,21 +489,22 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 
 | Report | Content |
 |---|---|
-| Run accepted, run started | The workflow, its version, the trigger |
+| Run started, run continued | The workflow, its version, the trigger, the number of restarts |
 | Node started | The node and its round |
 | Rounds of a LOOP | The number of the rounds, after the list is ready |
 | Round ended | The LOOP and the round that came to the end of `body` |
-| Node progress | For example "waits for a free place" or "page 57 loaded" |
-| Node ended | Done or failed, the duration, the request, the response, the error. An IF node gives the values that it read, and its branch. |
+| Node waits | The reason, for example a free place or a repeat |
+| Request ended | 1 try, 1 page or 1 request of a divided list: the duration, the request, the response, the error |
+| Node ended | Done or failed, the duration, the error, and the values that its fields read. An IF node gives its branch. |
 | Run stops | The reason |
 | Run ended | The state and the duration |
 
 ```json
 {"no":1,"type":"run-started","workflow":"Sync tickets","by":"schedule"}
 {"no":2,"type":"node-started","node":"getTickets_1"}
-{"no":3,"type":"node-ended","node":"getTickets_1","state":"done","ms":412,"rq":{"method":"GET","url":"https://tickets.example.com/tickets?state=new","header":{"Authorization":"{token}"}},"rs":{"status":200,"body":{"result":[]}}}
+{"no":3,"type":"request-ended","node":"getTickets_1","ms":412,"rq":{"method":"GET","url":"https://tickets.example.com/tickets?state=new","header":{"Authorization":"{token}"}},"rs":{"status":200,"body":{"result":[]}}}
 {"no":5,"type":"node-ended","node":"if_1","round":[0],"values":{"state":"open"},"branch":"then"}
-{"no":57,"type":"node-ended","node":"createCI_1","round":[3],"state":"done","ms":84,"rq":{"body":{"Title":"Ticket 4711","Email":"***"}},"rs":{"status":201,"body":{"id":9001}}}
+{"no":57,"type":"request-ended","node":"createCI_1","round":[3],"ms":84,"rq":{"body":{"Title":"Ticket 4711","Email":"***"}},"rs":{"status":201,"body":{"id":9001}}}
 {"no":214,"type":"run-ended","state":"completed","ms":9120}
 ```
 
@@ -516,7 +517,9 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 | Part | Content | When |
 |---|---|---|
 | The facts | The steps, with the state, the time, the status code and the error code | For each run |
-| The full log | The requests and the responses, and for each field its text, the values that it read and its result | For each test run. For each other run, only when the workflow turns it on and the installation permits it ([workflows-settings spec](specs/workflows-settings/spec.md)). A failed node keeps its request and its response in each case. |
+| The data | The requests and the responses, and for each field its text, the values that it read and its result. Also the start data and the values of the global variables | For each test run. For each other run, only when the workflow turns it on ([workflows-settings spec](specs/workflows-settings/spec.md)). A failed node keeps its request and its response in each case. |
+
+A run log with the data of each node is a **full log**.
 
 **The masking.**
 
@@ -550,15 +553,17 @@ node ends ─► report ─► mask ─► working file of the engine
 
 **The storage.** Core stores a run log as a list of small compressed blocks, as tenant documents. To open 1 step, core reads only the block with that step.
 
-- The facts and the full log are 2 kinds of blocks, because they have different lives. Core deletes the blocks of a full log and changes no other block.
-- The facts hold the reports of each step without the bodies: its start, its progress and its end. The engine limits the number of the reports "node progress" of 1 step.
+- The facts and the data are 2 kinds of blocks, because they have different lives. Core deletes the blocks with the data and changes no other block.
+- The facts hold the reports of each step without a value of the run. They stay readable in the database, because the run history filters them.
+- Core encrypts the blocks with the data with the key of the run log, and the DEK of the tenant encrypts this key (decision 14).
 - Each block records its compression method.
-- Installation settings and settings of a workflow give the life of the facts and the number of full logs that core keeps. Test runs count apart from the other runs.
-- In the full log of a test run, a body keeps its full size. In each other full log, the engine cuts a large body and adds a note.
+- The [workflows-run-log spec](specs/workflows-run-log/spec.md) gives the life of a run and its log, and the number of runs that keep their data. Test runs count apart from the other runs.
+- In the run log of a test run, a body keeps its full size. In each other run log, the engine cuts a large body and adds a note. The data of each run log have a size limit.
+- The run log never stops a run. A report above a limit has only its facts.
 - An OpenCelium user can download a run log as 1 file with 1 JSON line for each report.
 - The storage is behind 1 contract in core. Thus another storage, or an external log tool, stays possible.
 
-**The access.** View and Execute on the workflow give the facts. Edit and higher also give the full log, the live data of a test run and the debugger. A test run needs Edit.
+**The access.** View and Execute on the workflow give the facts. Edit and higher also give the data of a run log, the live data of a test run and the debugger. A test run needs Edit.
 
 ## 11. The live view and the debugger
 
@@ -639,7 +644,7 @@ A script can also be the full `url` of a node, the `condition` of an IF node or 
 - A number that is too large for JavaScript comes in as a text.
 - With QuickJS, the engine prepares the code of a script 1 time for a run. It keeps the prepared scripts of a run only up to a fixed size, and it prepares each other script again before each use.
 - The text that a script throws is data. Only Edit sees it, with the masking rules.
-- The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
+- The lines of `console.log` are data too. They go to the data of the run log, with a size limit and with the masking rules.
 - The only script language is JavaScript, because each language needs its own sandbox. A script uses the strict mode of JavaScript.
 - An OpenCelium user who can change a workflow can write a script in it. No setting turns the scripts off.
 
@@ -775,4 +780,3 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.
-- **The run log:** the run log of a deleted workflow.

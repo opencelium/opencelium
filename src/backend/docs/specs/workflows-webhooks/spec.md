@@ -159,7 +159,7 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 - **WWH-08** Given a call with a query, header and body, when a node reads them, then it must get their values.
   1. A restart of core during the wait gives the same values.
   2. `{#webhook.header.$.Authorization}` gives a missing value.
-  3. After the turn, core keeps no copy of the start data.
+  3. After the turn, core keeps no copy of the start data outside the run log.
 - **WWH-09** Given a required parameter, when a call does not have it, then the status code must be 400.
   1. `errors` names the parameter, and no run starts.
   2. A value with an incorrect type gives the same result.

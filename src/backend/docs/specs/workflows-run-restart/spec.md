@@ -14,7 +14,7 @@ A waiting run stays in the run queue, and a failed run stays failed.
 **The working file.** The engine keeps the data of its open runs in 1 SQLite file in the data directory.
 
 - It holds the job message, the finished nodes and rounds, the values for later nodes, and the states that the run record does not have. For an open node with `retry` or `split`, it also holds the calculated values.
-- The engine deletes and overwrites the data of a run after the run record has the end state.
+- The engine deletes and overwrites the data of a run after the run record has the end state. Its reports stay until core has them (workflows-run-log spec).
 - The data directory must be on a local disk and must stay after a restart. In a container, it must be a volume.
 - A second process with the same data directory stops at its start, and the error names the directory.
 
@@ -134,7 +134,7 @@ The failed request has the reason `request-lost`, and all rules for `timeout` ap
 
 - **WRR-09** Given an open run, when another system user opens the working file, then the host must refuse it.
   1. The file holds no readable value and no readable secret.
-  2. After the end of the run, it holds no data of that run.
+  2. After the end of the run and its last report, it holds no data of that run.
 
 ## Out of scope
 - The workers, the broker, and the sign that a process does not answer.

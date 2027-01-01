@@ -93,7 +93,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 
 **The printed text.** The text that the code prints with `console` has no effect on the run, also when it is very long.
 
-**The protection.** No run record, response or application log line holds the code, an input or the result of a script. The same applies to its printed text and its error text.
+**The protection.** No run record, response or application log line holds the code, an input or the result of a script. The same applies to its printed text and its error text. Only the run log shows them (workflows-run-log spec).
 
 **Accepted risks.**
 
