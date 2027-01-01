@@ -23,6 +23,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldB
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.workflow.legacy.ConvertedTemplate.EACH_CODE_CORRECT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -132,48 +133,60 @@ class StopScriptPlaceTest {
 		assertThat(converted.connectors()).isEqualTo(Map.of("connector_1", Map.of("invoker", "Service Desk")));
 	}
 
-	/// The script of the binding is no copy. `stop` stands for the stop script in the expected body.
+	/// The script of the binding is no copy. `script` stands for the converted script in the expected body.
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("targetsOfAFieldBinding")
-	void convertPutsTheStopScriptWithTheOldScriptInPlaceOfOnlyTheTargetWhenAFieldBindingHasAScript(String target,
-			String fields, String field, String pointer, String body) {
-		String script = "RESULT_VAR = VAR_0.trim();";
+	void convertPutsTheConvertedScriptInPlaceOfOnlyTheTargetWhenAFieldBindingHasAScript(String target, String fields,
+			String field, String pointer, String body) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withATarget(fields),
+				fieldBinding(TARGET, field, "RESULT_VAR = VAR_0.trim();")), EACH_CODE_CORRECT);
 
-		ConvertedTemplate converted = ConvertedTemplate
-			.of(withFieldBindings(withATarget(fields), fieldBinding(TARGET, field, script)));
-
-		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + pointer);
-		assertThat(converted.stopScripts().get(BODY + pointer)).contains("// " + script);
-		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + pointer, STOP_SCRIPT));
-		assertThat(withStopForAScript(converted.requestOf(ALIAS).get("body"))).isEqualTo(WorkflowRequests.fieldsOf(body));
+		assertThat(converted.scripts()).isEqualTo(Map.of(BODY + pointer,
+				Map.of("inputs", Map.of("VAR_0", "{#tickets_make_1.rs.body.$.result[0].id}"), "code",
+						"var RESULT_VAR = null;\nRESULT_VAR = VAR_0.trim();\nreturn RESULT_VAR;")));
+		assertThat(converted.warnings()).isEmpty();
+		assertThat(withAWordForEachScript(converted.requestOf(ALIAS).get("body")))
+			.isEqualTo(WorkflowRequests.fieldsOf(body));
 		assertThat(converted.eachText()).doesNotContain(MARKER);
 	}
 
 	static Stream<Arguments> targetsOfAFieldBinding() {
 		String ids = "{ \"limit\": 50, \"ids\": \"#FFCFB5.(response).body.$." + MARKER + "[*].id\" }";
-		String withoutIds = "{ \"limit\": 50, \"ids\": \"stop\" }";
+		String withAScriptAsTheIds = "{ \"limit\": 50, \"ids\": \"script\" }";
 		return Stream.of(
 				arguments("a field with a typed value", "{ \"limit\": 50, \"title\": \"" + MARKER + "\" }", "body.$.title",
-						"/title", "{ \"limit\": 50, \"title\": \"stop\" }"),
+						"/title", "{ \"limit\": 50, \"title\": \"script\" }"),
 				arguments("a field with null", "{ \"limit\": 50, \"title\": null }", "body.$.title", "/title",
-						"{ \"limit\": 50, \"title\": \"stop\" }"),
+						"{ \"limit\": 50, \"title\": \"script\" }"),
 				arguments("a field of an object",
 						"{ \"title\": \"a\", \"params\": { \"title\": \"" + MARKER + "\", \"sort\": \"id\" } }",
 						"body.$.params.title", "/params/title",
-						"{ \"title\": \"a\", \"params\": { \"title\": \"stop\", \"sort\": \"id\" } }"),
+						"{ \"title\": \"a\", \"params\": { \"title\": \"script\", \"sort\": \"id\" } }"),
 				arguments("a name in quotes", "{ \"limit\": 50, \"@scope.name\": \"" + MARKER + "\" }",
-						"body.$.['@scope.name']", "/@scope.name", "{ \"limit\": 50, \"@scope.name\": \"stop\" }"),
+						"body.$.['@scope.name']", "/@scope.name", "{ \"limit\": 50, \"@scope.name\": \"script\" }"),
 				arguments("a name with a colon", "{ \"Name\": \"a\", \"ns:Name\": \"" + MARKER + "\" }", "body.$.ns:Name",
-						"/ns:Name", "{ \"Name\": \"a\", \"ns:Name\": \"stop\" }"),
+						"/ns:Name", "{ \"Name\": \"a\", \"ns:Name\": \"script\" }"),
 				arguments("a field of an element of a list",
 						"{ \"items\": [ { \"id\": \"" + MARKER + "\", \"count\": 5 }, { \"id\": \"b\" } ] }",
 						"body.$.items[0].id", "/items/0/id",
-						"{ \"items\": [ { \"id\": \"stop\", \"count\": 5 }, { \"id\": \"b\" } ] }"),
-				arguments("a field of each element of a list",
-						"{ \"limit\": 50, \"items\": [ { \"id\": \"" + MARKER + "\", \"count\": 5 } ] }",
-						"body.$.items[].id", "/items", "{ \"limit\": 50, \"items\": \"stop\" }"),
-				arguments("a list with [] that the body shows as a text", ids, "body.$.ids[]", "/ids", withoutIds),
-				arguments("a list with [*] that the body shows as a text", ids, "body.$.ids[*]", "/ids", withoutIds));
+						"{ \"items\": [ { \"id\": \"script\", \"count\": 5 }, { \"id\": \"b\" } ] }"),
+				arguments("a list with [] that the body shows as a text", ids, "body.$.ids[]", "/ids",
+						withAScriptAsTheIds),
+				arguments("a list with [*] that the body shows as a text", ids, "body.$.ids[*]", "/ids",
+						withAScriptAsTheIds));
+	}
+
+	/// A stop script at the key has the same error, so the stop script goes 1 level up.
+	@Test
+	void convertPuts1StopScriptInPlaceOfTheValueAroundTheKeyWhenASaveRefusesTheKeyOfAConvertedScript() {
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withFieldBindings(withATarget("{ \"title\": \"New\", \"params\": { \"sort\": \"id\", \"$oc_note\": 5 } }"),
+						fieldBinding(TARGET, "body.$.params.$oc_note", "RESULT_VAR = VAR_0.trim();")),
+				EACH_CODE_CORRECT);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/params");
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/params", STOP_SCRIPT));
+		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"))).containsEntry("title", "New");
 	}
 
 	@Test
@@ -227,15 +240,15 @@ class StopScriptPlaceTest {
 				withFields(method("1", "tickets.read").put("color", TARGET), fields));
 	}
 
-	private static Object withStopForAScript(Object value) {
+	private static Object withAWordForEachScript(Object value) {
 		return switch (value) {
-			case Map<?, ?> script when script.containsKey("$oc_script") -> "stop";
+			case Map<?, ?> script when script.containsKey("$oc_script") -> "script";
 			case Map<?, ?> object -> {
 				Map<Object, Object> copy = new LinkedHashMap<>();
-				object.forEach((key, child) -> copy.put(key, withStopForAScript(child)));
+				object.forEach((key, child) -> copy.put(key, withAWordForEachScript(child)));
 				yield copy;
 			}
-			case List<?> list -> list.stream().map(StopScriptPlaceTest::withStopForAScript).toList();
+			case List<?> list -> list.stream().map(StopScriptPlaceTest::withAWordForEachScript).toList();
 			case null, default -> value;
 		};
 	}

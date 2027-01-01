@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.legacy;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -25,8 +26,11 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withLanguage;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
+import static io.opencelium.core.workflow.legacy.ConvertedTemplate.EACH_CODE_CORRECT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -44,6 +48,10 @@ class FieldBindingConversionTest {
 	private static final String OTHER_COLOR = "#E6A8D7";
 
 	private static final String LIST = "#FFCFB5.(response).body.$.result[]";
+
+	private static final String CODE = "RESULT_VAR = VAR_0 + 1;";
+
+	private static final String CONVERTED_CODE = "var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;";
 
 	private static final String ALIAS = "objects_make_1";
 
@@ -89,6 +97,26 @@ class FieldBindingConversionTest {
 
 	private static ObjectNode aBindingWithTheScript(String script) {
 		return fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, "body.$.title", script);
+	}
+
+	/// A copy has the same meaning in each language.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("copiesWithoutTheLanguageJs")
+	void convertGivesTheReferenceWhenTheLanguageOfACopyIsNotJs(String language, ObjectNode binding) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"limit\": 50 }"), binding), EACH_CODE_CORRECT);
+
+		assertThat(converted.fieldsOfTheBody(ALIAS))
+			.isEqualTo(WorkflowRequests.fieldsOf("{ \"title\": \"{#tickets_read_1.rs.body.$.id}\", \"limit\": 50 }"));
+		assertThat(converted.stopScripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	static Stream<Arguments> copiesWithoutTheLanguageJs() {
+		ObjectNode withoutALanguage = aCopyInto("body.$.title");
+		((ObjectNode) withoutALanguage.get("enhancement")).remove("language");
+		return Stream.of(arguments("python3", withLanguage(aCopyInto("body.$.title"), "python3")),
+				arguments("no language", withoutALanguage));
 	}
 
 	/// `copy` stands for the reference in the expected body.
@@ -300,15 +328,60 @@ class FieldBindingConversionTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "RESULT_VAR = VAR_1;", "RESULT_VAR = VAR_0.id;", "RESULT_VAR = VAR_0 + VAR_1;",
 			"RESULT_VAR = VAR_0;\nRESULT_VAR = 5;", "// RESULT_VAR = VAR_0;", "if (VAR_1) RESULT_VAR = VAR_0;" })
-	void convertGivesAStopScriptWithTheOldScriptWhenTheScriptDoesMoreThanACopy(String script) {
+	void convertGivesAScriptWithTheOldCodeAndEachReferenceWhenTheScriptDoesMoreThanACopy(String script) {
 		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE, "#FFCFB5.(response).body.$.name"), TARGET,
 				"body.$.title", script);
 
-		ConvertedTemplate converted = convertWithACopyIntoTheId(binding);
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"id\": 5 }"), binding, aCopyInto("body.$.id")),
+					EACH_CODE_CORRECT);
+
+		assertThat(converted.scripts()).isEqualTo(Map.of(TITLE,
+				Map.of("inputs", Map.of("VAR_0", REFERENCE, "VAR_1", "{#tickets_read_1.rs.body.$.name}"), "code",
+						"var RESULT_VAR = null;\n<old>\nreturn RESULT_VAR;".replace("<old>", script))));
+		assertThat(converted.warnings()).isEmpty();
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
+	}
+
+	@Test
+	void convertGivesTheScriptOfEachTargetItsOwnReferenceWhen1FieldBindingWithCodeFillsStepsIn2Loops() {
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.result[i].id"), TARGET, "body.$.title",
+				CODE);
+		((ArrayNode) binding.get("to")).addObject()
+			.put("color", OTHER_COLOR)
+			.put("type", "request")
+			.put("field", "body.$.limit");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withSteps(tickets(),
+				loopOver("1", "i", LIST), target("1_0"), loopOver("2", "i", LIST), otherMethod("2_0")), binding),
+				EACH_CODE_CORRECT);
+
+		assertThat(converted.scripts()).isEqualTo(Map.of(TITLE,
+				Map.of("inputs", Map.of("VAR_0", "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].id}"), "code",
+						CONVERTED_CODE),
+				"/draft/nodes/tickets_close_1/request/body/limit",
+				Map.of("inputs", Map.of("VAR_0", "{#tickets_read_1.rs.body.$.result[{#loop_2.index}].id}"), "code",
+						CONVERTED_CODE)));
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	/// An input accepts no script, so the stop script stands in place of the field.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			an unknown color        | #00AA11.(response).body.$.id
+			a later method          | #B3E5FC.(response).body.$.id
+			a letter without a LOOP | #FFCFB5.(response).body.$.result[i].id
+			""")
+	void convertGivesAStopScriptWithTheOldCodeWhenAReferenceOfTheCodeHasNoRule(String rule, String old) {
+		ObjectNode file = withSteps(tickets(), target("1"),
+				method("2", "tickets.find").put("color", "#B3E5FC"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
+				fieldBindingFrom(List.of(old), TARGET, "body.$.title", CODE), aCopyInto("body.$.id")),
+				EACH_CODE_CORRECT);
 
 		assertStopScriptOnlyInTheTitle(converted);
-		assertThat(script.lines()).allSatisfy(
-				line -> assertThat(converted.stopScripts().get(TITLE)).as("the code").contains("// " + line + "\n"));
+		assertThat(converted.stopScripts().get(TITLE)).as("the code").contains("// RESULT_VAR = VAR_0 + 1;\n");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -390,6 +463,24 @@ class FieldBindingConversionTest {
 		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			each element with []    | body.$.list[]    | { "list": [ 5, 6 ], "id": 5 }
+			each element with [*]   | body.$.list[*]   | { "list": [ 5, 6 ], "id": 5 }
+			a field of each element | body.$.list[].id | { "list": [ { "id": 5, "count": 1 } ], "id": 5 }
+			""")
+	void convertGivesAStopScriptWithTheOldCodeInPlaceOfTheFullListWhenTheCodeFillsSomeOfItsElements(String target,
+			String field, String fields) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withATarget(fields),
+				fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, field, CODE), aCopyInto("body.$.id")),
+				EACH_CODE_CORRECT);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/list");
+		assertThat(converted.stopScripts().get(BODY + "/list")).contains("// RESULT_VAR = VAR_0 + 1;\n");
+		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/list", "stop-script"));
+		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
+	}
+
 	/// The copy into `id` shows that the stop script is only for the other field binding.
 	private static ConvertedTemplate convertWithACopyIntoTheId(ObjectNode bindingOfTheTitle) {
 		return ConvertedTemplate.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"id\": 5 }"),
@@ -404,11 +495,6 @@ class FieldBindingConversionTest {
 
 	private static ObjectNode aCopyInto(String field) {
 		return fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, field, COPY);
-	}
-
-	private static ObjectNode withVariables(ObjectNode binding, @Nullable String variables) {
-		((ObjectNode) binding.get("enhancement")).put("expertVar", variables);
-		return binding;
 	}
 
 	private static ObjectNode withATarget(String fields) {

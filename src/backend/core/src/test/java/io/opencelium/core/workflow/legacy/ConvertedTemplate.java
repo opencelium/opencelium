@@ -33,10 +33,21 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 	}
 
 	static ConvertedTemplate of(String oldFile) {
-		OldTemplateResult result = OldTemplateConverter.convert(bodyOf(oldFile));
+		return of(OldTemplateConverter.convert(bodyOf(oldFile)), EACH_CODE_CORRECT);
+	}
+
+	static ConvertedTemplate of(ObjectNode oldFile, Optional<ScriptEngine> scriptEngine) {
+		return of(oldFile.toString(), scriptEngine);
+	}
+
+	static ConvertedTemplate of(String oldFile, Optional<ScriptEngine> scriptEngine) {
+		return of(OldTemplateConverter.convert(bodyOf(oldFile), scriptEngine), scriptEngine);
+	}
+
+	private static ConvertedTemplate of(OldTemplateResult result, Optional<ScriptEngine> scriptEngine) {
 		assertThat(result).as("the result of the conversion").isInstanceOf(OldTemplateResult.Converted.class);
 		OldTemplateResult.Converted converted = (OldTemplateResult.Converted) result;
-		assertThat(TemplateFileRules.examine(converted.body(), EACH_CODE_CORRECT).errors())
+		assertThat(TemplateFileRules.examine(converted.body(), scriptEngine).errors())
 			.as("the errors of the converted file")
 			.extracting(Finding::path, Finding::code)
 			.isEmpty();
@@ -88,18 +99,25 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 	/// The code of each script by its JSON Pointer. Each script must be a stop script.
 	Map<String, String> stopScripts() {
 		Map<String, String> codes = new LinkedHashMap<>();
+		scripts().forEach((pointer, script) -> codes.put(pointer, (String) script.get("code")));
+		assertThat(codes.values()).as("the codes of the scripts")
+			.allSatisfy(code -> assertThat(code.substring(code.lastIndexOf('\n') + 1)).as("the last line")
+				.startsWith("throw new Error('Not converted: "));
+		return codes;
+	}
+
+	Map<String, Map<String, Object>> scripts() {
+		Map<String, Map<String, Object>> scripts = new LinkedHashMap<>();
 		nodes().forEach((alias, node) -> {
 			String pointer = "/draft/nodes/" + alias;
 			if ("script".equals(typeOf(alias))) {
-				codes.put(pointer, codeOf(node));
+				scripts.put(pointer, objectOf(node));
 			}
 			else {
-				addScripts(pointer, node, codes);
+				addScripts(pointer, node, scripts);
 			}
 		});
-		assertThat(codes.values()).as("the codes of the scripts")
-			.allSatisfy(code -> assertThat(code).contains("throw new Error('Not converted: "));
-		return codes;
+		return scripts;
 	}
 
 	List<Tuple> warningTuples() {
@@ -144,20 +162,16 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		return kept;
 	}
 
-	private static void addScripts(String pointer, Object value, Map<String, String> codes) {
+	private static void addScripts(String pointer, Object value, Map<String, Map<String, Object>> scripts) {
 		switch (value) {
 			case Map<?, ?> script when script.containsKey("$oc_script") ->
-				codes.put(pointer, codeOf(script.get("$oc_script")));
-			case Map<?, ?> object -> object.forEach((key, child) -> addScripts(pointer + "/" + key, child, codes));
+				scripts.put(pointer, objectOf(script.get("$oc_script")));
+			case Map<?, ?> object -> object.forEach((key, child) -> addScripts(pointer + "/" + key, child, scripts));
 			case List<?> list ->
-				IntStream.range(0, list.size()).forEach(i -> addScripts(pointer + "/" + i, list.get(i), codes));
+				IntStream.range(0, list.size()).forEach(i -> addScripts(pointer + "/" + i, list.get(i), scripts));
 			case null, default -> {
 			}
 		}
-	}
-
-	private static String codeOf(Object script) {
-		return (String) objectOf(script).get("code");
 	}
 
 }

@@ -32,6 +32,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withLanguage;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -103,11 +104,13 @@ class StopScriptTest {
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "\n", "\r\n", "\u2028" })
-	void aStopScriptHoldsEachLineOfTheScriptOfAFieldBindingAndStopsWhenItHasMoreThan1(String lineEnd) {
+	void aStopScriptHoldsEachLineOfAPythonScriptAndStopsWhenItHasMoreThan1(String lineEnd) {
 		ObjectNode method = method("0", "tickets.read").put("color", "#9EC798");
-		ObjectNode binding = fieldBinding("#9EC798", "body.$.limit", "RESULT_VAR = VAR_0;" + lineEnd + "return 5;");
+		ObjectNode binding = withLanguage(
+				fieldBinding("#9EC798", "body.$.limit", "RESULT_VAR = VAR_0;" + lineEnd + "return 5;"), "python3");
 
-		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withSteps(method), binding));
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(withSteps(method), binding),
+				Optional.of(ENGINE));
 
 		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/tickets_read_1/request/body/limit")
 			.allSatisfy((_, code) -> {

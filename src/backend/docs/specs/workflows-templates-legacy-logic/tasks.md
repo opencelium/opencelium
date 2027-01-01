@@ -23,7 +23,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
   5. The external system gets the result of the old code. Step 4 gives 201 with the warning `stop-script`.
 - **Size:** approximately 400 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): convert the other loops of an old template file
 - **Criteria:** WTG-04, WTG-05, WTG-08

@@ -76,7 +76,8 @@
             "owner": {
               "name": {
                 "$oc_script": {
-                  "code": "// RESULT_VAR = VAR_0.toUpperCase();\nthrow new Error('Not converted: a field binding. Replace this script.');"
+                  "inputs": { "VAR_0": "{#ticket_read_1[{#loop_2.index}].rs.body.$.owner?}" },
+                  "code": "var RESULT_VAR = null;\nRESULT_VAR = VAR_0.toUpperCase();\nreturn RESULT_VAR;"
                 }
               },
               "kind": "team"

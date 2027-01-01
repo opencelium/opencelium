@@ -25,6 +25,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldB
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.workflow.legacy.ConvertedTemplate.EACH_CODE_CORRECT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -229,16 +230,18 @@ class RequestConversionTest {
 	}
 
 	@Test
-	void convertGivesAStopScriptAndNoPartRemovedWhenTheTargetOfAFieldBindingHasAPagingValue() {
+	void convertGivesTheScriptAndNoPartRemovedWhenTheTargetOfAFieldBindingHasAPagingValue() {
 		ObjectNode method = withFields(method("1", "tickets.read").put("color", "#9EC798"),
 				"{ \"limit\": 50, \"page\": \"@{page}\" }");
 		ObjectNode file = withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method);
 
 		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
-				fieldBinding("#9EC798", "body.$.page", "RESULT_VAR = VAR_0.trim();")));
+				fieldBinding("#9EC798", "body.$.page", "RESULT_VAR = VAR_0.trim();")), EACH_CODE_CORRECT);
 
-		assertThat(converted.stopScripts()).containsOnlyKeys(REQUEST + "/body/page");
-		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, REQUEST + "/body/page", "stop-script"));
+		assertThat(converted.scripts()).containsOnlyKeys(REQUEST + "/body/page");
+		assertThat(converted.scripts().get(REQUEST + "/body/page")).containsEntry("code",
+				"var RESULT_VAR = null;\nRESULT_VAR = VAR_0.trim();\nreturn RESULT_VAR;");
+		assertThat(converted.warnings()).isEmpty();
 		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"))).containsEntry("limit", 50);
 	}
 

@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.legacy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -10,6 +11,7 @@ import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.script.ScriptEngine;
 
 public final class OldTemplateConverter {
 
@@ -26,6 +28,10 @@ public final class OldTemplateConverter {
 
 	public static boolean isOldFile(WorkflowBody body) {
 		return body.fields().containsKey(CONNECTION) && !body.fields().containsKey(TemplateFileRules.FORMAT);
+	}
+
+	public static OldTemplateResult convert(WorkflowBody body, Optional<ScriptEngine> scriptEngine) {
+		throw new UnsupportedOperationException();
 	}
 
 	public static OldTemplateResult convert(WorkflowBody body) {

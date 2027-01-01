@@ -3,12 +3,15 @@ package io.opencelium.core.workflow.legacy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -18,14 +21,24 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fake.FakeScriptEngine;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
+import io.opencelium.execution.script.ScriptCheck;
+import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
+import static io.opencelium.core.workflow.legacy.ConvertedScript.bindingFrom;
+import static io.opencelium.core.workflow.legacy.ConvertedScript.bindingWith;
+import static io.opencelium.core.workflow.legacy.ConvertedTemplate.EACH_CODE_CORRECT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -46,6 +59,9 @@ class RefusedPartsTest {
 	private static final String NUMBER_OF_35_DIGITS = "12345678901234567890123456789012345";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	@AutoClose
+	private static final QuickJsScriptEngine QUICK_JS = new QuickJsScriptEngine();
 
 	@ParameterizedTest(name = "{0}: {1}")
 	@MethodSource("headersWithATypedCredential")
@@ -233,6 +249,99 @@ class RefusedPartsTest {
 						"{%#FFCFB5.(response).body.$." + "a".repeat(495) + "%} NotNull"));
 	}
 
+	/// The strict mode refuses `with`. The code after `}` closes the function of the script.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "RESULT_VAR = ;", "var text = VAR_1.trim();\nRESULT_VAR = text +",
+			"if (VAR_0) {\n  RESULT_VAR = 5;", "let RESULT_VAR = VAR_0;", "with (VAR_0) { RESULT_VAR = VAR_1; }",
+			"RESULT_VAR = VAR_0;\n}\nfunction other() {" })
+	@Timeout(60)
+	void convertGivesAStopScriptWithTheOldCodeWhenTheScriptEngineRefusesTheConvertedCode(String old) {
+		ConvertedScript.assertIsAStopScriptWithTheOldCode(bindingWith(old), Optional.of(QUICK_JS));
+	}
+
+	@Test
+	@Timeout(60)
+	void convertGivesAStopScriptWithTheOldCallOfRefWhenTheScriptEngineRefusesTheConvertedCode() {
+		ConvertedScript.assertIsAStopScriptWithTheOldCode(
+				bindingWith("RESULT_VAR = ref(\"#FFCFB5.(response).body.$.team\") +;"), Optional.of(QUICK_JS));
+	}
+
+	/// The file holds each character as a JSON escape, because a Java text with half of a surrogate pair does not
+	/// keep it in UTF-8.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\\u0000", "\\ud800" })
+	@Timeout(60)
+	void convertGivesAStopScriptWhenTheOldCodeHasACharacterThatAScriptCannotHave(String escape) {
+		String file = ConvertedScript.fileWith(bindingWith("RESULT_VAR = '" + MARKER + "';"))
+			.toString()
+			.replace(MARKER, "open" + escape + "closed");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file, Optional.of(QUICK_JS));
+
+		assertThat(ConvertedScript.stopScriptOf(converted)).contains("// RESULT_VAR = 'open?closed';\n");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("scriptsAboveALimit")
+	void convertGivesAStopScriptWithTheOldCodeWhenTheScriptIsAboveALimitOfASave(String limit, ObjectNode below,
+			ObjectNode above) {
+		assertThat(ConvertedScript.of(below, EACH_CODE_CORRECT)).as("the script below the limit")
+			.containsOnlyKeys("inputs", "code");
+		ConvertedScript.assertIsAStopScriptWithTheOldCode(above, EACH_CODE_CORRECT);
+	}
+
+	static Stream<Arguments> scriptsAboveALimit() {
+		String code = "RESULT_VAR = VAR_0 + 1;";
+		String variable = "//var VAR_0 = #FFCFB5.(response).body.$.";
+		return Stream.of(
+				arguments("50 inputs", bindingFrom(references(50), code), bindingFrom(references(51), code)),
+				arguments("500 characters of a path in an input",
+						withVariables(bindingWith(code), variable + "a".repeat(450) + ";"),
+						withVariables(bindingWith(code), variable + "a".repeat(495) + ";")));
+	}
+
+	/// The comment of a stop script is cut, because the stop script has the same limit.
+	@Test
+	void convertGivesAStopScriptWithTheStartOfTheOldCodeWhenTheCodeHasMoreThan50000Characters() {
+		String start = "RESULT_VAR = '";
+
+		Map<String, Object> below = ConvertedScript.of(bindingWith(start + "x".repeat(49_900) + "';"),
+				EACH_CODE_CORRECT);
+		String stopScript = ConvertedScript.stopScriptOf(ConvertedTemplate
+			.of(ConvertedScript.fileWith(bindingWith(start + "x".repeat(50_000) + "';")), EACH_CODE_CORRECT));
+
+		assertThat((String) below.get("code")).as("the code below the limit").hasSizeGreaterThan(49_900);
+		assertThat(stopScript).startsWith("// RESULT_VAR = 'xxx").hasSizeLessThanOrEqualTo(50_000);
+	}
+
+	/// A busy computer can need too much time for the check of correct code. Core then examines no code after it.
+	@Test
+	void convertGivesAStopScriptForEachRefusedCodeWhenTheCheckOfAnEarlierCodeIsAboveALimit() {
+		Optional<ScriptEngine> busy = Optional.of(FakeScriptEngine.thatGives(code -> switch (code) {
+			case "var RESULT_VAR = null;\nRESULT_VAR = 'slow';\nreturn RESULT_VAR;" -> new ScriptCheck.AboveLimit();
+			case "var RESULT_VAR = null;\nRESULT_VAR = ;\nreturn RESULT_VAR;" ->
+				new ScriptCheck.Incorrect("unexpected token in expression: ';'", 2);
+			default -> new ScriptCheck.Correct();
+		}));
+		ObjectNode file = withSteps(method("0", "tickets.make").put("color", "#FFCFB5"),
+				withFields(method("1", "tickets.read").put("color", "#9EC798"),
+						"{ \"title\": \"New\", \"kind\": \"a\", \"note\": \"b\" }"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
+				fieldBinding("#9EC798", "body.$.title", "RESULT_VAR = 'slow';"),
+				fieldBinding("#9EC798", "body.$.kind", "RESULT_VAR = ;"),
+				fieldBinding("#9EC798", "body.$.note", "RESULT_VAR = VAR_0 + 1;")), busy);
+
+		assertThat(converted.warningTuples()).containsExactlyInAnyOrder(tuple(ALIAS, BODY + "/title", STOP_SCRIPT),
+				tuple(ALIAS, BODY + "/kind", STOP_SCRIPT));
+		assertThat(converted.scripts().get(BODY + "/title").get("code")).asString()
+			.startsWith("// RESULT_VAR = 'slow';\nthrow new Error('Not converted: ");
+		assertThat(converted.scripts().get(BODY + "/kind").get("code")).asString()
+			.startsWith("// RESULT_VAR = ;\nthrow new Error('Not converted: ");
+		assertThat(converted.scripts().get(BODY + "/note")).containsEntry("code",
+				"var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;");
+	}
+
 	@Test
 	void convertGivesAStopScriptForEachPartWhenASaveRefusesMoreThan100Parts() {
 		ConvertedTemplate converted = ConvertedTemplate
@@ -263,6 +372,10 @@ class RefusedPartsTest {
 	@Test
 	void convertLeavesTheErrorToTheRulesOfAnUploadWhen10ExaminationsAreNotSufficient() {
 		assertThat(errorsOf(withRefusedNumbersBelowLongKeys(11)).size()).as("the number of the errors").isPositive();
+	}
+
+	private static List<String> references(int count) {
+		return IntStream.range(0, count).mapToObj(i -> "#FFCFB5.(response).body.$.f" + i).toList();
 	}
 
 	private static String fieldsWithRefusedNumbers(int count) {

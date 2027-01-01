@@ -137,7 +137,7 @@ public final class OldTemplateFiles {
 		return step;
 	}
 
-	/// 1 field binding fills each field, so each field gets a stop script with the same old script.
+	/// 1 field binding fills each field, so each field gets a script with the same old code.
 	public static ObjectNode withAScriptForManyFields(int fields, String script) {
 		return withManyTargets(fields, fieldBinding("#9EC798", "body.$.limit", script));
 	}
@@ -190,9 +190,25 @@ public final class OldTemplateFiles {
 		String variables = IntStream.range(0, references.size())
 			.mapToObj(i -> "\n//var VAR_" + i + " = " + references.get(i) + ";")
 			.collect(Collectors.joining("", "//var RESULT_VAR = " + color + ".(request)." + field + ";", ""));
-		((ObjectNode) binding.get("enhancement")).put("expertCode", script)
+		enhancementOf(binding).put("expertCode", script)
 			.put("expertVar", script == null ? null : variables);
 		return binding;
+	}
+
+	/// The lines for the variables of the script. The old engine reads them, and not the references of `from`.
+	public static ObjectNode withVariables(ObjectNode binding, @Nullable String variables) {
+		enhancementOf(binding).put("expertVar", variables);
+		return binding;
+	}
+
+	/// An old file has for example `js`, `python2`, `python3` or `ruby`.
+	public static ObjectNode withLanguage(ObjectNode binding, @Nullable String language) {
+		enhancementOf(binding).put("language", language);
+		return binding;
+	}
+
+	private static ObjectNode enhancementOf(ObjectNode binding) {
+		return (ObjectNode) binding.get("enhancement");
 	}
 
 	private static ObjectNode requestOf(ObjectNode step) {

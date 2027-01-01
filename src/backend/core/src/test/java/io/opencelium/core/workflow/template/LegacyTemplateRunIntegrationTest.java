@@ -268,6 +268,30 @@ class LegacyTemplateRunIntegrationTest {
 	}
 
 	@Test
+	void runSendsTheResultOfTheOldCodeInEachRoundWhenAnOldFieldBindingHasAScript() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		List<String> references = List.of("#FFCFB5.(response).body.$.result[i].id");
+		ObjectNode note = withPost(OldTemplateFiles.withFields(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1_0", "notes.make"), "{url}/notes"),
+				"{ \"title\": \"Old value\", \"team\": \"Old value\", \"kind\": \"sync\" }"))
+			.put("color", "#9EC798");
+		ObjectNode file = OldTemplateFiles.withSteps(theListOf2Tickets(),
+				OldTemplateFiles.loopOver("1", "i", "#FFCFB5.(response).body.$.result[]"), note);
+
+		Map<String, Object> run = runOf(owner, OldTemplateFiles.withFieldBindings(file,
+				OldTemplateFiles.fieldBindingFrom(references, "#9EC798", "body.$.title",
+						"var number = VAR_0 + 1;\nRESULT_VAR = 'T-' + number;"),
+				OldTemplateFiles.fieldBindingFrom(references, "#9EC798", "body.$.team", "var number = VAR_0;")));
+
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		external.server().verify(2, postRequestedFor(urlPathEqualTo("/notes")));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/notes"))
+			.withRequestBody(equalToJson("{ \"title\": \"T-12\", \"team\": null, \"kind\": \"sync\" }")));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/notes"))
+			.withRequestBody(equalToJson("{ \"title\": \"T-13\", \"team\": null, \"kind\": \"sync\" }")));
+	}
+
+	@Test
 	void runExecutesTheStepsInTheIfOnlyWhenTheConvertedConditionIsTrue() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		ObjectNode ticket = OldTemplateFiles

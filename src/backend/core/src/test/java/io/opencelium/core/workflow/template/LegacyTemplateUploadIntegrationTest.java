@@ -1,8 +1,10 @@
 package io.opencelium.core.workflow.template;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -10,6 +12,7 @@ import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,7 +39,9 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fake.FakeScriptEngine;
+import io.opencelium.core.testsupport.fake.FakeScriptEngine.Examined;
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
@@ -56,6 +61,10 @@ class LegacyTemplateUploadIntegrationTest {
 	private static final FakeScriptEngine SCRIPT_ENGINE = FakeScriptEngine
 		.thatGives(code -> QUICK_JS.check(code, List.of(), WaitBudget.withoutALimit()));
 
+	private static final String BODY = "/draft/nodes/objects_make_1/request/body";
+
+	private static volatile ScriptEngine current = SCRIPT_ENGINE;
+
 	@TempDir
 	static Path dataDir;
 
@@ -68,7 +77,7 @@ class LegacyTemplateUploadIntegrationTest {
 	ScriptEngine scriptEngine;
 
 	static ScriptEngine scriptEngine() {
-		return SCRIPT_ENGINE;
+		return (code, inputs, wait) -> current.check(code, inputs, wait);
 	}
 
 	@Autowired
@@ -82,6 +91,11 @@ class LegacyTemplateUploadIntegrationTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	@AfterEach
+	void useTheScriptEngineWithoutWaitsAgain() {
+		current = SCRIPT_ENGINE;
+	}
 
 	@Test
 	void uploadGivesCreatedAndTheDownloadATemplateFileOfFormat1WhenTheFileIsOld() {
@@ -187,9 +201,10 @@ class LegacyTemplateUploadIntegrationTest {
 			.isEqualTo(Map.of("state", "open"));
 	}
 
-	/// The repair of 150 parts needs more than 1 examination, and a check of a code can wait for a thread.
+	/// The repair of 150 parts needs more than 1 examination, and a check of a code can wait for a thread. Each part gets
+	/// the same stop script.
 	@Test
-	void uploadChecksEachCodeOnly1TimeWhenMoreThan100PartsNeedAStopScript() {
+	void uploadChecksTheCodeOfTheStopScriptsOnly1TimeWhenMoreThan100PartsNeedAStopScript() {
 		LoggedInUser sender = aMember();
 		String fields = IntStream.range(0, 150)
 			.mapToObj(i -> "\"n" + i + "\": 12345678901234567890123456789012345")
@@ -201,7 +216,85 @@ class LegacyTemplateUploadIntegrationTest {
 
 		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
 		assertThat(SCRIPT_ENGINE.examinedCodes().size() - checksBefore).as("the checks of the script engine")
-			.isEqualTo(150);
+			.isEqualTo(1);
+	}
+
+	@Test
+	void uploadGivesAWarningOnlyForTheStopScriptsWhenCoreConvertsOnly1OfTheScriptsOfAFile() {
+		LoggedInUser sender = aMember();
+
+		MvcTestResult upload = upload(sender,
+				withScripts("RESULT_VAR = VAR_0 + 1;", "RESULT_VAR = ;").put("name", "Scripts"));
+		MvcTestResult withAPythonScript = upload(sender, OldTemplateFiles.withFieldBindings(withScripts(),
+				OldTemplateFiles.withLanguage(scriptInto("f0", "RESULT_VAR = VAR_0 + 1"), "python3")));
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.keyOf(upload));
+		WorkflowTemplateRequests.keyOf(withAPythonScript);
+		assertThat(warningsOf(upload)).as("the warnings of the upload")
+			.containsExactly(tuple("objects_make_1", BODY + "/f1", "stop-script"));
+		assertThat(warningsOf(withAPythonScript)).as("the warnings of the upload with a Python script")
+			.containsExactly(tuple("objects_make_1", BODY + "/f0", "stop-script"));
+		assertThat(warningsOf(read)).as("the warnings of a read").isEmpty();
+		for (MvcTestResult response : List.of(upload, read)) {
+			assertThat(response).bodyJson().extractingPath("$.draft.nodes.objects_make_1.request.body.f0")
+				.isEqualTo(Map.of("$oc_script",
+						Map.of("inputs", Map.of("VAR_0", "{#tickets_read_1.rs.body.$.result[0].id}"), "code",
+								"var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;")));
+		}
+	}
+
+	/// The repair of the syntax error needs a second examination, and the upload examines the file again at the end.
+	@Test
+	void uploadChecksEachDifferentCodeOnly1TimeWhen2CodesAreEqualAndAnotherOneHasASyntaxError() {
+		LoggedInUser sender = aMember();
+		int checksBefore = SCRIPT_ENGINE.examinedCodes().size();
+
+		MvcTestResult upload = upload(sender,
+				withScripts("RESULT_VAR = VAR_0 + 1;", "RESULT_VAR = VAR_0 + 1;", "RESULT_VAR = ;"));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		List<String> examined = SCRIPT_ENGINE.examinedCodes();
+		assertThat(examined.subList(checksBefore, examined.size()))
+			.as("the checks of the 2 converted codes and of the stop script")
+			.hasSize(3)
+			.doesNotHaveDuplicates()
+			.contains("var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;",
+					"var RESULT_VAR = null;\nRESULT_VAR = ;\nreturn RESULT_VAR;");
+	}
+
+	/// A name of an input can make the same code incorrect, so the result belongs to the code with its input names.
+	@Test
+	void uploadChecksTheCodeWithEachListOfInputNamesWhen2EqualCodesHaveDifferentInputs() {
+		LoggedInUser sender = aMember();
+		ObjectNode file = OldTemplateFiles.withFieldBindings(withScripts("RESULT_VAR = VAR_0 + 1;"),
+				OldTemplateFiles.withVariables(scriptInto("f1", "RESULT_VAR = VAR_0 + 1;"), """
+						//var VAR_0 = #FFCFB5.(response).body.$.id;
+						//var VAR_1 = #FFCFB5.(response).body.$.name;"""));
+		int checksBefore = SCRIPT_ENGINE.examined().size();
+
+		MvcTestResult upload = upload(sender, file);
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		List<Examined> examined = SCRIPT_ENGINE.examined();
+		String code = "var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;";
+		assertThat(examined.subList(checksBefore, examined.size())).as("the checks of the script engine")
+			.extracting(Examined::code, check -> Set.copyOf(check.inputs()))
+			.containsExactlyInAnyOrder(tuple(code, Set.of("VAR_0")), tuple(code, Set.of("VAR_0", "VAR_1")));
+	}
+
+	/// The 2 codes wait 4 seconds in the first examination, and the stop script waits 2 seconds in the second one.
+	@Test
+	void uploadGivesScriptsBusyAndKeepsNothingWhenTheChecksOfAllItsExaminationsWaitLongerThan5SecondsTogether() {
+		LoggedInUser sender = aMember();
+		FakeScriptEngine waiting = FakeScriptEngine.thatWaitsBeforeEachCheck(Duration.ofSeconds(2));
+		current = (code, inputs, wait) -> waiting.check(code, inputs, wait) instanceof ScriptCheck.NoFreeThread noThread
+				? noThread : SCRIPT_ENGINE.check(code, inputs, wait);
+
+		MvcTestResult upload = upload(sender, withScripts("RESULT_VAR = VAR_0 + 1;", "RESULT_VAR = ;"));
+
+		LoginRequests.assertProblem(upload, HttpStatus.SERVICE_UNAVAILABLE, "scripts-busy");
+		assertKeeps(0, sender);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -222,6 +315,21 @@ class LegacyTemplateUploadIntegrationTest {
 		return Stream.of(
 				arguments("a name of 101 characters", OldTemplateFiles.correct().put("name", "x".repeat(101)), "/name"),
 				arguments("no method", OldTemplateFiles.withSteps(), "/draft/nodes"));
+	}
+
+	private static ObjectNode withScripts(String... scripts) {
+		ObjectNode file = OldTemplateFiles.withSteps(
+				OldTemplateFiles.method("0", "tickets.read").put("color", "#FFCFB5"),
+				OldTemplateFiles.withFields(OldTemplateFiles.method("1", "objects.make").put("color", "#9EC798"),
+						"{ \"f0\": \"a\", \"f1\": \"b\", \"f2\": \"c\" }"));
+		for (int i = 0; i < scripts.length; i++) {
+			OldTemplateFiles.withFieldBindings(file, scriptInto("f" + i, scripts[i]));
+		}
+		return file;
+	}
+
+	private static ObjectNode scriptInto(String field, String script) {
+		return OldTemplateFiles.fieldBinding("#9EC798", "body.$." + field, script);
 	}
 
 	private void assertKeeps(long templates, LoggedInUser sender) {
