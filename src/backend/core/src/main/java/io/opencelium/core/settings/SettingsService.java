@@ -129,6 +129,11 @@ final class SettingsService implements SettingReader {
 		return valueFor(key, SettingType.HOST, String.class);
 	}
 
+	@Override
+	public Optional<SecretReference> secretReference(String key) {
+		throw new UnsupportedOperationException();
+	}
+
 	private <T> Optional<T> valueFor(String key, SettingType type, Class<T> form) {
 		SettingDefinition definition = definitionOf(key, type);
 		Object stored = storedValue(definition);

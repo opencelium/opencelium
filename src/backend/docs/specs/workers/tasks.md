@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The states are `not-set`, `connected` with a warning, `login-refused`, `not-reachable` and `connected`. Step 4 gets 400.
 - **Size:** approximately 450 lines. The only seam is the rule on the password, and core must not send a password before this rule exists.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): protect the broker connection with TLS
 - **Criteria:** WKR-06 for `certificate-refused`, WKR-07 for core, WKR-09.3 for `broker.tls`

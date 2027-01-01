@@ -27,6 +27,8 @@ subprojects {
 		dependencies {
 			// Newer than the version of Spring Boot: SQLite 3.54.0 repaired published vulnerabilities.
 			dependency 'org.xerial:sqlite-jdbc:3.55.0.0'
+			// Newer than the version of Spring Boot, which has published vulnerabilities; the first version without one is 5.38.0.
+			dependency 'com.rabbitmq:amqp-client:5.39.0'
 		}
 	}
 
