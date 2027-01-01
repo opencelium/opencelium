@@ -47,19 +47,19 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.assertDowntimeTooLong;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 /**
- * A read calculates 2 ends of a run from the time: {@code process-ended} for a run whose process is lost, and
+ * A read calculates 2 ends of a run from the time: {@code downtime-too-long} for a run whose process does not come back, and
  * {@code start-too-late} for a run without a turn. Core also writes these ends into the database when it examines the run
  * queue. So the workflow of such a run has no open run any more, and with the choice {@code wait}, its next run starts.
  * <ul>
- * <li>A run is lost when its last sign of life is 6 minutes old. Until then, it is open, also when it did not start and its
- * latest start time is over.</li>
+ * <li>The first end comes 24 hours after the last sign of life, which is the default of the longest downtime. Until then, the
+ * run is open, also when it did not start and its latest start time is over.</li>
  * <li>The write changes nothing for a reader: the run record is the same before and after it.</li>
  * </ul>
  * A test takes a run record away from the process of the run, as a crash does. To read a run record before the write of its
@@ -73,6 +73,9 @@ class CalculatedEndIntegrationTest {
 	private static final String START = "2030-01-02T02:00:00Z";
 
 	private static final MutableClock CLOCK = new MutableClock(Instant.parse(START));
+
+	/** The run that waits for a lost one starts here, so that its latest start time is after the end of the lost one. */
+	private static final Instant HALF_AN_HOUR_BEFORE_THE_END = Instant.parse("2030-01-03T01:30:00Z");
 
 	private static final String MAX_WAIT = "runs.max-wait-minutes";
 
@@ -138,29 +141,30 @@ class CalculatedEndIntegrationTest {
 
 	/** The crash is during the first request of the run, so the last sign of life is from 02:00:00. */
 	@Test
-	void theDatabaseGetsProcessEndedAndTheNextRunStartsWhenTheLastSignOfLifeOfTheOpenRunIs6MinutesOld() {
+	void theDatabaseGetsDowntimeTooLongAndTheNextRunStartsWhenTheLastSignOfLifeOfTheOpenRunIs24HoursOld() {
 		String workflow = make(withWait(aRequestToTheTickets()));
 		external.holdAnswersTo(TICKETS);
 		String started = start(workflow);
 		awaitTheOpenRequestOf(started);
 		String lost = StoredRuns.loseTheProcessOf(mongo, started);
 		external.release();
+		CLOCK.set(HALF_AN_HOUR_BEFORE_THE_END);
 		String next = startALaterRun(workflow);
 		assertWaits(next);
 
-		CLOCK.set(Instant.parse("2030-01-02T02:05:59.999Z"));
+		CLOCK.set(Instant.parse("2030-01-03T01:59:59.999Z"));
 		awaitALookIntoTheRunQueue();
 		assertWaits(next);
-		assertThat(StoredRuns.find(mongo, lost)).as("the stored run before the 6 minutes")
+		assertThat(StoredRuns.find(mongo, lost)).as("the stored run before the 24 hours")
 			.containsEntry("state", "running");
-		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-02T02:06:00Z", lost);
+		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-03T02:00:01Z", lost);
 
-		assertProcessEnded(calculated, "getTickets_1");
+		assertDowntimeTooLong(calculated, "getTickets_1");
 		assertThat(calculated).as("the calculated end").containsEntry("endedAt", START);
 		awaitTheStoredEnd(lost, START);
 		assertThat(read(lost)).as("the run record after the write").isEqualTo(calculated);
 		assertCompletes(next);
-		assertThat(read(next)).as("the next run").containsEntry("startedAt", "2030-01-02T02:06:00Z");
+		assertThat(read(next)).as("the next run").containsEntry("startedAt", "2030-01-03T02:00:01Z");
 	}
 
 	/**
@@ -168,7 +172,7 @@ class CalculatedEndIntegrationTest {
 	 * on, only the last sign of life ends the run.
 	 */
 	@Test
-	void theDatabaseGetsProcessEndedAndNotStartTooLateWhenTheProcessIsLostBetweenTheTurnAndTheStartOfTheRun() {
+	void theDatabaseGetsDowntimeTooLongAndNotStartTooLateWhenTheProcessIsLostBetweenTheTurnAndTheStartOfTheRun() {
 		String workflow = make(withWait(WorkflowFixture.withoutARequest()));
 		jobMessages.hold();
 		String atItsTurn = startWithALongestWaitOf1Minute(workflow);
@@ -176,15 +180,16 @@ class CalculatedEndIntegrationTest {
 			.untilAsserted(() -> assertThat(jobMessages.held()).as("the held job messages").isEqualTo(1));
 		String lost = StoredRuns.loseTheProcessOf(mongo, atItsTurn);
 		jobMessages.letGo();
+		CLOCK.set(HALF_AN_HOUR_BEFORE_THE_END);
 		String next = startALaterRun(workflow);
 
-		CLOCK.set(Instant.parse("2030-01-02T02:05:59.999Z"));
+		CLOCK.set(Instant.parse("2030-01-03T01:59:59.999Z"));
 		awaitALookIntoTheRunQueue();
 		assertWaits(next);
-		assertThat(read(lost)).as("the run without a start before the 6 minutes").containsEntry("state", "waiting");
-		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-02T02:06:00Z", lost);
+		assertThat(read(lost)).as("the run without a start before the 24 hours").containsEntry("state", "waiting");
+		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-03T02:00:01Z", lost);
 
-		assertProcessEnded(calculated);
+		assertDowntimeTooLong(calculated);
 		awaitTheStoredEnd(lost, START);
 		assertThat(read(lost)).as("the run record after the write").isEqualTo(calculated)
 			.containsEntry("startedAt", null);
@@ -240,13 +245,13 @@ class CalculatedEndIntegrationTest {
 		String lost = StoredRuns.loseTheProcessOf(mongo, started);
 		external.release();
 
-		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-02T02:06:30Z", lost);
+		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-03T02:00:31Z", lost);
 
 		assertThat(calculated).as("the calculated end").containsEntry("state", "failed")
 			.containsEntry("endedAt", lastSign);
 		assertThat(RunAssertions.errorsOf(calculated)).as("the calculated errors")
 			.extracting(error -> error.get("code"), error -> error.get("alias"))
-			.containsExactlyInAnyOrder(tuple("process-ended", null), tuple("process-ended", "loop_1"),
+			.containsExactlyInAnyOrder(tuple("downtime-too-long", null), tuple("process-ended", "loop_1"),
 					tuple("process-ended", "createCI_1"));
 		assertThat(nodesOf(calculated)).as("the nodes")
 			.containsEntry("loop_1", Map.of("state", "failed", "startedAt", START, "endedAt", lastSign, "rounds",

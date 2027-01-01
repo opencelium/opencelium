@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -36,15 +37,15 @@ import static org.mockito.Mockito.when;
 /**
  * The process of a run writes a sign of life into the run record while the run is open.
  * <ul>
- * <li>A read shows an open run as {@code running} for 6 minutes after its last sign of life. From then, the run is failed
- * with {@code process-ended}, and this end does not change. For a run without a sign of life, the time counts from its
- * start.</li>
+ * <li>A read shows an open run as {@code running} until the end of its longest downtime. Then the run is failed, and this
+ * end does not change. A run record of an older version of core has no such end: its limit is 6 minutes.</li>
  * <li>Each node that was open is failed too, with an error of its own. Each other node stays as it is. A run has 100 errors
  * or less.</li>
  * <li>A run that ended keeps its state and its errors.</li>
- * <li>The process finds its open runs that are cut off from their run records: each one whose run record took no write for
- * 4 minutes, and each one whose run record has an end already. So a lost database cuts off each run of its tenant, and a
- * run whose own writes fail cuts off only itself. A run that waits is not one of them.</li>
+ * <li>The process finds its open runs that are cut off from their run records: each one whose run record took no write until
+ * 5 minutes before the end of the longest downtime, and each one whose run record has an end already. So a lost database
+ * cuts off each run of its tenant, and a run whose own writes fail cuts off only itself. A run that waits is not one of
+ * them.</li>
  * </ul>
  */
 class RunSignOfLifeTest {
@@ -60,6 +61,10 @@ class RunSignOfLifeTest {
 	private static final Instant START = Instant.parse("2030-01-02T01:00:00Z");
 
 	private static final Instant LAST_SIGN_OF_LIFE = Instant.parse("2030-01-02T02:00:00Z");
+
+	private static final Duration LONGEST_DOWNTIME = Duration.ofHours(24);
+
+	private static final Instant END_OF_THE_LONGEST_DOWNTIME = Instant.parse("2030-01-03T02:00:00Z");
 
 	private static final StoredNode DONE = aNode("done", START, START, 200);
 
@@ -100,9 +105,58 @@ class RunSignOfLifeTest {
 
 	private final OpenRunRecords records = new OpenRunRecords(reports, openRuns, databases, new CurrentTenant());
 
-	/** The run started 1 hour before its last sign of life, so its start does not count. */
+	/** The end of the run is the last time at which the process wrote the run record. */
 	@Test
-	void readGivesRunningAndThenTheSameProcessEndedWhenTheLastSignOfLifeGets6MinutesOld() {
+	void readGivesRunningAndThenTheSameDowntimeTooLongWhenTheLongestDowntimeEnds() {
+		keepWithALongestDowntime(Map.of("getTickets_1", DONE));
+
+		clock.set(Instant.parse("2030-01-03T01:59:59.999Z"));
+		assertThat(read()).as("the run before the end of the 24 hours")
+			.returns(RunState.RUNNING, RunView::state)
+			.returns(null, RunView::endedAt)
+			.returns(List.of(), RunView::errors);
+
+		clock.set(Instant.parse("2030-01-03T02:00:01Z"));
+		RunView failed = read();
+		assertThat(failed.state()).as("the state after 24 hours").isEqualTo(RunState.FAILED);
+		assertThat(failed.endedAt()).as("the end of the run").isEqualTo(LAST_SIGN_OF_LIFE);
+		assertThat(failed.nodes()).as("the nodes").isEqualTo(Map.of("getTickets_1", DONE.toNode()));
+		assertThat(failed.errors()).singleElement().satisfies(error -> {
+			assertThat(error.code()).isEqualTo("downtime-too-long");
+			assertThat(error.alias()).as("the alias of the error of the full run").isNull();
+			assertThat(error.message()).isNotBlank();
+		});
+
+		clock.set(Instant.parse("2030-01-05T02:00:00Z"));
+		assertThat(read()).as("the run 2 days later").isEqualTo(failed);
+	}
+
+	@Test
+	void readFailsOnlyTheOpenNodeWithProcessEndedWhenTheLongestDowntimeEnded() {
+		Map<String, StoredNode> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", DONE);
+		nodes.put("createCI_1", OPEN);
+		nodes.put("notify_1", NOT_STARTED);
+		keepWithALongestDowntime(nodes);
+		clock.set(Instant.parse("2030-01-03T02:00:01Z"));
+
+		RunView failed = read();
+
+		assertThat(failed.nodes()).as("the nodes")
+			.containsEntry("getTickets_1", DONE.toNode())
+			.containsEntry("createCI_1", new RunNode(NodeState.FAILED, START, LAST_SIGN_OF_LIFE, null, null))
+			.containsEntry("notify_1", NOT_STARTED.toNode());
+		assertThat(failed.errors()).extracting(RunError::alias, RunError::path, RunError::code)
+			.containsExactlyInAnyOrder(tuple(null, null, "downtime-too-long"),
+					tuple("createCI_1", "/draft/nodes/createCI_1", "process-ended"));
+	}
+
+	/**
+	 * An older version of core wrote the run record, so it has no end of the longest downtime. The run started 1 hour before
+	 * its last sign of life, so its start does not count.
+	 */
+	@Test
+	void readGivesRunningAndThenTheSameDowntimeTooLongAfter6MinutesWhenTheRunRecordHasNoEndOfTheLongestDowntime() {
 		keep("running", null, Map.of("getTickets_1", DONE), List.of());
 
 		clock.set(Instant.parse("2030-01-02T02:05:59.999Z"));
@@ -116,7 +170,7 @@ class RunSignOfLifeTest {
 		assertThat(failed.state()).as("the state after 6 minutes").isEqualTo(RunState.FAILED);
 		assertThat(failed.endedAt()).as("the end of the run").isNotNull();
 		assertThat(failed.errors()).singleElement().satisfies(error -> {
-			assertThat(error.code()).isEqualTo("process-ended");
+			assertThat(error.code()).isEqualTo("downtime-too-long");
 			assertThat(error.alias()).as("the alias of the error of the full run").isNull();
 			assertThat(error.message()).isNotBlank();
 		});
@@ -136,7 +190,7 @@ class RunSignOfLifeTest {
 		clock.set(Instant.parse("2030-01-02T01:06:00Z"));
 		RunView failed = read();
 		assertThat(failed.state()).as("the state after 6 minutes").isEqualTo(RunState.FAILED);
-		assertThat(failed.errors()).extracting(RunError::code).containsExactly("process-ended");
+		assertThat(failed.errors()).extracting(RunError::code).containsExactly("downtime-too-long");
 	}
 
 	/** The aliases of the open nodes are names of fields of a run record. */
@@ -166,7 +220,7 @@ class RunSignOfLifeTest {
 			.containsEntry("if_1", STOPPED.toNode())
 			.containsEntry("notify_1", NOT_STARTED.toNode());
 		assertThat(failed.errors()).extracting(RunError::alias, RunError::path, RunError::code)
-			.containsExactlyInAnyOrder(tuple(null, null, "process-ended"),
+			.containsExactlyInAnyOrder(tuple(null, null, "downtime-too-long"),
 					tuple("state", "/draft/nodes/state", "process-ended"),
 					tuple("nodes", "/draft/nodes/nodes", "process-ended"));
 		assertThat(failed.errors()).filteredOn(error -> error.alias() != null)
@@ -188,10 +242,13 @@ class RunSignOfLifeTest {
 			.allSatisfy(node -> assertThat(node.state()).isEqualTo(NodeState.FAILED));
 		assertThat(failed.errors()).as("the errors")
 			.hasSize(100)
-			.allSatisfy(error -> assertThat(error.code()).isEqualTo("process-ended"))
 			.filteredOn(error -> error.alias() == null)
 			.as("the errors of the full run")
-			.hasSize(1);
+			.singleElement()
+			.returns("downtime-too-long", RunError::code);
+		assertThat(failed.errors()).filteredOn(error -> error.alias() != null)
+			.as("the errors of the nodes")
+			.allSatisfy(error -> assertThat(error.code()).isEqualTo("process-ended"));
 	}
 
 	@Test
@@ -221,19 +278,19 @@ class RunSignOfLifeTest {
 
 	/** The watch asks each tenant for its writes in each round, and only the database of ACME gives no answer. */
 	@Test
-	void findCutOffRunsGivesOnlyTheRunOfTheTenantWhenItsDatabaseTookNoWriteFor4Minutes() {
+	void findCutOffRunsGivesOnlyTheRunOfTheTenantWhenItsDatabaseTookNoWriteUntil5MinutesBeforeTheEndOfTheDowntime() {
 		startARun("acme-run", ACME);
 		startARun("globex-run", GLOBEX);
 		runARound();
 		lost.add(ACME);
 
-		clock.set(Instant.parse("2030-01-02T02:03:59Z"));
+		clock.set(Instant.parse("2030-01-03T01:54:59Z"));
 		runARound();
-		assertThat(records.findCutOffRuns()).as("the runs before the end of the 4 minutes").isEmpty();
+		assertThat(records.findCutOffRuns()).as("the runs before the last 5 minutes").isEmpty();
 
-		clock.set(Instant.parse("2030-01-02T02:04:01Z"));
+		clock.set(Instant.parse("2030-01-03T01:55:01Z"));
 		runARound();
-		assertThat(records.findCutOffRuns()).as("the runs after 4 minutes").containsExactly("acme-run");
+		assertThat(records.findCutOffRuns()).as("the runs in the last 5 minutes").containsExactly("acme-run");
 
 		lost.clear();
 		runARound();
@@ -256,18 +313,18 @@ class RunSignOfLifeTest {
 		runARound();
 		assertThat(records.findCutOffRuns()).as("the runs at the start").isEmpty();
 
-		clock.set(Instant.parse("2030-01-02T03:03:59Z"));
+		clock.set(Instant.parse("2030-01-03T02:54:59Z"));
 		runARound();
-		assertThat(records.findCutOffRuns()).as("the runs before the end of the 4 minutes").isEmpty();
+		assertThat(records.findCutOffRuns()).as("the runs before the last 5 minutes").isEmpty();
 
-		clock.set(Instant.parse("2030-01-02T03:04:01Z"));
+		clock.set(Instant.parse("2030-01-03T02:55:01Z"));
 		runARound();
-		assertThat(records.findCutOffRuns()).as("the runs after 4 minutes").containsExactly("later-run");
+		assertThat(records.findCutOffRuns()).as("the runs in the last 5 minutes").containsExactly("later-run");
 	}
 
 	/**
-	 * The machine slept between 2 rounds of the watch. The database answers, but the run is failed since its last sign of
-	 * life was 6 minutes old, so its run record refuses each write. The database accepts the write of a second run of the
+	 * The machine slept between 2 rounds of the watch. The database answers, but the run is failed since the end of its longest
+	 * downtime, so its run record refuses each write. The database accepts the write of a second run of the
 	 * tenant after the jump. So the age of the last write of the tenant does not show the first run.
 	 */
 	@Test
@@ -276,7 +333,7 @@ class RunSignOfLifeTest {
 		runARound();
 		assertThat(records.findCutOffRuns()).as("the runs before the jump").isEmpty();
 
-		clock.set(Instant.parse("2030-01-02T02:07:00Z"));
+		clock.set(Instant.parse("2030-01-03T02:01:00Z"));
 		ended.add("acme-run");
 		startARun("later-run", ACME);
 		runARound();
@@ -297,28 +354,28 @@ class RunSignOfLifeTest {
 		runARound();
 		notWritable.add("acme-run");
 
-		clock.set(Instant.parse("2030-01-02T02:03:59Z"));
+		clock.set(Instant.parse("2030-01-03T01:54:59Z"));
 		runARound();
-		assertThat(records.findCutOffRuns()).as("the runs before the end of the 4 minutes").isEmpty();
+		assertThat(records.findCutOffRuns()).as("the runs before the last 5 minutes").isEmpty();
 
-		clock.set(Instant.parse("2030-01-02T02:04:01Z"));
+		clock.set(Instant.parse("2030-01-03T01:55:01Z"));
 		runARound();
-		assertThat(records.findCutOffRuns()).as("the runs after 4 minutes").containsExactly("acme-run");
+		assertThat(records.findCutOffRuns()).as("the runs in the last 5 minutes").containsExactly("acme-run");
 
 		notWritable.clear();
 		runARound();
 		assertThat(records.findCutOffRuns()).as("the runs after the next successful write").isEmpty();
 	}
 
-	/** The run waits for the engine. Its wait of 5 minutes is no loss of the database, which answers each read. */
+	/** The run waits for the engine. Its wait of 25 hours is no loss of the database, which answers each read. */
 	@Test
-	void findCutOffRunsGivesNothingWhenTheOnlyRunWaitsForItsStartFor5Minutes() {
-		openRuns.add("waiting-run", ACME);
+	void findCutOffRunsGivesNothingWhenTheOnlyRunWaitsForItsStartFor25Hours() {
+		openRuns.add("waiting-run", ACME, LONGEST_DOWNTIME, null);
 
-		for (int minute = 1; minute <= 5; minute++) {
-			clock.set(LAST_SIGN_OF_LIFE.plusSeconds(60 * minute));
+		for (int hour = 1; hour <= 25; hour++) {
+			clock.set(LAST_SIGN_OF_LIFE.plus(Duration.ofHours(hour)));
 			runARound();
-			assertThat(records.findCutOffRuns()).as("the runs after %d minutes", minute).isEmpty();
+			assertThat(records.findCutOffRuns()).as("the runs after %d hours", hour).isEmpty();
 		}
 	}
 
@@ -326,13 +383,23 @@ class RunSignOfLifeTest {
 		return StoredNode.of(new RunNode(NodeState.of(state).orElseThrow(), startedAt, endedAt, statusCode, null));
 	}
 
-	/** The database holds the run with its last sign of life at 02:00:00. */
+	/** The database holds the open run with its last sign of life at 02:00:00 and the end of its longest downtime. */
+	private void keepWithALongestDowntime(Map<String, StoredNode> nodes) {
+		keep("running", LAST_SIGN_OF_LIFE, END_OF_THE_LONGEST_DOWNTIME, null, nodes, List.of());
+	}
+
+	/** The database holds the run with its last sign of life at 02:00:00, as an older version of core wrote it. */
 	private void keep(String state, Instant endedAt, Map<String, StoredNode> nodes, List<StoredError> errors) {
 		keep(state, LAST_SIGN_OF_LIFE, endedAt, nodes, errors);
 	}
 
 	private void keep(String state, Instant signOfLife, Instant endedAt, Map<String, StoredNode> nodes,
 			List<StoredError> errors) {
+		keep(state, signOfLife, null, endedAt, nodes, errors);
+	}
+
+	private void keep(String state, Instant signOfLife, Instant longestDowntimeEnd, Instant endedAt,
+			Map<String, StoredNode> nodes, List<StoredError> errors) {
 		Map<String, Object> fields = new HashMap<>(Map.of("_id", RUN, "tenantId", ACME.value(), "workflowKey", "w-1",
 				"workflowName", "Sync tickets", "workflowRevision", 1L, "startedByKind", "user", "startedByUsername",
 				"alice", "state", state));
@@ -340,6 +407,7 @@ class RunSignOfLifeTest {
 		fields.put("startBefore", START.plusSeconds(3600));
 		fields.put("startedAt", START);
 		fields.put("signOfLife", signOfLife);
+		fields.put(RunDocument.LONGEST_DOWNTIME_END, longestDowntimeEnd);
 		fields.put("endedAt", endedAt);
 		fields.put("nodes", nodes);
 		fields.put("errors", errors);
@@ -353,7 +421,7 @@ class RunSignOfLifeTest {
 	}
 
 	private void startARun(String run, TenantId tenant) {
-		openRuns.add(run, tenant);
+		openRuns.add(run, tenant, LONGEST_DOWNTIME, null);
 		reports.runStarted(run, List.of("getTickets_1"));
 	}
 

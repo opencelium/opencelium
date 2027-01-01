@@ -2,6 +2,7 @@ package io.opencelium.execution.testsupport.fixture;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
@@ -248,6 +249,16 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 	/// Returns when [RecordedReports#steps()] has the line. The engine saves each step before its report.
 	public void awaitTheStep(String step) {
 		awaitThat(() -> step + ", after " + reports.steps() + reports.ended(), () -> reports.steps().contains(step));
+	}
+
+	/// Returns when the file has this used run time of the run [SealedJobMessages#RUN].
+	public void awaitTheUsedRunTime(Duration used) {
+		awaitThat(() -> "the used run time " + used + ", but the file has " + usedRunTime(),
+				() -> usedRunTime().equals(used));
+	}
+
+	private Duration usedRunTime() {
+		return workingFile.stateOf(SealedJobMessages.RUN).usedRunTime();
 	}
 
 	public void letTheHeldRequestGoOn() {

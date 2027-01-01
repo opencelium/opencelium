@@ -71,7 +71,7 @@ class LongestRunTimeIntegrationTest {
 	/** The external system is in the same process, so a request comes in some milliseconds. */
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(5);
 
-	/** 2 of these steps together are shorter than the 4 minutes after which core stops a run without a sign of life. */
+	/** Much shorter than each time after which core stops a run without a sign of life. */
 	private static final Duration STEP_OF_THE_CLOCK = Duration.ofSeconds(110);
 
 	private static final Map<String, Object> NOT_STARTED = Map.of("state", "not-started");
@@ -239,7 +239,7 @@ class LongestRunTimeIntegrationTest {
 	}
 
 	/**
-	 * Moves the clock while the run is open. A run whose process wrote no sign of life for some minutes looks as after a
+	 * Moves the clock while the run is open. A run whose process wrote no sign of life for a long time looks as after a
 	 * crash, so the clock goes in steps, and each step waits for a sign of life that is not older than 1 minute.
 	 */
 	private void moveTheClockTo(Instant time, String run) {

@@ -51,7 +51,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.assertDowntimeTooLong;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.singleErrorOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,12 +60,11 @@ import static org.awaitility.Awaitility.await;
 /**
  * The process of a core instance ends without a planned stop while it executes a run.
  * <ul>
- * <li>While the process is alive, the run shows {@code running}, also when it is open for a longer time than the limit of a
- * lost run.</li>
- * <li>After the crash, the run shows {@code running} for 5 minutes. 6 minutes after the crash at the latest, it is failed
- * with {@code process-ended}. Each node with an open request is failed too, with an error of its own.</li>
+ * <li>After the crash, the run shows {@code running} until the end of its longest downtime, which is 24 hours. Then it is
+ * failed with {@code downtime-too-long}. Each node with an open request is failed too, with an error of its own.</li>
  * <li>Another core instance on the same database executes no node of the run.</li>
- * <li>A stop of such a run comes after its end, so it gives the status code 409 and {@code run-ended}.</li>
+ * <li>A stop after the longest downtime comes after the end of the run, so it gives the status code 409 and
+ * {@code run-ended}.</li>
  * <li>When the crashed instance starts again with its files, the run continues. An open {@code GET} goes out again. Each
  * other open request is lost: the run fails, and nothing goes out.</li>
  * </ul>
@@ -160,11 +159,10 @@ class RunCrashIntegrationTest {
 	}
 
 	/**
-	 * The run is failed 6 minutes after its last sign of life. This sign can be 1 minute old at the crash, so the run is
-	 * failed between 5 and 6 minutes after the crash. The crash is at 02:07:29.
+	 * The run is failed 24 hours after its last sign of life. This sign can be 1 minute old at the crash, which is at 02:07:29.
 	 */
 	@Test
-	void readThroughTheNextInstanceGivesProcessEndedAndNoNodeStartsWhenTheProcessCrashedDuringTwoRequests() {
+	void readThroughTheNextInstanceGivesDowntimeTooLongAndNoNodeStartsWhenTheProcessCrashedDuringTwoRequests() {
 		external.holdAnswersTo("/state");
 		external.holdAnswersTo("/nodes");
 		String run = start(aWorkflow());
@@ -182,13 +180,13 @@ class RunCrashIntegrationTest {
 		try (ConfigurableApplicationContext next = CoreStartup.runAsAnInstance(CLOCK, dataDir,
 				LocalMongo.uriFor(RunCrashIntegrationTest.class))) {
 			MockMvcTester throughTheNextInstance = CoreStartup.mvcOf(next);
-			CLOCK.set(Instant.parse("2030-01-02T02:12:28.999Z"));
-			assertThat(RunRequests.readAsTheDefaultAdmin(throughTheNextInstance, run)).as("the run before the 5 minutes")
+			CLOCK.set(Instant.parse("2030-01-03T02:06:29Z"));
+			assertThat(RunRequests.readAsTheDefaultAdmin(throughTheNextInstance, run)).as("the run before the 24 hours")
 				.containsEntry("state", "running");
 
-			CLOCK.set(Instant.parse("2030-01-02T02:13:29Z"));
+			CLOCK.set(Instant.parse("2030-01-03T02:07:30Z"));
 			Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(throughTheNextInstance, run);
-			assertProcessEnded(failed, "state", "nodes");
+			assertDowntimeTooLong(failed, "state", "nodes");
 			assertThat(nodesOf(failed).get("getTickets_1")).as("the node before the crash").containsEntry("state", "done");
 			assertThat(nodesOf(failed).get("parallel_1")).as("the Parallel").containsEntry("state", "done");
 			assertThat(nodesOf(failed).get("notify_1")).as("the node after the crash")
@@ -206,17 +204,17 @@ class RunCrashIntegrationTest {
 
 	/** The run record is a copy of an ended run, in the state that a crash at 02:00:00 leaves. */
 	@Test
-	void stopGivesRunEndedAndDoesNotChangeTheRunWhenItsProcessCrashed6MinutesAgo() {
+	void stopGivesRunEndedAndDoesNotChangeTheRunWhenItsLongestDowntimeIsOver() {
 		String ended = start(aWorkflow());
 		RunRequests.awaitTheEnd(mvc, ended);
 		String run = StoredRuns.keepALostCopy(mongo, ended, "notify_1", START);
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(Instant.parse("2030-01-03T02:00:01Z"));
 
 		LoginRequests.assertProblem(RunRequests.stop(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), run),
 				HttpStatus.CONFLICT, "run-ended");
 
 		Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(mvc, run);
-		assertProcessEnded(failed, "notify_1");
+		assertDowntimeTooLong(failed, "notify_1");
 		assertThat(failed).as("the run record after the stop").containsEntry("stop", null);
 	}
 

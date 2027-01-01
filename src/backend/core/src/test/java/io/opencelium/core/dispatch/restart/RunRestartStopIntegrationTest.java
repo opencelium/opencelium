@@ -40,7 +40,6 @@ import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
-import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.assertStoppedBeforeTheProcessEnded;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -204,24 +203,6 @@ class RunRestartStopIntegrationTest {
 		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record after the start").isEqualTo(ended);
 	}
 
-	/// Another core instance can show such a run as failed already, so nobody expects a request of it.
-	@Test
-	void startFailsTheRunWithProcessEndedAndSendsNothingWhenItsLastSignOfLifeIs7MinutesOld() {
-		String run = startUntilTheOpenRequest();
-		instance.crash();
-		external.holdNoLaterAnswerTo(TICKETS);
-		CLOCK.set(START.plus(Duration.ofMinutes(7)));
-
-		assertHasTheSavedRunUntilItIsReady(run);
-
-		awaitNoSavedDataOf(run);
-		Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(mvc, run);
-		assertProcessEnded(failed, "getTickets_1");
-		assertEndedAtTheCrash(failed);
-		assertTheLaterNodesDidNotStart(failed);
-		assertNoLaterRequest(1);
-	}
-
 	/// The database can lose the newest run records, for example after a return to a backup. They can come back in this time.
 	@Test
 	void startSendsNothingAndKeepsTheSavedRunUntilTheLongestDowntimeWhenTheRunRecordIsMissing() {
@@ -229,14 +210,14 @@ class RunRestartStopIntegrationTest {
 		instance.crash();
 		external.holdNoLaterAnswerTo(TICKETS);
 		StoredRuns.remove(mongo, run);
-		CLOCK.set(START.plusSeconds(60));
+		CLOCK.set(START.plus(Duration.ofHours(23)));
 
 		instance.start();
 
 		assertNoLaterRequest(1);
-		assertThat(DataDirectoryFiles.hold(instance.files(), run)).as("the saved run 1 minute after the crash").isTrue();
+		assertThat(DataDirectoryFiles.hold(instance.files(), run)).as("the saved run 23 hours after the crash").isTrue();
 		instance.end().join();
-		CLOCK.set(START.plus(Duration.ofMinutes(10)));
+		CLOCK.set(START.plus(Duration.ofHours(24)).plusSeconds(60));
 		instance.start();
 		awaitNoSavedDataOf(run);
 		assertNoLaterRequest(1);

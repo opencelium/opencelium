@@ -47,7 +47,7 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
-import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.assertDowntimeTooLong;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -60,8 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
  * <li>A run waits for the open run of the other instance, also when its own instance has free places. A later run of another
  * workflow starts before it. After the end of the open run, 1 of the 2 instances starts the run, 5 seconds later or
  * earlier.</li>
- * <li>After a crash of the instance with the open run, this run is open until its last sign of life is 6 minutes old. From
- * then on, the run shows {@code process-ended}, and the other instance starts the next run.</li>
+ * <li>After a crash of the instance with the open run, this run is open until the end of the longest downtime of 24 hours.
+ * From then on, the run shows {@code downtime-too-long}, and the other instance starts the next run.</li>
  * </ul>
  * Each test starts its core instances on the database of the test class. A crash takes the database away from an instance,
  * so the instance writes nothing after it, as a process that is gone. The application of the test class only takes requests
@@ -213,31 +213,33 @@ class SecondStartWaitInstancesTest {
 	}
 
 	/**
-	 * The crash is directly after the start of the open run, so its last sign of life is from 02:00:00. A later run of another
-	 * workflow shows that the other instance examined the run queue before the end of the 6 minutes.
+	 * The crash is directly after the start of the open run, so its last sign of life is from 02:00:00. The latest start time of
+	 * the next run comes 1 hour after its start, so this start is 30 minutes before the end of the downtime. A later run of
+	 * another workflow shows that the other instance examined the run queue before this end.
 	 */
 	@Test
-	void theOtherInstanceStartsTheNextRun6MinutesAfterTheLastSignOfLifeWhenTheInstanceWithTheOpenRunCrashed() {
+	void theOtherInstanceStartsTheNextRunAfterTheLongestDowntimeWhenTheInstanceWithTheOpenRunCrashed() {
 		Instance crashed = startAnInstance(
 				LocalMongo.uriThrough(RELAY.port(), SecondStartWaitInstancesTest.class));
 		String workflow = aWorkflowWithWait();
 		String open = startARunWithAnOpenRequest(crashed, workflow);
 		RELAY.cut();
 		Instance other = startAnInstance();
+		CLOCK.set(Instant.parse("2030-01-03T01:30:00Z"));
 		String next = startALaterRun(other, workflow);
 
-		CLOCK.set(Instant.parse("2030-01-02T02:05:59.999Z"));
+		CLOCK.set(Instant.parse("2030-01-03T01:59:59.999Z"));
 		assertCompletes(start(other, aWorkflowWithoutARequest()));
 		assertWaits(next);
-		assertThat(read(open)).as("the run of the crashed instance before the 6 minutes").containsEntry("state", "running");
+		assertThat(read(open)).as("the run of the crashed instance before the 24 hours").containsEntry("state", "running");
 		external.release();
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(Instant.parse("2030-01-03T02:00:01Z"));
 
 		assertCompletes(next);
-		assertThat(read(next)).as("the next run").containsEntry("startedAt", "2030-01-02T02:06:00Z");
+		assertThat(read(next)).as("the next run").containsEntry("startedAt", "2030-01-03T02:00:01Z");
 		assertThat(other.jobMessages().runs()).as("the runs of the other instance").contains(next).doesNotContain(open);
 		Map<String, Object> ended = read(open);
-		assertProcessEnded(ended, "getTickets_1");
+		assertDowntimeTooLong(ended, "getTickets_1");
 		assertThat(ended).as("the run of the crashed instance").containsEntry("endedAt", START);
 	}
 

@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -447,6 +448,30 @@ class StartedRunTest {
 					new RunNode(NodeState.FAILED, START, END, null, null, new NodeExecutions(0, 1, 1, 0), null))
 			.containsEntry("notify_1",
 					new RunNode(NodeState.DONE, START, LATER, null, null, new NodeExecutions(0, 1, 0, 0), null));
+	}
+
+	@Test
+	void isCutOffAtGivesTrue5MinutesBeforeTheEndOfTheLongestDowntimeWhenTheDatabaseGivesNoAnswerAfterTheStart() {
+		StartedRun withAnHour = new StartedRun(RUN, START, List.of("getTickets_1"), Duration.ofHours(1));
+
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T02:54:59Z"))).as("after 54 minutes and 59 seconds")
+			.isFalse();
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T02:55:01Z"))).as("after 55 minutes and 1 second")
+			.isTrue();
+	}
+
+	@Test
+	void isCutOffAtCountsAgainFromTheLastAnswerWhenTheDatabaseAnswersInTheMeantime() {
+		StartedRun withAnHour = new StartedRun(RUN, START, List.of("getTickets_1"), Duration.ofHours(1));
+
+		withAnHour.keepUpToDate(Instant.parse("2030-01-02T02:50:00Z"));
+
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T03:44:59Z")))
+			.as("54 minutes and 59 seconds after the answer")
+			.isFalse();
+		assertThat(withAnHour.isCutOffAt(Instant.parse("2030-01-02T03:45:01Z")))
+			.as("55 minutes and 1 second after the answer")
+			.isTrue();
 	}
 
 	private void endDuringTheSecondRound() {

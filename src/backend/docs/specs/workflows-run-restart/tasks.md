@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Runs 1 and 2 complete. Run 3 shows `downtime-too-long`, and the server gets no request of it after the start.
 - **Size:** approximately 500 lines. The start of core, the other core instances and the stop procedure use 1 limit, so a split leaves 2 different limits.
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(execution): fail a run that cannot continue
 - **Criteria:** WRR-07, WRR-08

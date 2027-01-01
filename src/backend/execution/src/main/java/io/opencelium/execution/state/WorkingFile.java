@@ -107,6 +107,10 @@ public final class WorkingFile implements AutoCloseable {
 		});
 	}
 
+	public void saveUsedRunTime(String run, Duration used) {
+		throw new UnsupportedOperationException();
+	}
+
 	/// This and each later write of a run changes nothing when the file does not have the run. A step that the file has
 	/// keeps its progress, so that its node continues.
 	public void saveStart(String run, long step, String alias, List<Round> rounds, Instant at) {

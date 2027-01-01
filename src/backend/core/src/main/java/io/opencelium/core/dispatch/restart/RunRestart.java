@@ -112,7 +112,7 @@ final class RunRestart implements SmartLifecycle {
 	}
 
 	private boolean answer(SavedRun saved) {
-		Optional<SavedRunAnswer> answer = runs.answerForASavedRun(saved.run(), saved.restarts(), saved.lastSavedAt());
+		Optional<SavedRunAnswer> answer = runs.answerForASavedRun(saved.run(), saved.restarts(), saved.longestDowntimeEnd());
 		answer.ifPresent(given -> giveTheEngine(saved.run(), given));
 		return answer.isPresent();
 	}

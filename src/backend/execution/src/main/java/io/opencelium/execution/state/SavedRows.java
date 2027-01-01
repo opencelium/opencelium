@@ -61,7 +61,7 @@ final class SavedRows {
 				return null;
 			}
 			return new SavedState(row.getBytes("job_message"), time(row, "started_at"), row.getInt("restarts"),
-					steps(connection, run, values(connection, run)), endedRounds(connection, run));
+					Duration.ZERO, steps(connection, run, values(connection, run)), endedRounds(connection, run));
 		}
 	}
 

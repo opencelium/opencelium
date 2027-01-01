@@ -252,7 +252,7 @@ public final class JobMessageForm {
 				valueOf(limits, MAX_EXPRESSION_SECONDS, Integer.class),
 				valueOf(limits, MAX_PAGES, Integer.class),
 				valueOf(limits, MAX_SCRIPT_SECONDS, Integer.class),
-				valueOf(limits, MAX_SCRIPT_MEMORY_MB, Integer.class));
+				valueOf(limits, MAX_SCRIPT_MEMORY_MB, Integer.class), 0);
 	}
 
 	private static Map<?, ?> object(Object value, Set<String> fields) {

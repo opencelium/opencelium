@@ -33,7 +33,7 @@ import static org.mockito.Mockito.mock;
  * record is damaged, because no engine gets it.</li>
  * <li>A run that fails at its turn never comes to an engine, so no report of its end removes it from the memory. Core forgets
  * it with its failure, also when the database refuses the write of the error. Such a run gets no more signs of life, so it
- * does not stay open for all time: it is failed with {@code process-ended} 6 minutes after the last one.</li>
+ * does not stay open for all time: it is failed with {@code downtime-too-long} at the end of its longest downtime.</li>
  * </ul>
  * The database is a fake that answers each operation from the type of its result.
  */
@@ -76,7 +76,7 @@ class RunServiceTurnTest {
 		assertThat(openRuns.byTenant()).as("the open runs").isEmpty();
 	}
 
-	/** Without a place in the memory, the run gets no more signs of life. So it counts as lost 6 minutes later. */
+	/** Without a place in the memory, the run gets no more signs of life. So its longest downtime comes to its end. */
 	@Test
 	void giveTurnKeepsNoRunInTheMemoryWhenTheRunRecordHasNoSender() {
 		waiting = Optional.of(aWaitingRunWithout("startedByUsername"));

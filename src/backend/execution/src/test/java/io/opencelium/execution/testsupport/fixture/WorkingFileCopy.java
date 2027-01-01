@@ -65,6 +65,16 @@ public final class WorkingFileCopy {
 		return new WorkingFileCopy(copy);
 	}
 
+	/// The data directory of a crash directly after the write of the job message of the run: it has no step of the run.
+	public static Path directlyAfterTheJobMessage(String run, Path dataDirectory, Path parent) {
+		return of(dataDirectory, parent).afterEachWrite(parent)
+			.stream()
+			.filter(crash -> !crash.entriesOf(run).isEmpty())
+			.findFirst()
+			.orElseThrow()
+			.directory();
+	}
+
 	/// The data directory of the copy, for the start of the next process.
 	public Path directory() {
 		return directory;

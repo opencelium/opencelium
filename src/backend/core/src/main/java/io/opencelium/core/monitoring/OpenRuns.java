@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +31,10 @@ final class OpenRuns {
 	/** {@code givenEnd} is the time of the end of a run that gets no work in this process. */
 	void add(String run, TenantId tenant, @Nullable Instant givenEnd) {
 		runs.put(run, new OpenRun(tenant, false, givenEnd));
+	}
+
+	void add(String run, TenantId tenant, Duration longestDowntime, @Nullable Instant givenEnd) {
+		throw new UnsupportedOperationException();
 	}
 
 	Optional<Instant> givenEndOf(String run) {

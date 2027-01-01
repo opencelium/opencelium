@@ -88,6 +88,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	static final String RESTARTS = "restarts";
 
+	static final String LONGEST_DOWNTIME_END = "longestDowntimeEnd";
+
 	static final String NODES = "nodes";
 
 	static final String ERRORS = "errors";

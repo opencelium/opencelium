@@ -88,9 +88,9 @@ import static org.awaitility.Awaitility.await;
  * <li>2 core instances can both find that a workflow with the choice {@code wait} has no open run. Then the database
  * refuses the second turn. This is no error, and its run waits as before.</li>
  * <li>After its turn, a run does not wait any more for a turn, so it cannot get {@code start-too-late} from the clock. While
- * its process is alive, it waits for the engine. When the process ends, it is failed with {@code process-ended}, 6 minutes
- * after the last sign of life. When the engine gets the job message too late, the engine reports the end, also when a later
- * run got its turn before this report.</li>
+ * its process is alive, it waits for the engine. When the process does not come back, it is failed with
+ * {@code downtime-too-long} at the end of the longest downtime. When the engine gets the job message too late, the engine
+ * reports the end, also when a later run got its turn before this report.</li>
  * </ul>
  * To let a run wait without a turn, a test takes the 2 turns with 2 other runs, whose job messages the transport holds. The
  * workflow of a test has 1 raw request, {@code request_1}, to an external system in the same process. The clock of the
@@ -448,42 +448,43 @@ class RunTurnIntegrationTest {
 
 	/** The copy is the run record that a process leaves which ends between the turn of the run and its start. */
 	@Test
-	void readGivesProcessEndedAndNotStartTooLateWhenTheProcessEndsAfterTheTurn() {
+	void readGivesDowntimeTooLongAndNotStartTooLateWhenTheProcessEndsAfterTheTurn() {
 		String workflow = make(aRequestTo(TICKETS));
 		jobMessages.hold();
 		String run = RunRequests.startDuringAHold(mvc, jobMessages, owner.sessionJwt(), workflow);
 		awaitTheHeldJobMessages(1);
 		String lost = StoredRuns.keepACopy(mongo, run);
 
-		CLOCK.set(Instant.parse("2030-01-02T02:05:59.999Z"));
-		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, lost)).as("the run before the end of the 6 minutes")
+		CLOCK.set(Instant.parse("2030-01-03T01:59:59.999Z"));
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, lost)).as("the run before the end of the 24 hours")
 			.containsEntry("state", "waiting");
 
-		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+		CLOCK.set(Instant.parse("2030-01-03T02:00:01Z"));
 		Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(mvc, lost);
-		assertThat(failed).as("the run after 6 minutes").containsEntry("state", "failed")
+		assertThat(failed).as("the run after 24 hours").containsEntry("state", "failed")
 			.containsEntry("endedAt", START)
 			.containsEntry("startedAt", null);
-		assertOnlyTheError(lost, "process-ended");
+		assertOnlyTheError(lost, "downtime-too-long");
 
-		CLOCK.set(Instant.parse("2030-01-02T03:00:00Z"));
-		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, lost)).as("the run after its latest start time")
-			.isEqualTo(failed);
+		CLOCK.set(Instant.parse("2030-01-03T03:00:00Z"));
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, lost)).as("the run 1 hour later").isEqualTo(failed);
 	}
 
-	/** The process writes the next sign of life when the last one is older than 30 seconds. */
+	/** The longest downtime is 1 hour. Each sign of life of the process, which is alive, moves the end of this time. */
 	@Test
-	void readGivesTheWaitingRunWhenTheEngineDidNotStartItAndItsProcessIsAliveAfter6Minutes() {
+	void readGivesTheWaitingRunWhenTheEngineDidNotStartItAndItsProcessIsAliveAfterTheLongestDowntime() {
+		SettingsRequests.set(mvc, "runs.max-downtime-hours", "1");
+		SettingsRequests.set(mvc, "runs.max-wait-minutes", "120");
 		String workflow = make(aRequestTo(TICKETS));
 		jobMessages.hold();
 		String run = RunRequests.startDuringAHold(mvc, jobMessages, owner.sessionJwt(), workflow);
 		awaitTheHeldJobMessages(1);
 
-		awaitASignOfLifeAt(run, "2030-01-02T02:01:01Z");
-		awaitASignOfLifeAt(run, "2030-01-02T02:04:00Z");
-		awaitASignOfLifeAt(run, "2030-01-02T02:06:30Z");
+		awaitASignOfLifeAt(run, "2030-01-02T02:25:00Z");
+		awaitASignOfLifeAt(run, "2030-01-02T02:50:00Z");
+		awaitASignOfLifeAt(run, "2030-01-02T03:15:00Z");
 
-		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run after 6 minutes")
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run after 75 minutes")
 			.containsEntry("state", "waiting");
 		jobMessages.letGo();
 		assertThat(RunRequests.awaitTheEnd(mvc, run)).as("the run after the hold").containsEntry("state", "completed");

@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -178,6 +179,29 @@ class RunContinuationTest {
 		}
 	}
 
+	/// The second process sends its request 10 hours after the crash, so the downtime does not count.
+	@Test
+	void answerFailsTheRunWithRunTooLongWhenTheTimesOfBothProcessesTogetherAreLongerThanTheLongestRunTime() {
+		engine.startUntilTheHeldRequest(aSequence().withTheLongestRunTime(Duration.ofHours(1)).jobMessage());
+		engine.clock().moveTo(Instant.parse("2030-01-02T02:50:00Z"));
+		engine.awaitTheUsedRunTime(Duration.ofMinutes(50));
+
+		try (EngineWithAWorkingFile next = afterACrash()) {
+			StopPoint held = new StopPoint();
+			next.duringTheRequestTo("/held", held);
+			next.clock().moveTo(Instant.parse("2030-01-02T12:50:00Z"));
+			next.answerEachSavedRun(new Continue());
+			held.awaitTheThread();
+			next.clock().moveTo(Instant.parse("2030-01-02T13:01:00Z"));
+			held.letItGoOn();
+
+			RunEndReport end = next.awaitTheEnd();
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "null null run-too-long");
+			assertEquals(List.of(HELD), next.requests());
+		}
+	}
+
 	/// The crash came before the write of the end state in the run record.
 	@Test
 	void answerGivesTheEndAgainAndSendsNothingWhenTheRunWasCompletedBeforeTheCrash() {
@@ -234,15 +258,8 @@ class RunContinuationTest {
 		return engine.nextProcess(copyOf(dataDirectory));
 	}
 
-	/// The file has the job message and no step.
 	private Path directlyAfterTheJobMessage() {
-		return WorkingFileCopy.of(dataDirectory, copies)
-			.afterEachWrite(copies)
-			.stream()
-			.filter(crash -> !crash.entriesOf(RUN).isEmpty())
-			.findFirst()
-			.orElseThrow()
-			.directory();
+		return WorkingFileCopy.directlyAfterTheJobMessage(RUN, dataDirectory, copies);
 	}
 
 	private Path copyOf(Path files) {

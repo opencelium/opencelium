@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,6 +63,10 @@ final class StartedRun {
 		this.upToDateAt = startedAt;
 		this.now = startedAt;
 		aliases.forEach(alias -> nodes.put(alias, RunNode.NOT_STARTED));
+	}
+
+	StartedRun(String run, Instant startedAt, List<String> aliases, Duration longestDowntime) {
+		throw new UnsupportedOperationException();
 	}
 
 	synchronized void nodeStarted(String alias, Instant at) {

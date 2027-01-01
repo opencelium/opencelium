@@ -37,6 +37,14 @@ public final class LongestRunTime {
 						+ " time.");
 	}
 
+	public LongestRunTime(InstantSource clock, Duration longest, Duration usedBefore) {
+		throw new UnsupportedOperationException();
+	}
+
+	public Duration used() {
+		throw new UnsupportedOperationException();
+	}
+
 	boolean isOver() {
 		if (!over && isOverNow()) {
 			over = true;
