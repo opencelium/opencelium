@@ -91,12 +91,12 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 				: valueOrBefore(node, alias, below, STEPS_OF_A_NAMED_VALUE);
 	}
 
-	/// A value accepts a script from `outermost` steps on. When a stop script is on the path already, the error
-	/// returned, so the value around that script is next.
+	/// A value accepts a script from `outermost` steps on, but not inside an expression. When a stop script is on the
+	/// path already, the error returned, so the value around that script is next.
 	private static StopScriptPlace valueOrBefore(JsonPart node, String alias, List<String> below, int outermost) {
 		JsonPart part = node;
 		int depth = 0;
-		while (depth < below.size() && !ScriptRules.isScript(part)) {
+		while (depth < below.size() && !ScriptRules.isScript(part) && !part.has(ExpressionRules.EXPRESSION)) {
 			Optional<JsonPart> child = childOf(part, below.get(depth));
 			if (child.isEmpty()) {
 				break;

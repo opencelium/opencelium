@@ -1,10 +1,13 @@
 package io.opencelium.core.workflow.shared;
 
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Counts the bytes and does not write the text, because no rule has examined a patched workflow yet: a JSON writer uses
@@ -19,9 +22,17 @@ public final class JsonSize {
 	}
 
 	public static boolean isLargerThan(long maxBytes, Object value) {
+		return countedUpTo(maxBytes, value) > maxBytes;
+	}
+
+	public static long of(@Nullable Object value) {
+		return countedUpTo(Long.MAX_VALUE, value);
+	}
+
+	private static long countedUpTo(long maxBytes, @Nullable Object value) {
 		long bytes = 0;
 		Deque<Iterator<?>> open = new ArrayDeque<>();
-		open.push(List.of(value).iterator());
+		open.push(Collections.singletonList(value).iterator());
 		while (!open.isEmpty() && bytes <= maxBytes) {
 			if (!open.peek().hasNext()) {
 				open.pop();
@@ -41,7 +52,7 @@ public final class JsonSize {
 				case Object numberOrBoolean -> bytes += numberOrBoolean.toString().length();
 			}
 		}
-		return bytes > maxBytes;
+		return bytes;
 	}
 
 	private static int commas(int parts) {

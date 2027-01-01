@@ -41,11 +41,14 @@ public final class OldTemplateConverter {
 		catch (InvalidOldTemplateException refused) {
 			return new OldTemplateResult.InvalidOldTemplate(refused.index());
 		}
+		catch (ResultTooLargeException refused) {
+			return new OldTemplateResult.TooLarge();
+		}
 	}
 
 	private static OldTemplateResult templateFileOf(Map<String, Object> old, List<OldStep> steps,
 			FieldBindings bindings) {
-		ContentConversion content = new ContentConversion(bindings);
+		ContentConversion content = new ContentConversion(bindings, new StepScopes(steps));
 		List<Object> order = content.orderOf(steps);
 		Map<String, Object> draft = new LinkedHashMap<>();
 		draft.put(WorkflowRules.NODES, content.nodes());

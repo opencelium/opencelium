@@ -91,6 +91,7 @@ class WorkflowTemplateService implements SharedResource {
 				case OldTemplateResult.UnknownVersion _ -> new TemplateUploadResult.UnknownFormat();
 				case OldTemplateResult.InvalidOldTemplate invalid ->
 					new TemplateUploadResult.InvalidOldTemplate(invalid.index());
+				case OldTemplateResult.TooLarge _ -> new TemplateRefusal.TooLarge();
 			};
 		}
 		// Before each other rule: a later form of the file can have other fields.

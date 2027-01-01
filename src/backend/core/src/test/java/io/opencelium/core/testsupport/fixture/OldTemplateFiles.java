@@ -96,6 +96,11 @@ public final class OldTemplateFiles {
 				""".formatted(index));
 	}
 
+	/// A reference in the LOOP can use the letter as an index.
+	public static ObjectNode loopOver(String index, String letter, String reference) {
+		return loop(index).put("iterator", letter).put("expression", "for " + reference);
+	}
+
 	/// Changes the step, as each `with` operation with a step does.
 	public static ObjectNode withEndpoint(ObjectNode step, String endpoint) {
 		requestOf(step).put("endpoint", endpoint);
@@ -110,6 +115,25 @@ public final class OldTemplateFiles {
 	public static ObjectNode withFields(ObjectNode step, String json) {
 		((ObjectNode) requestOf(step).get("body")).set("fields", JSON.readTree(json));
 		return step;
+	}
+
+	public static ObjectNode withXmlResponse(ObjectNode step) {
+		((ObjectNode) step.at("/response/success/body")).put("format", "xml");
+		return step;
+	}
+
+	/// 1 field binding fills each field, so each field gets a stop script with the same old script.
+	public static ObjectNode withAScriptForManyFields(int fields, String script) {
+		ObjectNode method = method("1", "objects.make").put("color", "#9EC798");
+		ObjectNode binding = fieldBinding("#9EC798", "body.$.limit", script);
+		for (int i = 0; i < fields; i++) {
+			((ObjectNode) method.at("/request/body/fields")).put("f" + i, 5);
+			((ArrayNode) binding.get("to")).addObject()
+				.put("color", "#9EC798")
+				.put("type", "request")
+				.put("field", "body.$.f" + i);
+		}
+		return withFieldBindings(withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), method), binding);
 	}
 
 	/// Changes the file.

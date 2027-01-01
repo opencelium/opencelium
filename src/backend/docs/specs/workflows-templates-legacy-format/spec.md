@@ -97,6 +97,7 @@ The converted `draft` has no `layout`, because most old files have no positions 
 | `${ticketId:string}` as a full value of `query`, `header` or `body` | The expression `text({#webhook.body.$.ticketId} orElse {#webhook.query.$.ticketId})`. A path with 2 names or more, or with an index, reads only the body. |
 
 - **The type of a webhook value.** `string` gives `text`, `number` and `integer` give `number`, and `boolean` gives `boolean`. Each other type, or no type, gives no function.
+- **2 LOOPs with the same letter.** When they are around the reader, the letter is that of the outer LOOP, as in the old engine.
 - **A finished LOOP.** The reader can be in another LOOP than the method. The old engine then reads the round with the same number. Thus the round selector is `{#loop_2.index}` of the LOOP of the reader at the same depth. Without such a LOOP, the place gets a stop script.
 - **A method without an execution.** The old engine then gives an empty value. Thus a reference into an IF or a finished LOOP that is not around the reader gets `?`. But in the path of `url` it gets none, because a request without the ID can change another object.
 - **A missing field.** Without `?`, it stops the run, as in the old engine. With `?`, the value is `null`.

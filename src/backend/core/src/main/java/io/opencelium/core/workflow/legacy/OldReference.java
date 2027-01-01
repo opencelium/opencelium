@@ -1,14 +1,32 @@
 package io.opencelium.core.workflow.legacy;
 
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.NoSuchElementException;
+import java.util.function.UnaryOperator;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.path.PathQuotes;
 
-/// The references of an old template file, for example `#FFCFB5.(response).body.$.id` or `{{global.limit.max}}`. Each
-/// method reads a text 1 time: a text of the file can be very long.
-final class OldReference {
+/// 1 reference in a text of an old template file, for example `#FFCFB5.(response).body.$.id`, `{{global.limit.max}}` or
+/// `${ticketId:string}`. `inner` is the text without the braces. Without braces, a reference by a color reaches to the
+/// end of the text.
+record OldReference(Form form, int start, int end, String inner) {
+
+	private static final char COLOR_START = '#';
+
+	private static final String RESPONSE = ".(response)";
+
+	private static final String REQUEST = ".(request)";
+
+	private static final char BRACKET_OPEN = '[';
+
+	private static final char BRACKET_CLOSE = ']';
+
+	private static final String PATH_PUNCTUATION = ".*" + OldPath.NAME_PUNCTUATION;
 
 	enum Found {
 
@@ -21,82 +39,104 @@ final class OldReference {
 
 	}
 
-	private static final char COLOR_START = '#';
+	enum Form {
 
-	private static final char BRACKET_OPEN = '[';
+		COLOR("#", ""),
 
-	private static final char BRACKET_CLOSE = ']';
+		WRAPPED_COLOR("{%", "%}"),
 
-	private static final String PATH_PUNCTUATION = "._-$:@*";
+		VARIABLE("{{", "}}"),
 
-	private static final List<String> SIDES = List.of(".(response)", ".(request)");
+		WEBHOOK("${", "}");
 
-	private static final String WRAPPER_START = "{%";
+		private final String opening;
 
-	private static final String WRAPPER_END = "%}";
+		private final String closing;
 
-	private static final String VARIABLE_START = "{{";
+		Form(String opening, String closing) {
+			this.opening = opening;
+			this.closing = closing;
+		}
 
-	private static final String VARIABLE_END = "}}";
+	}
 
-	private static final String WEBHOOK_START = "${";
+	record Color(String color, boolean ofResponse, String data) {
 
-	private static final String WEBHOOK_END = "}";
+		/// Without the texts, which are texts of the file.
+		@Override
+		public String toString() {
+			return "Color[ofResponse=" + ofResponse + "]";
+		}
 
-	private OldReference() {
+	}
+
+	/// Gives the references from left to right, 1 at a time. An opening without its closing is plain text.
+	static Iterable<OldReference> readText(String text) {
+		return () -> new Reader(text);
 	}
 
 	static Found foundIn(String text) {
-		boolean holdsOne = holdsAColor(text) || holds(text, WRAPPER_START, WRAPPER_END)
-				|| holds(text, VARIABLE_START, VARIABLE_END) || holds(text, WEBHOOK_START, WEBHOOK_END);
-		if (!holdsOne) {
+		Iterator<OldReference> references = readText(text).iterator();
+		if (!references.hasNext()) {
 			return Found.NONE;
 		}
-		boolean alone = isColorReference(text) || isWrapped(text, WRAPPER_START, WRAPPER_END, OldReference::isColorReference)
-				|| isWrapped(text, VARIABLE_START, VARIABLE_END, OldReference::isPath)
-				|| isWrapped(text, WEBHOOK_START, WEBHOOK_END, OldReference::isPath);
-		return alone ? Found.ALONE : Found.WITH_TEXT;
+		OldReference first = references.next();
+		return first.start == 0 && first.end == text.length() && first.hasItsForm() ? Found.ALONE : Found.WITH_TEXT;
 	}
 
-	private static boolean holds(String text, String start, String end) {
-		int open = text.indexOf(start);
-		return open >= 0 && text.indexOf(end, open + start.length()) >= 0;
+	static List<String> textsIn(String text) {
+		List<String> references = new ArrayList<>();
+		readText(text).forEach(reference -> references.add(text.substring(reference.start, reference.end)));
+		return references;
 	}
 
-	private static boolean holdsAColor(String text) {
-		for (int i = text.indexOf(COLOR_START); i >= 0; i = text.indexOf(COLOR_START, i + 1)) {
-			if (endOfTheSide(text, i) >= 0) {
-				return true;
-			}
+	/// The text with each text around the references changed. The references stay as they are.
+	static String withTextsAround(String text, UnaryOperator<String> change) {
+		StringBuilder changed = new StringBuilder();
+		int copied = 0;
+		for (OldReference reference : readText(text)) {
+			changed.append(change.apply(text.substring(copied, reference.start)))
+				.append(text, reference.start, reference.end);
+			copied = reference.end;
 		}
-		return false;
+		// No copy of a text without a reference: a file can have millions of them.
+		return copied == 0 ? change.apply(text) : changed.append(change.apply(text.substring(copied))).toString();
 	}
 
-	/// The position after the color and the side of the reference that starts at `start`, or -1.
-	private static int endOfTheSide(String text, int start) {
+	/// Null when `inner` is no reference by a color.
+	@Nullable Color byColor() {
+		int dot = endOfTheColor(inner, 0);
+		if (dot < 0) {
+			return null;
+		}
+		boolean ofResponse = inner.startsWith(RESPONSE, dot);
+		String side = ofResponse ? RESPONSE : REQUEST;
+		return new Color(inner.substring(0, dot), ofResponse, inner.substring(dot + side.length()));
+	}
+
+	/// Without the inner text, which can be a credential.
+	@Override
+	public String toString() {
+		return "OldReference[form=" + form + "]";
+	}
+
+	private boolean hasItsForm() {
+		return switch (form) {
+			case COLOR, WRAPPED_COLOR -> byColor() instanceof Color color && isPath(color.data());
+			case VARIABLE, WEBHOOK -> isPath(inner);
+		};
+	}
+
+	/// The position of the point before the side of the reference that starts at `start`, or -1.
+	private static int endOfTheColor(String text, int start) {
+		if (start >= text.length() || text.charAt(start) != COLOR_START) {
+			return -1;
+		}
 		int i = start + 1;
 		while (i < text.length() && HexFormat.isHexDigit(text.charAt(i))) {
 			i++;
 		}
-		if (i == start + 1) {
-			return -1;
-		}
-		for (String side : SIDES) {
-			if (text.startsWith(side, i)) {
-				return i + side.length();
-			}
-		}
-		return -1;
-	}
-
-	private static boolean isColorReference(String text) {
-		int path = !text.isEmpty() && text.charAt(0) == COLOR_START ? endOfTheSide(text, 0) : -1;
-		return path >= 0 && isPath(text.substring(path));
-	}
-
-	private static boolean isWrapped(String text, String start, String end, Predicate<String> inner) {
-		return text.startsWith(start) && text.indexOf(end, start.length()) == text.length() - end.length()
-				&& inner.test(text.substring(start.length(), text.length() - end.length()));
+		return i > start + 1 && (text.startsWith(RESPONSE, i) || text.startsWith(REQUEST, i)) ? i : -1;
 	}
 
 	/// Outside brackets, a path has no space: a text around a reference can be a credential.
@@ -122,6 +162,83 @@ final class OldReference {
 			}
 		}
 		return open == 0;
+	}
+
+	private static final class Reader implements Iterator<OldReference> {
+
+		private static final Form[] FORMS = Form.values();
+
+		private final String text;
+
+		/// The next closing of each form, or -1 after the last one. Without it, each opening without a closing would
+		/// search to the end of the text.
+		private final int[] closings = new int[FORMS.length];
+
+		private int position;
+
+		private @Nullable OldReference next;
+
+		Reader(String text) {
+			this.text = text;
+		}
+
+		@Override
+		public boolean hasNext() {
+			if (next == null) {
+				next = find();
+			}
+			return next != null;
+		}
+
+		@Override
+		public OldReference next() {
+			if (!hasNext()) {
+				throw new NoSuchElementException();
+			}
+			OldReference found = next;
+			next = null;
+			return found;
+		}
+
+		private @Nullable OldReference find() {
+			while (position < text.length()) {
+				for (Form form : FORMS) {
+					OldReference found = referenceAtThePosition(form);
+					if (found != null) {
+						position = found.end;
+						return found;
+					}
+				}
+				position++;
+			}
+			return null;
+		}
+
+		private @Nullable OldReference referenceAtThePosition(Form form) {
+			if (!text.startsWith(form.opening, position)) {
+				return null;
+			}
+			if (form == Form.COLOR) {
+				return endOfTheColor(text, position) < 0 ? null
+						: new OldReference(form, position, text.length(), text.substring(position));
+			}
+			int inside = position + form.opening.length();
+			int closing = closingOf(form, inside);
+			if (closing < 0) {
+				return null;
+			}
+			return new OldReference(form, position, closing + form.closing.length(), text.substring(inside, closing));
+		}
+
+		private int closingOf(Form form, int from) {
+			int known = closings[form.ordinal()];
+			if (known >= 0 && known < from) {
+				known = text.indexOf(form.closing, from);
+				closings[form.ordinal()] = known;
+			}
+			return known;
+		}
+
 	}
 
 }

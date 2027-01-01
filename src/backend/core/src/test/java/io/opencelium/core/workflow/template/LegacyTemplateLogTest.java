@@ -131,6 +131,31 @@ class LegacyTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
 	}
 
+	@Test
+	void uploadShowsNoValueOfAReferenceInTheLogWhenCoreConvertsItAndRefusesAFileThatGrowsTooLarge(
+			CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode reader = OldTemplateFiles.withFields(OldTemplateFiles.method("1_0", "objects.make"), """
+				{ "id": "#FFCFB5.(response).body.$.<marker>", "title": "${<marker>:string}",
+				  "limit": "{{global.<marker>.max}}", "state": "#00AA11.(response).body.$.<marker>" }"""
+			.replace("<marker>", marker));
+		ObjectNode file = OldTemplateFiles.withSteps(
+				OldTemplateFiles.method("0", "tickets.read").put("color", "#FFCFB5"),
+				OldTemplateFiles.loopOver("1", "i", "#FFCFB5.(response).body.$." + marker + "[]"), reader);
+
+		MvcTestResult upload = upload(owner, file);
+		MvcTestResult tooLarge = upload(owner,
+				OldTemplateFiles.withAScriptForManyFields(250, marker + "x".repeat(60_000)));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		assertThat(upload).bodyJson().extractingPath("$.draft.nodes.objects_make_1.request.body.id")
+			.as("the reference in the response")
+			.isEqualTo("{#tickets_read_1.rs.body.$." + marker + "}");
+		LoginRequests.assertProblem(tooLarge, HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
+		assertThat(tooLarge).bodyText().as("the refused upload").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
 	private ObjectNode anOldFileWithTheMarker() {
 		ObjectNode method = withTheMarker(OldTemplateFiles.method("0", marker)).put("jump", marker);
 		((ObjectNode) method.get("connector")).put("invoker", marker);

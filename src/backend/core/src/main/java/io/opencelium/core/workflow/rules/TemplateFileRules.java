@@ -21,6 +21,9 @@ public final class TemplateFileRules {
 
 	public static final int KNOWN_FORMAT = 1;
 
+	/// Also the largest size of the file that the converter of an old template file makes.
+	public static final int MAX_BYTES = 10 * 1024 * 1024;
+
 	private static final FieldTable PLACE = FieldTable.of(necessary(INVOKER, TemplateFileRules::invokerName));
 
 	private static final FieldTable FIELDS = TemplateBodyRules.NAMES.with(necessary(FORMAT, WorkflowRules::ignored),

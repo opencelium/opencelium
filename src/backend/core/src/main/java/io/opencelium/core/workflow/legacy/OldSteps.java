@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +35,25 @@ final class OldSteps {
 			.filter(Objects::nonNull)
 			.flatMap(container -> stepsOf(objectOf(container)).stream())
 			.toList();
+	}
+
+	/// Each method of the file and of its IFs and LOOPs that has a color, also a method with no rule.
+	static Map<String, List<OldStep>> methodsByColor(List<OldStep> steps) {
+		Map<String, List<OldStep>> methods = new HashMap<>();
+		Deque<OldStep> rest = new ArrayDeque<>(steps);
+		while (!rest.isEmpty()) {
+			OldStep step = rest.pop();
+			rest.addAll(step.steps());
+			boolean isMethod = switch (step.kind()) {
+				case OPERATION, REQUEST, WEBHOOK, UNKNOWN_METHOD -> true;
+				case IF, LOOP, UNKNOWN_OPERATOR -> false;
+			};
+			String color = step.color();
+			if (isMethod && color != null) {
+				methods.computeIfAbsent(color, _ -> new ArrayList<>()).add(step);
+			}
+		}
+		return methods;
 	}
 
 	private static List<OldStep> stepsOf(Map<?, ?> container) {
