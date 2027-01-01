@@ -41,6 +41,8 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private final EvaluationThreads evaluations;
 
+	private final OpenRequest open;
+
 	private PagedResponse pages;
 
 	private @Nullable Object pageValue;
@@ -52,11 +54,12 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	private Integer lastStatusCode;
 
 	OperationNodeRequest(FilledOperationNode node, ConnectorParts connector, RequestClient client,
-			EvaluationThreads evaluations) {
+			EvaluationThreads evaluations, OpenRequest open) {
 		this.node = node;
 		this.connector = connector;
 		this.client = client;
 		this.evaluations = evaluations;
+		this.open = open;
 		this.remainingBodyBytes = node.limits().maxResponseBytes();
 	}
 
@@ -78,6 +81,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 			return new Result<>(new RequestEnd.Ended(new IncorrectNode(errors.list())), Answer.NOT_SENT);
 		}
 		RequestLimits limits = new RequestLimits(timeLimit(), connector.limits().tlsCertificateCheck(), remainingBodyBytes);
+		open.goesOut(page.get().request());
 		FullOutcome outcome = client.sendForFullResponse(page.get().request(), limits, connector.proxy().get(),
 				connector.shared().refusalRules());
 		if (outcome.statusCode() != null) {
@@ -85,6 +89,11 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		}
 		return new Result<>(endOf(outcome, page.get()), Answer.of(outcome.reason(), outcome.statusCode()),
 				outcome.refusal());
+	}
+
+	@Override
+	public void beforeTheRepeatAfterUnauthorized() {
+		open.hasItsFailure();
 	}
 
 	/**

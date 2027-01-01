@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
@@ -27,16 +29,26 @@ public final class StopSign {
 
 	private boolean stoppedByUser;
 
+	/** No reason of the run: the next process continues it. */
+	private boolean processEnds;
+
 	private ReportedError stoppedWith;
 
 	private boolean preventedWork;
 
 	private boolean endedBeforeItsNodes;
 
+	/** A node has no end, because the next process executes it again. */
+	private boolean leftANodeOpen;
+
+	/** {@code null} before the end of the run. */
+	private @Nullable Boolean staysOpen;
+
 	/** Must also work when the JVM has no memory, which can be the fault that stops the run. */
 	synchronized void set() {
 		lookAtTheClock();
 		failed = true;
+		requests.endTheRun();
 		requests.set();
 	}
 
@@ -52,15 +64,37 @@ public final class StopSign {
 	}
 
 	public synchronized void stopByUser() {
-		stoppedByUser = stoppedByUser || !isSet();
+		lookAtTheClock();
+		if (!hasAReason()) {
+			stoppedByUser = true;
+			requests.endTheRun();
+		}
 		requests.set();
 	}
 
 	public synchronized void stopByProcess(ProcessStopReason reason) {
-		if (!isSet()) {
-			stoppedWith = errorOf(reason);
+		lookAtTheClock();
+		switch (reason) {
+			case PROCESS_ENDED -> {
+				if (!hasAReason()) {
+					requests.leaveItsNodesOpen();
+				}
+				processEnds = true;
+			}
+			case DATABASE_LOST -> {
+				if (!hasAReason()) {
+					stoppedWith = new ReportedError(null, null, "database-lost", null,
+							"OpenCelium could not write the run record for some minutes, so it stopped the run.");
+					requests.endTheRun();
+				}
+			}
 		}
 		requests.set();
+	}
+
+	/** For a run that this process cannot continue, because an earlier one ended during it. */
+	public static ReportedError errorOfAnEndedProcess() {
+		return new ReportedError(null, null, "process-ended", null, "The process of OpenCelium ended during the run.");
 	}
 
 	public void stopAfter(LongestRunTime time) {
@@ -89,6 +123,7 @@ public final class StopSign {
 	private void lookAtTheClock() {
 		if (!hasAReason() && isAfterTheLongestRunTime()) {
 			stoppedWith = longestRunTime.error();
+			requests.endTheRun();
 			requests.set();
 		}
 	}
@@ -97,18 +132,37 @@ public final class StopSign {
 		return failed || stoppedByUser || stoppedWith != null;
 	}
 
-	private static ReportedError errorOf(ProcessStopReason reason) {
-		return switch (reason) {
-			case PROCESS_ENDED -> new ReportedError(null, null, "process-ended", null,
-					"The process of OpenCelium ended during the run.");
-			case DATABASE_LOST -> new ReportedError(null, null, "database-lost", null,
-					"OpenCelium could not write the run record for some minutes, so it stopped the run.");
-		};
-	}
-
 	public synchronized boolean isSet() {
 		lookAtTheClock();
-		return hasAReason();
+		return processEnds || hasAReason();
+	}
+
+	/** The run gets no end here, and the next process continues it. {@code false} before the end of the run. */
+	public synchronized boolean leavesTheRunOpen() {
+		return Boolean.TRUE.equals(staysOpen);
+	}
+
+	/**
+	 * Only the first end decides, together with its state, so that a later reason or end of the process changes nothing.
+	 * A node without an end keeps the run open, also with another reason.
+	 */
+	private void decideIfTheRunStaysOpen(boolean prevented) {
+		if (staysOpen == null) {
+			staysOpen = leftANodeOpen || prevented && processEnds && !hasAReason();
+		}
+	}
+
+	/** The errors of 1 node in its rounds. They are accepted when none of them stops the run. */
+	public synchronized ErrorsOfANode errorsOf(String alias, List<Integer> rounds) {
+		List<ReportedError> stopping = ofTheNode(errors, alias, rounds);
+		return stopping.isEmpty() ? new ErrorsOfANode(ofTheNode(acceptedErrors, alias, rounds), true)
+				: new ErrorsOfANode(stopping, false);
+	}
+
+	private static List<ReportedError> ofTheNode(List<ReportedError> errors, String alias, List<Integer> rounds) {
+		return errors.stream()
+			.filter(error -> alias.equals(error.alias()) && rounds.equals(error.rounds()))
+			.toList();
 	}
 
 	/**
@@ -134,6 +188,17 @@ public final class StopSign {
 	}
 
 	/**
+	 * {@code true} when only the end of the process stops the run: the next process executes the node again, so it gets
+	 * no end here.
+	 */
+	synchronized boolean leavesTheNodeOpen() {
+		lookAtTheClock();
+		boolean open = processEnds && !hasAReason();
+		leftANodeOpen |= open;
+		return open;
+	}
+
+	/**
 	 * A stop that prevented nothing does not change the end state: the last nodes of the run can be open at the stop
 	 * and end as usual.
 	 */
@@ -144,6 +209,7 @@ public final class StopSign {
 		}
 		boolean prevented = preventedWork || requests.preventedAScript() || requests.preventedATry()
 				|| requests.preventedARequest();
+		decideIfTheRunStaysOpen(prevented);
 		if (prevented && stoppedByUser) {
 			return endWith(RunEndState.STOPPED, errors);
 		}
@@ -157,18 +223,14 @@ public final class StopSign {
 		return endWith(RunEndState.FAILED, Stream.concat(Stream.of(stoppedWith), laterErrors.stream()).toList());
 	}
 
-	/** The limit cuts the accepted errors first, so that the most errors of a run never hide its reason. */
 	private FlowEnd endWith(RunEndState state, List<ReportedError> otherErrors) {
-		List<ReportedError> reasons = otherErrors.stream().limit(RunEndReport.MAX_ERRORS).toList();
-		return new FlowEnd(state, reasons,
-				acceptedErrors.stream().limit(RunEndReport.MAX_ERRORS - reasons.size()).toList());
+		return FlowEnd.limited(state, otherErrors, acceptedErrors);
 	}
 
-	public synchronized FlowEnd endWithOpenNodes() {
-		// An open node loses its result, and a flow that did not start never starts.
+	/** For the end of the process: an open node gets no result here, and a flow that did not start never starts. */
+	public synchronized void endWithOpenNodes() {
 		preventedWork = true;
 		endedBeforeItsNodes = true;
-		return end();
 	}
 
 	/**
@@ -185,6 +247,8 @@ public final class StopSign {
 	}
 
 	public synchronized FlowEnd endBeforeTheFlow(List<ReportedError> reasons) {
+		// So that a run without a start stays open too, when only the end of the process stops it.
+		decideIfTheRunStaysOpen(true);
 		if (stoppedByUser) {
 			return new FlowEnd(RunEndState.STOPPED, reasons);
 		}

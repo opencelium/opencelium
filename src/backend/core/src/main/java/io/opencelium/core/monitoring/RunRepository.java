@@ -251,6 +251,16 @@ class RunRepository {
 				new Update().set(RunDocument.STOP, StoredStop.of(stop))) > 0;
 	}
 
+	/** 1 operation of the database, so a stop or an end at the same time wins. It is also a sign of life. */
+	boolean keepContinued(String id, int restarts) {
+		return documents.update(RunDocument.class,
+				where(RunDocument.ID).is(id)
+					.and(RunDocument.STOP).is(null)
+					.orOperator(openWith(RunState.RUNNING), openWith(RunState.WAITING)),
+				new Update().set(RunDocument.RESTARTS, restarts)
+					.set(RunDocument.SIGN_OF_LIFE, clock.instant().truncatedTo(ChronoUnit.MILLIS))) > 0;
+	}
+
 	/**
 	 * The latest start time is no condition: the engine compares it directly before the start of the flow, and this
 	 * write can come later, for example when the database answers slowly.

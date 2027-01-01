@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -10,8 +11,9 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
@@ -35,6 +37,7 @@ import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.EngineWithAWorkingFile;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
@@ -42,7 +45,12 @@ import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fixture.WorkingFileCopy;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
+import static com.github.tomakehurst.wiremock.client.WireMock.ok;
 import static io.opencelium.execution.engine.ProcessStopReason.DATABASE_LOST;
 import static io.opencelium.execution.engine.ProcessStopReason.PROCESS_ENDED;
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
@@ -56,20 +64,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The application around the engine stops the open runs of its process, because the process ends or because the database
  * does not answer.
  * <ul>
- * <li>The stop procedure is the one of each other reason: no new node starts, and an open node gets its usual result. The
- * run is failed with {@code process-ended} or {@code database-lost}, and it also has each error after it.</li>
+ * <li>The stop procedure is the one of each other reason: no new node starts, and an open node gets its usual result.</li>
+ * <li>At the end of the process, a run gets no end, because the next process continues it. Only a run that comes to its end
+ * during the call is reported as usual.</li>
+ * <li>At the end of the process, the call waits for the open requests, but 30 seconds at the longest. It does not wait for
+ * the end of a run.</li>
+ * <li>After the loss of the database, the run is failed with {@code database-lost}, and it also has each error after it. The
+ * call does not wait. The run ends with its last request, also later than 30 seconds.</li>
  * <li>The first reason gives the end state. A later reason of the process adds no error for the full run, and a stop that
  * prevents nothing does not change the usual end.</li>
- * <li>At the end of the process, the call waits for the open nodes, but 30 seconds at the longest. After this time, it ends
- * a run that is still open.</li>
- * <li>After the loss of the database, the call does not wait. The run ends with its last request, also later than 30
- * seconds.</li>
- * <li>A run that waits for its start sends nothing, and it is failed with the reason too. Its application knows only from
- * this report that the run is over.</li>
  * <li>The call stops only the runs that the application selects.</li>
  * </ul>
- * In the tests of the flow, a fake executes the nodes. In the tests of the run intake, the report of the start of a node
- * holds the node open, and no server listens at its address.
+ * In the tests of the flow, a fake executes the nodes. In the tests of the loss of the database, the report of the start of
+ * a node holds the node open, and no server listens at its address. In the tests of the end of the process, an external
+ * system holds its answer.
  */
 @Timeout(60)
 class OpenRunsStopTest {
@@ -110,45 +118,49 @@ class OpenRunsStopTest {
 
 	private final MovedClock clock = new MovedClock(NOW);
 
+	@TempDir
+	private Path dataDirectory;
+
+	@TempDir
+	private Path copies;
+
 	@AfterAll
 	static void stopTheThreads() {
 		EVALUATION_THREADS.close();
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "PROCESS_ENDED, process-ended", "DATABASE_LOST, database-lost" })
-	void walkLetsTheOpenNodesEndAndGivesFailedWithTheReasonWhenTheProcessStopsTheRunDuringThem(ProcessStopReason reason,
-			String code) throws Exception {
+	@Test
+	void walkLetsTheOpenNodesEndAndGivesFailedWithTheReasonWhenTheDatabaseIsLostDuringThem() throws Exception {
 		StopPoint first = flow.nodes().hold("notify_1");
 		StopPoint last = flow.nodes().hold("closeTicket_1");
 
 		flow.start(ORDER);
 		flow.awaitOpen(first, last);
-		stop.stopByProcess(reason);
+		stop.stopByProcess(DATABASE_LOST);
 		first.letItGoOnToItsEnd();
 		flow.awaitTheWait();
 		last.letItGoOn();
 
 		FlowEnd end = flow.end();
 		assertEquals(RunEndState.FAILED, end.state());
-		assertErrors(end.errors(), "null null " + code);
+		assertErrors(end.errors(), "null null database-lost");
 		assertEquals(List.of("node-ended notify_1 done 200", "node-ended closeTicket_1 done 200"),
 				flow.stepsAfterTheOpenPoints());
 	}
 
 	@Test
-	void walkGivesTheReasonAndThenTheErrorOfTheNodeWhenAnOpenNodeFailsAfterTheStopOfTheProcess() throws Exception {
+	void walkGivesTheReasonAndThenTheErrorOfTheNodeWhenAnOpenNodeFailsAfterTheLossOfTheDatabase() throws Exception {
 		StopPoint open = flow.nodes()
 			.hold("notify_1", () -> new NodeOutcome.Failed(404, List.of(statusCode404("notify_1"))));
 
 		flow.start(List.of(new Step("notify_1"), new Step("archive_1")));
 		flow.awaitOpen(open);
-		stop.stopByProcess(PROCESS_ENDED);
+		stop.stopByProcess(DATABASE_LOST);
 		open.letItGoOn();
 
 		FlowEnd end = flow.end();
 		assertEquals(RunEndState.FAILED, end.state());
-		assertEquals(List.of("process-ended", "status-code"), end.errors().stream().map(ReportedError::code).toList());
+		assertEquals(List.of("database-lost", "status-code"), end.errors().stream().map(ReportedError::code).toList());
 		assertEquals(statusCode404("notify_1"), end.errors().getLast());
 		assertEquals(List.of("node-ended notify_1 failed 404"), flow.stepsAfterTheOpenPoints());
 	}
@@ -197,73 +209,78 @@ class OpenRunsStopTest {
 		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of()), flow.end());
 	}
 
-	/** The clock moves only 29 seconds, so only the end of the node ends the call. */
+	/** The clock moves only 29 seconds, so only the end of the request ends the call. */
 	@Test
-	void stopOpenRunsWaitsForTheOpenNodeAndReportsTheFailedRunWhenTheNodeEndsAfter29Seconds() throws Exception {
-		StopPoint open = holdTheStartOf("createCI_1");
-		RunIntake intake = intake();
-		intake.start(core.seal(aSequence()));
-		RunningCall<Object> run = letTheRunsGoOn();
-		open.awaitTheThread();
+	void stopOpenRunsWaitsForTheOpenRequestAndReportsNoEndWhenItEndsAfter29SecondsBeforeTheNextNode() throws Exception {
+		try (EngineWithAWorkingFile engine = new EngineWithAWorkingFile(dataDirectory)) {
+			RunningCall<Object> stopping = startAndStopDuringTheHeldRequest(engine, "POST", ok());
+			engine.clock().moveTo(NOW.plusSeconds(29));
+			assertTrue(stopping.staysOpenFor(LOOK_AT_AN_OPEN_CALL), "the call ended while a request was open");
+			engine.letTheHeldRequestGoOn();
+			stopping.result();
 
-		RunningCall<Object> stopping = stopOpenRuns(intake);
-		assertStaysOpenAt29Seconds(stopping);
-		open.letItGoOn();
-		stopping.result();
-
-		RunEndReport end = singleEndOf(RUN);
-		assertEquals(RunEndState.FAILED, end.state());
-		assertErrors(end.errors(), "null null process-ended");
-		run.result();
-		assertEquals(List.of("run-started createCI_1 notify_1", "node-started createCI_1",
-				"node-ended createCI_1 stopped null"), reports.steps());
+			assertEquals(List.of(), engine.reports().ended(), "the reports of an end");
+			try (EngineWithAWorkingFile next = engine.nextProcess(filesAfterTheStop())) {
+				assertEquals(RunEndState.COMPLETED, next.continueToTheEnd().state());
+				assertEquals(List.of("GET /reports"), next.requests());
+			}
+		}
 	}
 
-	/** The node ends after the call, as a request whose response comes late. The run has only 1 end. */
+	/** The request ends only after the call. The file has an open {@code POST}, so the next process does not send it. */
 	@Test
-	void stopOpenRunsEndsAndReportsTheFailedRunOneTimeWhenTheNodeIsStillOpenAfter30Seconds() throws Exception {
-		StopPoint open = holdTheStartOf("createCI_1");
-		RunIntake intake = intake();
-		intake.start(core.seal(aSequence()));
-		RunningCall<Object> run = letTheRunsGoOn();
-		open.awaitTheThread();
+	void stopOpenRunsReturnsAndReportsNoEndWhenAPostIsStillOpenAfter30Seconds() throws Exception {
+		try (EngineWithAWorkingFile engine = new EngineWithAWorkingFile(dataDirectory)) {
+			RunningCall<Object> stopping = startAndStopDuringTheHeldRequest(engine, "POST", ok());
+			engine.clock().moveTo(NOW.plusSeconds(30));
+			stopping.result();
 
-		RunningCall<Object> stopping = stopOpenRuns(intake);
-		assertStaysOpenAt29Seconds(stopping);
-		clock.moveTo(NOW.plusSeconds(30));
-		stopping.result();
+			assertEquals(List.of(), engine.reports().ended(), "the reports of an end");
+			try (EngineWithAWorkingFile next = engine.nextProcess(filesAfterTheStop())) {
+				engine.letTheHeldRequestGoOn();
+				RunEndReport end = next.continueToTheEnd();
 
-		RunEndReport end = singleEndOf(RUN);
-		assertEquals(RunEndState.FAILED, end.state());
-		assertErrors(errorsOfTheFullRun(end), "null null process-ended");
-		open.letItGoOn();
-		run.result();
-		assertEquals(end, singleEndOf(RUN));
-		assertFalse(reports.steps().contains("node-started notify_1"), "a node started after the stop");
+				assertEquals(RunEndState.FAILED, end.state());
+				assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 request-lost");
+				assertEquals(List.of(), next.requests(), "the requests after the stop");
+				assertEquals(List.of(), engine.reports().ended(), "the reports of an end after the stop");
+			}
+		}
 	}
 
-	/** The end of the process is the second reason. So it ends the run after 30 seconds, but it is no error of the run. */
 	@Test
-	void stopOpenRunsReportsTheStoppedRunWhenAnOpenCeliumUserStoppedItAndItsNodeIsStillOpenAfter30Seconds()
+	void stopOpenRunsReportsTheFailedRunWithOnlyTheErrorOfTheNodeWhenItsRequestFailsDuringTheWait() throws Exception {
+		try (EngineWithAWorkingFile engine = new EngineWithAWorkingFile(dataDirectory)) {
+			RunningCall<Object> stopping = startAndStopDuringTheHeldRequest(engine, "POST", notFound());
+			engine.letTheHeldRequestGoOn();
+			stopping.result();
+
+			RunEndReport end = engine.awaitTheEnd();
+			assertEquals(RunEndState.FAILED, end.state());
+			assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 status-code");
+		}
+	}
+
+	/** The next process gives the run its end, because only core can tell it that an OpenCelium user stopped the run. */
+	@Test
+	void stopOpenRunsReportsNoEndWhenAnOpenCeliumUserStoppedTheRunAndItsRequestIsStillOpenAfter30Seconds()
 			throws Exception {
-		StopPoint open = holdTheStartOf("createCI_1");
-		RunIntake intake = intake();
-		intake.start(core.seal(aSequence()));
-		RunningCall<Object> run = letTheRunsGoOn();
-		open.awaitTheThread();
-		intake.stop(RUN);
+		try (EngineWithAWorkingFile engine = new EngineWithAWorkingFile(dataDirectory)) {
+			engine.externalSystem().stubFor(any(anyUrl()).willReturn(ok()));
+			engine.startUntilTheHeldRequest(aSequenceAt(engine, "GET"));
+			engine.stop(RUN);
+			RunningCall<Object> stopping = engine.startThePlannedStop().untilItWaitsOrEnds();
+			engine.clock().moveTo(NOW.plusSeconds(30));
+			stopping.result();
 
-		RunningCall<Object> stopping = stopOpenRuns(intake);
-		assertStaysOpenAt29Seconds(stopping);
-		clock.moveTo(NOW.plusSeconds(30));
-		stopping.result();
+			assertEquals(List.of(), engine.reports().ended(), "the reports of an end");
+			try (EngineWithAWorkingFile next = engine.nextProcess(filesAfterTheStop())) {
+				next.answerEachSavedRun(new SavedRunAnswer.End(RunEndState.STOPPED, List.of()));
 
-		RunEndReport end = singleEndOf(RUN);
-		assertEquals(RunEndState.STOPPED, end.state());
-		assertEquals(List.of(), errorsOfTheFullRun(end));
-		open.letItGoOn();
-		run.result();
-		assertEquals(end, singleEndOf(RUN));
+				assertEquals(RunEndState.STOPPED, next.awaitTheEnd().state());
+				assertEquals(List.of(), next.requests());
+			}
+		}
 	}
 
 	/** The process lives on, so nothing needs the end of the run at a fixed time. The node is open for 10 minutes. */
@@ -290,18 +307,18 @@ class OpenRunsStopTest {
 
 	/** The engine accepted the job message, and the thread of the run did no work yet. */
 	@Test
-	void stopOpenRunsSendsNothingAndReportsTheFailedRunWhenTheRunWaitsForItsStart() throws Exception {
+	void stopOpenRunsSendsNothingAndReportsNothingWhenTheRunWaitsForItsStart() throws Exception {
 		RunIntake intake = intake();
 		intake.start(core.seal(aSequence()));
 
-		RunningCall<Object> stopping = stopOpenRuns(intake);
+		RunningCall<Object> stopping = RunningCall
+			.start(Executors.callable(() -> intake.stopOpenRuns(_ -> true, PROCESS_ENDED)))
+			.untilItWaitsOrEnds();
 		threads.runToTheEnd();
 		stopping.result();
 
 		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
-		RunEndReport end = singleEndOf(RUN);
-		assertEquals(RunEndState.FAILED, end.state());
-		assertErrors(end.errors(), "null null process-ended");
+		assertEquals(List.of(), reports.ended(), "the reports of an end");
 	}
 
 	@Test
@@ -357,21 +374,25 @@ class OpenRunsStopTest {
 		});
 	}
 
-	/** Stops all runs as at the end of the process, and returns when the call waits for the open nodes or ended. */
-	private static RunningCall<Object> stopOpenRuns(RunIntake intake) {
-		return RunningCall.start(Executors.callable(() -> intake.stopOpenRuns(_ -> true, PROCESS_ENDED)))
-			.untilItWaitsOrEnds();
+	/** Returns when the call waits for the open request or ended. The test then lets the external system answer. */
+	private static RunningCall<Object> startAndStopDuringTheHeldRequest(EngineWithAWorkingFile engine, String method,
+			ResponseDefinitionBuilder answer) {
+		engine.externalSystem().stubFor(any(anyUrl()).willReturn(answer));
+		engine.startUntilTheHeldRequest(aSequenceAt(engine, method));
+		return engine.startThePlannedStop().untilItWaitsOrEnds();
 	}
 
-	/** The call began its wait at {@link #NOW}. 1 second before its end, it still waits, for some real time. */
-	private void assertStaysOpenAt29Seconds(RunningCall<Object> stopping) throws InterruptedException {
-		clock.moveTo(NOW.plusSeconds(29));
-		assertTrue(stopping.staysOpenFor(LOOK_AT_AN_OPEN_CALL), "the call ended while a node was open");
+	/** The external system holds the request of the first node. */
+	private static JobMessage aSequenceAt(EngineWithAWorkingFile engine, String method) {
+		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("sendReport_1"))
+			.withNode("createCI_1", "{ \"type\": \"request\", \"method\": \"" + method + "\", \"url\": \""
+					+ engine.url() + "/held\" }")
+			.withNode("sendReport_1", NodeFixture.getOf(engine.url() + "/reports"))
+			.jobMessage();
 	}
 
-	/** The error of an open node comes from core, which knows the open nodes. So only the other errors count here. */
-	private static List<ReportedError> errorsOfTheFullRun(RunEndReport end) {
-		return end.errors().stream().filter(error -> error.alias() == null).toList();
+	private Path filesAfterTheStop() {
+		return WorkingFileCopy.of(dataDirectory, copies).directory();
 	}
 
 	/** 2 nodes in sequence without a reference. */

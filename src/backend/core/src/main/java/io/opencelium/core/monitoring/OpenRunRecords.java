@@ -83,6 +83,11 @@ public class OpenRunRecords {
 		return reports.runsWithOpenWrites();
 	}
 
+	/** Without the runs that continue after the next start: the engine then gives their states again. */
+	public Map<TenantId, Set<String>> findUnwrittenEnds() {
+		return reports.runsWithAnUnwrittenEnd();
+	}
+
 	/** The run record of such a run shows a failed run now or soon, so the run must send no new request. */
 	public Set<String> findCutOffRuns() {
 		return reports.cutOffRuns();

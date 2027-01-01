@@ -81,7 +81,8 @@ public final class WorkingFileCopy {
 		for (int end : endsOfTheWrites()) {
 			Path copy = newDirectory(parent);
 			try {
-				Path file = copy.resolve(database.getFileName());
+				Path file = copy.resolve(directory.relativize(database));
+				Files.createDirectories(file.getParent());
 				Files.write(file, databaseAtTheCrash);
 				Files.write(Path.of(file + "-wal"), Arrays.copyOf(sideFileAtTheCrash, end));
 			}

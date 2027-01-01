@@ -1,8 +1,9 @@
 package io.opencelium.core.dispatch.shared;
 
 /**
- * Spring stops a higher phase first, and the web server before all of these: the queue gives no new turn, then the
- * engine ends its open runs. The watch ends last, because each open run needs its signs of life until then.
+ * Spring stops a higher phase first, and the web server before all of these: the queue gives no new turn and no saved
+ * run continues, then the engine stops its open runs. The watch ends last, because each open run needs its signs of
+ * life until then.
  */
 public final class RunLifecyclePhases {
 

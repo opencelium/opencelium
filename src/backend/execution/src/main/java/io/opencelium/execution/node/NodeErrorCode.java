@@ -61,7 +61,9 @@ public enum NodeErrorCode {
 
 	SPLIT_BODY_FORMAT,
 
-	ELEMENT_TOO_LARGE;
+	ELEMENT_TOO_LARGE,
+
+	REQUEST_LOST;
 
 	public String text() {
 		return name().toLowerCase(Locale.ROOT).replace('_', '-');

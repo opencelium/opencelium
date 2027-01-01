@@ -155,13 +155,7 @@ public final class RunAssertions {
 		assertErrorsOfTheProcess(run, Stream.of(tuple("process-ended", null, null)), openNodes);
 	}
 
-	/**
-	 * Asserts that an OpenCelium user stopped the run before its process ended. The end of the process is not the first
-	 * reason, so it is no error of the full run. The nodes with an open request are as {@link #assertProcessEnded} says.
-	 *
-	 * @param run       the fields of the run record
-	 * @param openNodes the alias of each node with an open request at the end of the process
-	 */
+	/** Asserts as {@link #assertProcessEnded}, but for a run that an OpenCelium user stopped before the end of its process. */
 	public static void assertStoppedBeforeTheProcessEnded(Map<String, Object> run, String... openNodes) {
 		assertThat(run).as("the run record").containsEntry("state", "stopped");
 		assertErrorsOfTheProcess(run, Stream.empty(), openNodes);

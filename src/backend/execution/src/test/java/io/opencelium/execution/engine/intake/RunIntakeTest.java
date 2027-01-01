@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -95,13 +94,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  * <li>Its latest start time comes: before the job message, during the wait of its thread, or during the wait of a script for
  * the script engine. The run is failed with {@code start-too-late}, and no mistake of its workflow replaces this error.</li>
- * <li>Its process stops it. The run is failed with {@code process-ended} or {@code database-lost}, 30 seconds after the stop
- * at the latest.</li>
+ * <li>Its process stops it, because the database does not answer. The run is failed with {@code database-lost}.</li>
  * <li>An OpenCelium user stops it. The run is stopped, also when its latest start time comes after the stop.</li>
  * <li>The JVM has a fault, also before the examination of its workflow. The run is failed with {@code internal-error} and an
  * error ID.</li>
  * </ul>
- * Such a report is the only one of the run, so it has the alias of each node.
+ * Such a report is the only one of the run, so it has the alias of each node. A run without a start gets no report at the
+ * end of its process, because the next process starts it.
  * <p>
  * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A script is such a
@@ -406,25 +405,23 @@ class RunIntakeTest {
 	}
 
 	/** The thread of the run did no work before the stop, and it goes on after it. */
-	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "PROCESS_ENDED, process-ended", "DATABASE_LOST, database-lost" })
-	void stopOpenRunsReportsTheFailedRunWithEachNodeWhenTheRunWaitsForItsThread(ProcessStopReason reason, String code)
-			throws Exception {
+	@Test
+	void stopOpenRunsReportsTheFailedRunWithEachNodeWhenTheDatabaseIsLostAndTheRunWaitsForItsThread() throws Exception {
 		RunIntake intake = intakeAt(BEFORE_THE_LATEST_START_TIME);
 		intake.start(core.seal(aCorrectSequence()));
 
 		RunningCall<Object> stopping = RunningCall
-			.start(Executors.callable(() -> intake.stopOpenRuns(RUN::equals, reason)))
+			.start(Executors.callable(() -> intake.stopOpenRuns(RUN::equals, ProcessStopReason.DATABASE_LOST)))
 			.untilItWaitsOrEnds();
 		threads.runToTheEnd();
 		stopping.result();
 
-		assertOnlyTheFailedRunWith(code, "createCI_1", "notify_1");
+		assertOnlyTheFailedRunWith("database-lost", "createCI_1", "notify_1");
 	}
 
-	/** The process ends directly after the call, so the report cannot wait for the thread of the run. */
+	/** The thread of the run goes on only after the call, when the process ends. */
 	@Test
-	void stopOpenRunsReportsTheFailedRunBeforeItsReturnWhenTheRunHasNoThreadFor30Seconds() throws Exception {
+	void stopOpenRunsReturnsAndReportsNothingWhenTheRunHasNoThreadFor30Seconds() throws Exception {
 		MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
 		RunIntake intake = intakeWith(clock, Optional.empty());
 		intake.start(core.seal(aCorrectSequence()));
@@ -435,9 +432,10 @@ class RunIntakeTest {
 		clock.moveTo(Instant.parse("2030-01-02T02:00:30Z"));
 		stopping.result();
 
-		assertOnlyTheFailedRunWith("process-ended", "createCI_1", "notify_1");
+		assertEquals(List.of(), reports.ended(), "the reports of an end at the end of the call");
 		threads.runToTheEnd();
-		assertOnlyTheFailedRunWith("process-ended", "createCI_1", "notify_1");
+		assertEquals(List.of(), reports.ended(), "the reports of an end after the call");
+		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
 	}
 
 	/** Each answer waits for the third request, but not longer than 1 second. */

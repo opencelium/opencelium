@@ -61,18 +61,23 @@ final class NodeTries {
 			// wait can take 1 hour.
 			end = new RequestEnd.Ended(earlier.get());
 			if (!wait.beforeTheNextTry(length)) {
-				return end;
+				return stoppedBeforeARepeat(end);
 			}
 			end = request.apply(true);
 			if (end instanceof RequestEnd.Ended(NodeResult.Stopped _, _, _)) {
 				stop.preventsTheNextTry();
-				return new RequestEnd.Ended(earlier.get());
+				return stoppedBeforeARepeat(new RequestEnd.Ended(earlier.get()));
 			}
 			repeats++;
 			end = afterAnEarlierTry(end, earlier.get(), number);
 			ownLength = lengthAfter(ownLength);
 		}
 		return end;
+	}
+
+	/// When the next process continues the run, it executes the node again, so the node has no result here.
+	private RequestEnd stoppedBeforeARepeat(RequestEnd failure) {
+		return stop.leavesItsNodesOpen() ? new RequestEnd.Ended(new NodeResult.Stopped(null)) : failure;
 	}
 
 	private Duration lengthOfTheWait(RequestEnd end, Duration ownLength) {

@@ -1,5 +1,6 @@
 package io.opencelium.execution.testsupport.fake;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +25,8 @@ public final class RecordedReports implements RunReports {
 	private final List<String> refused = new ArrayList<>();
 
 	private final List<String> steps = new CopyOnWriteArrayList<>();
+
+	private final List<String> times = new CopyOnWriteArrayList<>();
 
 	private final Set<String> runsOfTheSteps = ConcurrentHashMap.newKeySet();
 
@@ -60,10 +63,22 @@ public final class RecordedReports implements RunReports {
 	}
 
 	@Override
+	public void runStarted(String run, List<String> nodes, Instant at) {
+		runStarted(run, nodes);
+		times.add("run-started " + at);
+	}
+
+	@Override
 	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
 		atTheStartOfNodes.getOrDefault(alias, () -> {
 		}).run();
 		addStep(run, "node-started " + alias + placeOf(rounds));
+	}
+
+	@Override
+	public void nodeStarted(String run, String alias, CurrentRounds rounds, Instant at) {
+		nodeStarted(run, alias, rounds);
+		times.add("node-started " + alias + placeOf(rounds) + " " + at);
 	}
 
 	@Override
@@ -82,6 +97,12 @@ public final class RecordedReports implements RunReports {
 				+ end.statusCode()
 				+ (end.branch() == null ? "" : " " + end.branch().name().toLowerCase(Locale.ROOT))
 				+ (end.requests() == null ? "" : " " + textOf(end.requests())) + placeOf(end.rounds()));
+	}
+
+	@Override
+	public void nodeEnded(NodeEndReport end, Instant at) {
+		nodeEnded(end);
+		times.add("node-ended " + end.alias() + placeOf(end.rounds()) + " " + at);
 	}
 
 	private static String textOf(RequestCounts requests) {
@@ -114,6 +135,11 @@ public final class RecordedReports implements RunReports {
 	 */
 	public List<String> steps() {
 		return List.copyOf(steps);
+	}
+
+	/** For example {@code node-ended createCI_1 2030-01-02T02:00:00Z}. */
+	public List<String> times() {
+		return List.copyOf(times);
 	}
 
 	/** @return the run ID of each run that a line of {@link #steps()} is about */

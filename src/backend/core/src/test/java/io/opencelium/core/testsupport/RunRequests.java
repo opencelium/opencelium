@@ -12,7 +12,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -58,6 +60,19 @@ public final class RunRequests {
 	public static MvcTestResult start(MockMvcTester mvc, String sessionJwt, String workflowKey) {
 		return mvc.post().uri(WorkflowRequests.PATH + "/{key}/runs", workflowKey)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * Makes the workflow for the default admin of the setup, with a workflow name of its own and with the URL of the external
+	 * system in place of {@code https://api.example.com}. Then it starts the workflow and gives the run ID.
+	 */
+	public static String makeAndStart(MockMvcTester mvc, ObjectNode workflow, FakeExternalSystem external) {
+		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt,
+				workflow.put("name", "Sync " + UUID.randomUUID())
+					.toString()
+					.replace("https://api.example.com", external.url())));
+		return runOf(start(mvc, sessionJwt, key));
 	}
 
 	/**

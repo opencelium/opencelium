@@ -74,9 +74,14 @@ final class RunConditions implements ConditionCalculation {
 	}
 
 	private ConditionOutcome withTheTruthValue(boolean value, OrderEntry.If entry, List<Integer> rounds) {
+		endReadsOfTheDecision(value, entry, rounds);
+		return new ConditionOutcome.Calculated(value);
+	}
+
+	/** The reads of the IF and of the branch that does not execute end. */
+	void endReadsOfTheDecision(boolean value, OrderEntry.If entry, List<Integer> rounds) {
 		data.readsEnded(entry.alias(), rounds);
 		endReadsOf(value ? entry.otherwise() : entry.then(), rounds, new Pauses());
-		return new ConditionOutcome.Calculated(value);
 	}
 
 	private void endReadsOf(List<OrderEntry> notExecuted, List<Integer> rounds, Pauses pauses) {

@@ -17,6 +17,7 @@ import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willAnswer;
 
@@ -80,6 +81,16 @@ public final class OtherWrite {
 		Answer<Object> afterTheWrite = after(write, done);
 		willAnswer(afterTheWrite).given(spy).update(eq(type), any(), any());
 		willAnswer(afterTheWrite).given(spy).findAndModify(eq(type), any(), any());
+		return done;
+	}
+
+	/// Runs the write 1 time, directly before core changes this field of a document. It runs on another thread, as in
+	/// [#afterExaminations].
+	public static AtomicBoolean beforeTheChangeOf(String field, TenantDocuments spy, Runnable write) {
+		AtomicBoolean done = new AtomicBoolean();
+		Answer<Object> afterTheWrite = after(write, done);
+		willAnswer(afterTheWrite).given(spy).update(any(), any(), argThat(change -> change.modifies(field)));
+		willAnswer(afterTheWrite).given(spy).findAndModify(any(), any(), argThat(change -> change.modifies(field)));
 		return done;
 	}
 

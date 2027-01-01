@@ -23,6 +23,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mapping.MappingException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.transport.RunEndState;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.monitoring.RunDocument.StoredNode;
@@ -31,6 +32,7 @@ import io.opencelium.core.monitoring.RunDocument.StoredWebhook;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
+import io.opencelium.execution.engine.SavedRunAnswer;
 
 @Service
 public class RunService {
@@ -95,7 +97,7 @@ public class RunService {
 				startedBy.kind(), RunDocument.usernameOf(startedBy), StoredSchedule.of(startedBy),
 				StoredWebhook.of(startedBy), senderId, RunState.WAITING.text(),
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null,
-				reserve ? workflowKey : null, null, null, null, null, null, null, List.of());
+				reserve ? workflowKey : null, null, null, null, null, null, null, null, List.of());
 		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
 	}
 
@@ -280,6 +282,37 @@ public class RunService {
 		runs.failWaiting(run, now(), errors);
 	}
 
+	/**
+	 * The answer for a run that an earlier process saved, with {@code restarts} continuations when it continues now.
+	 * Empty when core cannot know it yet: the caller asks again. After an answer with work for the engine, this process
+	 * keeps the run open.
+	 */
+	public Optional<SavedRunAnswer> answerForASavedRun(String run, int restarts, Instant lastSavedAt) {
+		Optional<RunDocument> found = runs.findById(run);
+		if (found.isEmpty()) {
+			// A database can lose its newest run records, for example after a return to a backup, and get them again.
+			return SignOfLife.isLostSince(lastSavedAt, clock.instant()) ? Optional.of(new SavedRunAnswer.Delete())
+					: Optional.empty();
+		}
+		RunDocument stored = found.get();
+		RunView current = viewOf(stored);
+		if (current.state().isEnd()) {
+			// This writes nothing when the run record has its end already.
+			runs.keepCalculatedEnd(stored, current);
+			return Optional.of(new SavedRunAnswer.Delete());
+		}
+		if (current.stop() != null) {
+			openRuns.add(run, currentTenant.get(), SignOfLife.lastOf(stored));
+			return Optional.of(new SavedRunAnswer.End(RunEndState.STOPPED, List.of()));
+		}
+		// A stop or an end after the read wins: the next call then sees it.
+		if (!runs.keepContinued(run, restarts)) {
+			return Optional.empty();
+		}
+		openRuns.add(run, currentTenant.get());
+		return Optional.of(new SavedRunAnswer.Continue());
+	}
+
 	/** In the precision of the database, so that a later read gives the same time. */
 	private Instant now() {
 		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
@@ -387,7 +420,8 @@ public class RunService {
 		return new RunView(stored.id(),
 				new WorkflowOfRun(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
 				stored.toStartedBy(), stored.requestedAt(), stored.startBefore(), state, stored.startedAt(), endedAt,
-				stored.stop() == null ? null : stored.stop().toStop(), nodes, errors);
+				stored.stop() == null ? null : stored.stop().toStop(),
+				stored.restarts() == null ? 0 : stored.restarts(), nodes, errors);
 	}
 
 	private static Map<String, RunNode> nodesOf(Map<String, StoredNode> stored) {

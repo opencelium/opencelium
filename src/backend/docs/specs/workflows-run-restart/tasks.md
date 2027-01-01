@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRR-09. **Status:** done
 
 ## Task 2: feat(core): continue an open run after a restart
-- **Criteria:** WRR-01 for a run without an open LOOP, WRR-02 for a node without `retry`, `continue` and `split`, WRR-03, WRR-06 for the start of core
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the contracts of the engine, the answer of core, the steps of an open request, the reports, the run record), Test strategy (the order of the disk for a `POST`, the skip, 2 errors, the stop, the logs), decisions 2, 3, 8; engine document: 3, 4, 10, 14; architecture: 3.4, 6.8, decisions 4, 72, 74, 75, 82
-- **Function:** An open run continues with its next node after a planned stop or a crash, and the application log does not name it as lost. Until task 3, a run in an open LOOP fails with `process-ended`, and each lost request that is not a `GET` fails its run. Until task 4, the longest downtime is the time in the workflows-run spec. The PR corrects architecture sections 3.4 and 6.8, CONTRIBUTING section 9.1, and these specs: workflows-run, workflows-request, and workflows-run-retry for a planned stop.
-- **Tests:** `SavedRunsTest`, `RunContinuationTest`, `FlowContinuationTest`, `ExecutionDataContinuationTest`, `OpenRequestTest`, `OpenRunsStopTest`, `LastStatesTest`, `RunPlacesTest` (unit); `RunRestartIntegrationTest`, `RunRestartStopIntegrationTest`, `RunShutdownIntegrationTest`, `RunCrashIntegrationTest`, `RunKilledProcessTest` (full application)
-- **Hand test:**
-  1. Make a workflow with 3 nodes. The test server answers the `GET` of node 2 after 60 seconds.
-  2. Start the workflow, stop core as planned during node 2, and start core.
-  3. Start the workflow again, kill the process of core during node 2, and start core.
-  4. Change node 2 to a `POST`, and do step 3 again.
-  5. Runs 1 and 2 complete with `restarts` 1, and node 1 executes 1 time. Run 3 shows `request-lost`.
-- **Size:** approximately 800 lines, above 700 lines, the reviewer decides. Without the skip, the answer of core or the open request, a request can go out 2 times.
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WRR-01, WRR-02, WRR-03, WRR-06. **Status:** done
 
 ## Task 3: feat(execution): continue a run inside a loop, a split or a retry
 - **Criteria:** WRR-01 for an open LOOP, WRR-02 for `retry`, `continue` and `split`, WRR-09 for the calculated values

@@ -119,9 +119,10 @@ final class DividedRequests {
 				failed.message());
 	}
 
-	/// A node keeps its failed requests after a stop, so it ends as failed and not as stopped.
+	/// A node keeps its failed requests after a stop, so it ends as failed and not as stopped. Not when the next process
+	/// continues the run.
 	private NodeResult stopped() {
-		return failed > 0 ? divided() : new NodeResult.Stopped(null, 0, counts());
+		return failed > 0 && !stop.leavesItsNodesOpen() ? divided() : new NodeResult.Stopped(null, 0, counts());
 	}
 
 	private NodeResult divided() {

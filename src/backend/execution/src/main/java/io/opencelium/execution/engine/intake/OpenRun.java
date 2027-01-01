@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.ReportedError;
@@ -44,8 +46,6 @@ final class OpenRun implements RunReports {
 
 	private final CountDownLatch lastReport = new CountDownLatch(1);
 
-	private boolean flowStarted;
-
 	private boolean ended;
 
 	OpenRun(RunReports reports) {
@@ -80,9 +80,9 @@ final class OpenRun implements RunReports {
 			if (interrupted || !clock.instant().isBefore(limit)) {
 				// After the limit, without a wait before it: the caller ends the open runs 1 after the other, and there
 				// can be some thousand.
-				endNow(run);
+				giveUp(run);
 			}
-			// Also after endNow, which does nothing while the thread of the run gives the report of the end.
+			// Also after giveUp, which does nothing while the thread of the run gives the report of the end.
 			interrupted |= waitWasInterrupted();
 		}
 		if (interrupted) {
@@ -104,28 +104,24 @@ final class OpenRun implements RunReports {
 		}
 	}
 
-	private void endNow(String run) {
-		RunEndReport end;
-		List<String> nodesWithoutAStart;
-		synchronized (this) {
-			end = endInAdvance;
-			nodesWithoutAStart = flowStarted ? List.of() : nodes;
-			if (!takeTheEnd()) {
-				return;
-			}
+	/** Without a report: the run stays open, and the next process continues it. */
+	private void giveUp(String run) {
+		if (!takeTheEnd()) {
+			return;
 		}
 		try {
-			FlowEnd withOpenNodes = stop.endWithOpenNodes();
-			end = new RunEndReport(run, withOpenNodes.state(), withOpenNodes.errors(), withOpenNodes.acceptedErrors(),
-					nodesWithoutAStart);
+			// Before the close of the key, so that a node that ends later saves nothing and reports no defect.
+			stop.endWithOpenNodes();
+			// Before the sign for the waiting caller, so that nobody who waits for the end finds an open key. The thread
+			// of the run can still wait for its request for a long time, and it needs no secret after it.
+			key.close();
 		}
 		catch (RuntimeException | Error failure) {
 			logTheFailure(run, failure);
 		}
-		// Before the report, so that nobody who waits for the end finds an open key. The thread of the run can still
-		// wait for its request for a long time, and it needs no secret after it.
-		key.close();
-		giveTheEnd(run, end);
+		finally {
+			lastReport.countDown();
+		}
 	}
 
 	void endBeforeTheFlow(String run, List<ReportedError> errors) {
@@ -185,19 +181,18 @@ final class OpenRun implements RunReports {
 
 	/** Keeps the lock during the report, so that the end of the process never ends the run at the same time. */
 	@Override
-	public synchronized void runStarted(String run, List<String> nodes) {
+	public synchronized void runStarted(String run, List<String> nodes, @Nullable Instant at) {
 		if (!ended) {
 			RunEndReport afterTheStart = failedWithTheInternalError(run, List.of());
-			flowStarted = true;
-			reports.runStarted(run, nodes);
+			reports.runStarted(run, nodes, at);
 			endInAdvance = afterTheStart;
 		}
 	}
 
 	@Override
-	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
+	public void nodeStarted(String run, String alias, CurrentRounds rounds, @Nullable Instant at) {
 		if (!hasEnded()) {
-			reports.nodeStarted(run, alias, rounds);
+			reports.nodeStarted(run, alias, rounds, at);
 		}
 	}
 
@@ -216,9 +211,9 @@ final class OpenRun implements RunReports {
 	}
 
 	@Override
-	public void nodeEnded(NodeEndReport end) {
+	public void nodeEnded(NodeEndReport end, @Nullable Instant at) {
 		if (!hasEnded()) {
-			reports.nodeEnded(end);
+			reports.nodeEnded(end, at);
 		}
 	}
 
@@ -228,7 +223,10 @@ final class OpenRun implements RunReports {
 			return;
 		}
 		try {
-			reports.runEnded(end);
+			// The next process continues the run, so it gets no end now.
+			if (!stop.leavesTheRunOpen()) {
+				reports.runEnded(end);
+			}
 		}
 		finally {
 			lastReport.countDown();

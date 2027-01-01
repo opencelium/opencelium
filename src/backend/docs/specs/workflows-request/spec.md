@@ -117,6 +117,7 @@ An error of 1 element of an element form also has `element` (workflows-run-split
 
 | Code | Case |
 |---|---|
+| `request-lost` | The process of the engine ended during the request, and the external system possibly did the work (workflows-run-restart spec). |
 | `too-many-pages` | The list has more pages than the limit. |
 | `repeated-page` | A next value occurs 2 times. |
 | `next-address` | The next URL has another address than the first request. |

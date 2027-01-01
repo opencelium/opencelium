@@ -719,16 +719,17 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 - **The end of a round.** The engine deletes the values that only the nodes of this round read. The states stay until the end of the run.
 - **Encrypted.** The engine encrypts with the key of the run. The other fields are readable, and they hold no body and no secret.
 - **Only for the process.** 1 process opens the working file, and a second process gets an error. Only the system user of the process can read it.
-- **Speed.** 1 thread writes the steps of all runs, and it joins the steps that wait into 1 write. The engine forces the data to the disk only at the 3 moments below.
+- **Speed.** 1 thread writes the steps of all runs, and it joins the steps that wait into 1 write. The engine forces the data to the disk only at the 4 moments below.
 - **The end.** The engine deletes and overwrites the data of a run when the run ended and the transport confirmed its last report. Core confirms a report only after the write of its state to the database.
 
-**The 3 moments that wait for the disk:**
+**The 4 moments that wait for the disk:**
 
 1. After the engine saved a job message. Thus a run also continues after a power failure in its first seconds.
-2. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host.
-3. Before a block of reports goes out.
+2. Before the report of the start of the flow goes to core. Thus the run record never shows a start that the working file does not have.
+3. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host.
+4. Before a block of reports goes out.
 
-A power failure can remove only the steps after the last of these 3 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
+A power failure can remove only the steps after the last of these 4 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
 
 **A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. The engine gives core the state of each step again, with its time. Thus the run record gets each state that it does not have. A run continues only in the process that has its working file, and only if core permits it. In the monolith, core reads the run record itself. A worker asks core ([section 2](#2-the-job-message)). In the 2 cases, the run record must show an open run without a stop.
 

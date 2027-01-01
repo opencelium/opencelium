@@ -43,7 +43,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		String startedByKind, @Nullable String startedByUsername, @Nullable StoredSchedule startedBySchedule,
 		@Nullable StoredWebhook startedByWebhook, @Nullable String senderId, String state, Instant requestedAt,
 		Instant startBefore, Instant turnAt, String reservedWorkflow, Integer reservedPlace, Instant startedAt,
-		Instant signOfLife, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes,
+		Instant signOfLife, Instant endedAt, StoredStop stop, @Nullable Integer restarts, Map<String, StoredNode> nodes,
 		List<StoredError> errors) implements TenantDocument {
 
 	static final String COLLECTION = "runs";
@@ -85,6 +85,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String ENDED_AT = "endedAt";
 
 	static final String STOP = "stop";
+
+	static final String RESTARTS = "restarts";
 
 	static final String NODES = "nodes";
 

@@ -2,10 +2,13 @@ package io.opencelium.execution.testsupport.fixture;
 
 import java.nio.file.Path;
 import java.time.InstantSource;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -15,73 +18,145 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.execution.engine.ProcessStopReason;
+import io.opencelium.execution.engine.SavedRun;
+import io.opencelium.execution.engine.SavedRunAnswer;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.state.WorkingFile;
+import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fake.WatchedRequests;
 import io.opencelium.execution.transport.LocalTransport;
 
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// The engine of 1 process with real requests. The external system holds its answer to [#HELD_PATH] until the test lets the run
-/// end, so the run stays open there.
+/// The engine of 1 process with real requests. The external system holds its answer to [#HELD_PATH] until the test lets the
+/// run end, so the run stays open there. [#nextProcess] gives the engine after a restart: it has the same keys and the same
+/// external system, which holds no answer of it. The earlier engine must close last, because its held answer goes out then.
 public final class EngineWithAWorkingFile implements AutoCloseable {
 
 	public static final String HELD_PATH = "/held";
 
 	private static final long LONGEST_WAIT_SECONDS = 30;
 
-	private final SealedJobMessages core = new SealedJobMessages();
-
 	private final RecordedReports reports = new RecordedReports();
 
 	private final EvaluationThreads evaluations = new EvaluationThreads();
 
-	private final WatchedRequests requests = new WatchedRequests();
-
 	private final Map<String, Runnable> duringRequests = new ConcurrentHashMap<>();
+
+	private final List<String> received = new CopyOnWriteArrayList<>();
 
 	private final CountDownLatch heldRequest = new CountDownLatch(1);
 
 	private final CountDownLatch mayEnd = new CountDownLatch(1);
 
-	private final byte[] runKey = SealedJobMessages.newRunKey();
+	private final SealedJobMessages core;
+
+	private final byte[] runKey;
+
+	private final Optional<RunScriptEngine> scripts;
+
+	private final WatchedRequests requests;
+
+	private final WireMockServer externalSystem;
+
+	private final boolean isTheFirstProcess;
+
+	private final MovedClock clock;
 
 	private final WorkingFile workingFile;
 
-	private final WireMockServer externalSystem;
+	private final RunIntake intake;
 
 	private final JobMessageTransport transport;
 
 	private byte[] jobMessage;
 
 	public EngineWithAWorkingFile(Path dataDirectory) {
-		workingFile = WorkingFile.open(dataDirectory, Thread.ofPlatform().daemon().factory());
-		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().extensions(requests));
+		this(dataDirectory, Optional.empty());
+	}
+
+	public EngineWithAWorkingFile(Path dataDirectory, RunScriptEngine scripts) {
+		this(dataDirectory, Optional.of(scripts));
+	}
+
+	private EngineWithAWorkingFile(Path dataDirectory, Optional<RunScriptEngine> scripts) {
+		this.core = new SealedJobMessages();
+		this.runKey = SealedJobMessages.newRunKey();
+		this.scripts = scripts;
+		this.requests = new WatchedRequests();
+		this.externalSystem = new WireMockServer(
+				options().bindAddress("127.0.0.1").dynamicPort().extensions(requests));
+		this.isTheFirstProcess = true;
+		this.clock = new MovedClock(SealedJobMessages.AN_HOUR_BEFORE.instant());
 		externalSystem.start();
+		this.workingFile = open(dataDirectory);
+		this.intake = newIntake();
+		this.transport = new LocalTransport(intake);
+		watchTheRequests();
+	}
+
+	private EngineWithAWorkingFile(EngineWithAWorkingFile earlier, Path dataDirectory,
+			Optional<RunScriptEngine> scripts) {
+		this.core = earlier.core;
+		this.runKey = earlier.runKey;
+		this.scripts = scripts;
+		this.requests = earlier.requests;
+		this.externalSystem = earlier.externalSystem;
+		this.isTheFirstProcess = false;
+		this.clock = new MovedClock(earlier.clock.instant());
+		this.workingFile = open(dataDirectory);
+		this.intake = newIntake();
+		this.transport = new LocalTransport(intake);
+		mayEnd.countDown();
+		watchTheRequests();
+	}
+
+	private static WorkingFile open(Path dataDirectory) {
+		return WorkingFile.open(dataDirectory, Thread.ofPlatform().daemon().factory());
+	}
+
+	private RunIntake newIntake() {
+		return new RunIntake(new JobMessageOpen(core.keys()), workingFile, reports, clock,
+				new RunPreparation(NodeFixture.actionWith(evaluations), scripts),
+				new RunExecution(NodeFixture.actionWith(evaluations), evaluations, CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
+				Thread.ofVirtual().factory());
+	}
+
+	private void watchTheRequests() {
 		requests.during(request -> {
+			received.add(request);
+			String pathOfTheRequest = request.substring(request.indexOf(' ') + 1).split("\\?")[0];
 			duringRequests.forEach((path, work) -> {
-				if (request.endsWith(" " + path)) {
+				if (pathOfTheRequest.equals(path)) {
 					work.run();
 				}
 			});
-			if (request.endsWith(" " + HELD_PATH)) {
+			if (pathOfTheRequest.equals(HELD_PATH)) {
 				heldRequest.countDown();
 				await(mayEnd);
 			}
 		});
-		transport = new LocalTransport(new RunIntake(new JobMessageOpen(core.keys()), workingFile, reports,
-				SealedJobMessages.AN_HOUR_BEFORE, new RunPreparation(NodeFixture.actionWith(evaluations), Optional.empty()),
-				new RunExecution(NodeFixture.actionWith(evaluations), evaluations, CalculationFixture.calculation(),
-						new ConnectorCounts(System::nanoTime, InstantSource.system())),
-				Thread.ofVirtual().factory()));
+	}
+
+	/// The data directory has the files of the earlier process, for example [WorkingFileCopy#directory()] after a crash.
+	public EngineWithAWorkingFile nextProcess(Path dataDirectory) {
+		return new EngineWithAWorkingFile(this, dataDirectory, scripts);
+	}
+
+	public EngineWithAWorkingFile nextProcess(Path dataDirectory, RunScriptEngine scripts) {
+		return new EngineWithAWorkingFile(this, dataDirectory, Optional.of(scripts));
 	}
 
 	public WireMockServer externalSystem() {
@@ -106,6 +181,15 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 		return reports;
 	}
 
+	public MovedClock clock() {
+		return clock;
+	}
+
+	/// For example `GET /tickets`: each request that came since the start of this process and before the next one.
+	public List<String> requests() {
+		return List.copyOf(received);
+	}
+
 	/// The node of the request waits for the end of the work, so the run writes nothing during it.
 	public void duringTheRequestTo(String path, Runnable work) {
 		duringRequests.put(path, work);
@@ -125,10 +209,54 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 
 	/// Lets the held request go on. Returns when the engine reported the end of the run.
 	public RunEndReport letItEnd() {
+		letTheHeldRequestGoOn();
+		return awaitTheEnd();
+	}
+
+	/// Returns when [RecordedReports#steps()] has the line. The engine saves each step before its report.
+	public void awaitTheStep(String step) {
+		awaitThat(() -> step + ", after " + reports.steps() + reports.ended(), () -> reports.steps().contains(step));
+	}
+
+	public void letTheHeldRequestGoOn() {
 		mayEnd.countDown();
+	}
+
+	public RunEndReport awaitTheEnd() {
 		awaitThat(() -> "the end of the run, after " + reports.steps(), () -> !reports.ended().isEmpty());
 		assertEquals(1, reports.ended().size(), "the reports of the end");
 		return reports.ended().getFirst();
+	}
+
+	public List<SavedRun> savedRuns() {
+		return intake.savedRuns();
+	}
+
+	/// As core does at its start: it reads the list of the saved runs, and it gives 1 answer for each of them.
+	public void answerEachSavedRun(SavedRunAnswer answer) {
+		List<SavedRun> saved = intake.savedRuns();
+		assertFalse(saved.isEmpty(), "the file has a saved run");
+		saved.forEach(run -> answer(run.run(), answer));
+	}
+
+	public void answer(String run, SavedRunAnswer answer) {
+		intake.answer(run, answer);
+	}
+
+	/// Returns when the engine reported the end of the only saved run.
+	public RunEndReport continueToTheEnd() {
+		answerEachSavedRun(new SavedRunAnswer.Continue());
+		return awaitTheEnd();
+	}
+
+	public void stop(String run) {
+		intake.stop(run);
+	}
+
+	/// The planned stop. Its 30 seconds are over when the test moves [#clock()].
+	public RunningCall<Object> startThePlannedStop() {
+		return RunningCall.start(Executors
+			.callable(() -> intake.stopOpenRuns(_ -> true, ProcessStopReason.PROCESS_ENDED)));
 	}
 
 	/// As on a full disk: each later write of a run fails.
@@ -143,7 +271,9 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 	@Override
 	public void close() {
 		mayEnd.countDown();
-		externalSystem.stop();
+		if (isTheFirstProcess) {
+			externalSystem.stop();
+		}
 		evaluations.close();
 		workingFile.close();
 	}

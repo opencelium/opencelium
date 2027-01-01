@@ -102,6 +102,13 @@ public final class RequestMessages {
 		return cut(message, MAX_MESSAGE_CHARS - ofTheTries.length()) + ofTheTries;
 	}
 
+	/** For a request that was open when the process ended, and that is not safe to send again. */
+	public static String ofALostRequest(String alias) {
+		return cut("The process of OpenCelium ended while a request " + ofTheNode(alias)
+				+ " was open. The external system possibly did the work. Examine the external system before you start the"
+				+ " workflow again.");
+	}
+
 	public static String ofUnreadableResponse(String alias) {
 		return cut("The error conditions cannot read the response to the request " + ofTheNode(alias)
 				+ ", because it is above a limit. Examine the request in the workflow and the error conditions in the"

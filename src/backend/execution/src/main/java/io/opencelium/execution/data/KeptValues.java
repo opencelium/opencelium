@@ -107,6 +107,11 @@ final class KeptValues {
 		return stillRead;
 	}
 
+	/// A result that an earlier process of the run kept from this node in these rounds.
+	synchronized void restore(String alias, List<Integer> rounds, KeptValue kept) {
+		resultsOf(plan.readOf(kept.key()), alias, rounds).keep(kept.rounds(), kept.result());
+	}
+
 	synchronized void keepFromStart(Map<DataKey, KeptResult> results) {
 		results.forEach((key, result) -> run.resultsOf(plan.readOf(key)).keep(List.of(), result));
 	}

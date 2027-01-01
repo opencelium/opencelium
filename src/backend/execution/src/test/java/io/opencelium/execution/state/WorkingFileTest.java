@@ -66,26 +66,40 @@ class WorkingFileTest {
 
 	/// A crash leaves the files as they are at this moment.
 	@Test
-	void openLeavesNoByteOfTheRunsWhenAnEarlierProcessCrashed() {
+	void openKeepsTheDataOfTheRunsWhenAnEarlierProcessCrashed() {
 		try (WorkingFile crashed = WorkingFile.open(dataDirectory, THREADS)) {
 			crashed.saveRun(RUN, "acme", jobMessage);
 			DataDirectoryFiles.copy(dataDirectory, otherDirectory);
 		}
-		assertTrue(DataDirectoryFiles.hold(otherDirectory, RUN), "the run ID before the start");
 
 		try (WorkingFile _ = WorkingFile.open(otherDirectory, THREADS)) {
-			assertHoldsNothingOf(otherDirectory, RUN, jobMessage);
+			assertHoldsTheRun(otherDirectory, RUN, jobMessage);
 		}
 	}
 
 	@Test
-	void openLeavesNoByteOfTheRunsWhenAnEarlierProcessClosedTheFile() {
+	void openKeepsTheDataOfTheRunsWhenAnEarlierProcessClosedTheFile() {
 		try (WorkingFile earlier = WorkingFile.open(dataDirectory, THREADS)) {
 			earlier.saveRun(RUN, "acme", jobMessage);
 		}
 
 		try (WorkingFile _ = WorkingFile.open(dataDirectory, THREADS)) {
+			assertHoldsTheRun(dataDirectory, RUN, jobMessage);
+		}
+	}
+
+	@Test
+	void deleteRunLeavesNoByteOfTheRunWhenAnEarlierProcessSavedIt() {
+		try (WorkingFile earlier = WorkingFile.open(dataDirectory, THREADS)) {
+			earlier.saveRun(RUN, "acme", jobMessage);
+			earlier.saveRun(OTHER_RUN, "globex", otherJobMessage);
+		}
+
+		try (WorkingFile next = WorkingFile.open(dataDirectory, THREADS)) {
+			next.deleteRun(RUN);
+
 			assertHoldsNothingOf(dataDirectory, RUN, jobMessage);
+			assertHoldsTheRun(dataDirectory, OTHER_RUN, otherJobMessage);
 		}
 	}
 
@@ -154,9 +168,18 @@ class WorkingFileTest {
 		return DataDirectoryFiles.hold(dataDirectory, text);
 	}
 
-	/// The job message has 625 parts, and only some of them can be at the end of a page.
 	private void assertHoldsTheJobMessage(byte[] bytes) {
-		assertTrue(DataDirectoryFiles.partsIn(dataDirectory, bytes) > 600, "the bytes of the job message");
+		assertHoldsTheJobMessage(dataDirectory, bytes);
+	}
+
+	/// The job message has 625 parts, and only some of them can be at the end of a page.
+	private static void assertHoldsTheJobMessage(Path directory, byte[] bytes) {
+		assertTrue(DataDirectoryFiles.partsIn(directory, bytes) > 600, "the bytes of the job message");
+	}
+
+	private static void assertHoldsTheRun(Path directory, String run, byte[] jobMessage) {
+		assertTrue(DataDirectoryFiles.hold(directory, run), "the run ID");
+		assertHoldsTheJobMessage(directory, jobMessage);
 	}
 
 	private static void assertHoldsNothingOf(Path directory, String run, byte[] jobMessage) {

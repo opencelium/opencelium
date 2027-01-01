@@ -129,7 +129,7 @@ class RunCheckIntegrationTest {
 		RunAssertions.assertFailed(run, RunAssertions.NO_CONNECTOR_IS_USABLE);
 		assertThat(run)
 			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "startedAt",
-					"endedAt", "stop", "nodes", "errors")
+					"endedAt", "stop", "restarts", "nodes", "errors")
 			.containsEntry("startedAt", null)
 			.containsEntry("nodes", null)
 			.containsEntry("workflow", Map.of("key", key, "name", "Sync tickets to CMDB", "revision", 1))

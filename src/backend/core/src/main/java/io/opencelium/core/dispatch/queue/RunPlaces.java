@@ -9,7 +9,7 @@ import io.opencelium.core.dispatch.shared.RunLimitSettings;
 import io.opencelium.core.settings.SettingReader;
 
 @Component
-final class RunPlaces {
+public final class RunPlaces {
 
 	private final SettingReader settings;
 
@@ -33,12 +33,17 @@ final class RunPlaces {
 		}
 	}
 
+	/** A run that continues gets its place also above the number: it is open already. */
+	public synchronized void takeForASavedRun(String run) {
+		open.add(run);
+	}
+
 	/** No caller holds the lock during this read: the end of a run must not wait for the database. */
 	private int readTheNumber() {
 		return settings.integer(RunLimitSettings.MAX_PARALLEL);
 	}
 
-	synchronized void giveBack(String run) {
+	public synchronized void giveBack(String run) {
 		open.remove(run);
 	}
 

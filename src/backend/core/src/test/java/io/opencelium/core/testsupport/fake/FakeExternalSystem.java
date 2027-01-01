@@ -2,7 +2,9 @@ package io.opencelium.core.testsupport.fake;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -14,6 +16,8 @@ import com.github.tomakehurst.wiremock.extension.Parameters;
 import com.github.tomakehurst.wiremock.extension.ServeEventListener;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 
 /**
@@ -74,6 +78,19 @@ public final class FakeExternalSystem implements AutoCloseable {
 		hold.release(path);
 	}
 
+	/**
+	 * Holds no later answer of the path. The answers that are held now stay held until {@link #release()}, so the process that
+	 * waits for one of them does not go on, while the next process gets its answer.
+	 */
+	public void holdNoLaterAnswerTo(String path) {
+		hold.keep(path);
+	}
+
+	/** The number of the requests with the path, which has no query, since the last reset of the server. */
+	public int numberOfRequestsTo(String path) {
+		return server.findAll(anyRequestedFor(urlPathEqualTo(path))).size();
+	}
+
 	/** Sends each held answer and holds no answer after it. Without a hold, nothing changes. */
 	public void release() {
 		hold.release();
@@ -120,6 +137,8 @@ public final class FakeExternalSystem implements AutoCloseable {
 
 		private final Map<String, CountDownLatch> latches = new ConcurrentHashMap<>();
 
+		private final Queue<CountDownLatch> kept = new ConcurrentLinkedQueue<>();
+
 		void arm() {
 			latch.set(new CountDownLatch(1));
 		}
@@ -141,6 +160,16 @@ public final class FakeExternalSystem implements AutoCloseable {
 				held.countDown();
 			}
 			List.copyOf(latches.keySet()).forEach(this::release);
+			for (CountDownLatch latch = kept.poll(); latch != null; latch = kept.poll()) {
+				latch.countDown();
+			}
+		}
+
+		void keep(String path) {
+			CountDownLatch held = latches.remove(path);
+			if (held != null) {
+				kept.add(held);
+			}
 		}
 
 		@Override

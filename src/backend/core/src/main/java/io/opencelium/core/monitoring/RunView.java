@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 
 public record RunView(String run, WorkflowOfRun workflow, StartedBy startedBy, Instant requestedAt,
-		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, StopRequest stop,
+		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, StopRequest stop, int restarts,
 		Map<String, RunNode> nodes, List<RunError> errors) {
 
 	public RunView {

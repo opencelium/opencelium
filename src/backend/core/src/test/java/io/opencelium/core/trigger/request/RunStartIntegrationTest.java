@@ -143,7 +143,7 @@ class RunStartIntegrationTest {
 		assertThat(start).hasStatus(HttpStatus.CREATED).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(WorkflowRequests.fieldsOf(start))
 			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "startedAt",
-					"endedAt", "stop", "nodes", "errors")
+					"endedAt", "stop", "restarts", "nodes", "errors")
 			.containsEntry("workflow", workflowWithoutARevision(key, "Sync tickets to CMDB"))
 			.containsEntry("startedBy", startedBy(owner))
 			.containsEntry("requestedAt", "2030-01-02T02:00:00Z")
@@ -153,6 +153,7 @@ class RunStartIntegrationTest {
 			.containsEntry("nodes", null)
 			.containsEntry("endedAt", null)
 			.containsEntry("stop", null)
+			.containsEntry("restarts", 0)
 			.containsEntry("errors", List.of());
 		assertThat(RunRequests.runOf(start)).as("the run ID").matches("[a-z0-9]{25,}");
 	}
