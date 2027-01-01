@@ -31,7 +31,8 @@ public record CheckResponse(
 			@JsonInclude(JsonInclude.Include.NON_NULL) String alias,
 			@Schema(description = "The JSON Pointer (RFC 6901) of the incorrect part in the body, for example"
 					+ " /draft/nodes/createCI_1/connector. For a missing field, the JSON Pointer that the field would"
-					+ " have.") String path,
+					+ " have. For stop-script and part-removed, it is a path in the converted template file, and for a"
+					+ " removed part the path that the part would have.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
 					+ " control-character, invalid-value, above-admin-limit, invalid-alias, invalid-input-name,"
 					+ " script-outside-limits, script-syntax, script-service-missing, script-not-permitted, unknown-marker,"
@@ -47,7 +48,9 @@ public record CheckResponse(
 					+ " secret-read-by-reference, credential-not-secret, content-type-mismatch, retry-not-safe,"
 					+ " split-list-place, split-body-format, split-element-form, split-source-list, block-empty,"
 					+ " invalid-place-name, place-repeated, unknown-connector, unknown-place, place-without-connector,"
-					+ " place-without-node or possible-credential. The code possible-credential is a warning only of a workflow"
+					+ " place-without-node, possible-credential, stop-script or part-removed. The codes stop-script and"
+					+ " part-removed are warnings only of the upload of an old template file: core put a stop script at a"
+					+ " part, or removed a part. The code possible-credential is a warning only of a workflow"
 					+ " template and of the direct download of a template file. The codes place-repeated and unknown-connector"
 					+ " come only from the make of a workflow template and from the direct download of a template file, and the"
 					+ " code invalid-place-name also from the upload of a template file. The code place-without-connector"

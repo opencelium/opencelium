@@ -11,12 +11,11 @@ import java.util.stream.Stream;
 
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.core.workflow.ConnectorUse;
+import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 
 /// The name of the place of each connector of a draft, in the order of the first node of each connector.
 record ConnectorPlaces(Map<String, String> namesByConnectorKey) {
-
-	private static final String NAME_WITHOUT_A_CHOICE = "connector_";
 
 	ConnectorPlaces {
 		namesByConnectorKey = Collections.unmodifiableMap(new LinkedHashMap<>(namesByConnectorKey));
@@ -39,10 +38,10 @@ record ConnectorPlaces(Map<String, String> namesByConnectorKey) {
 			}
 			String name = givenNames.get(key);
 			if (name == null) {
-				while (givenValues.contains(NAME_WITHOUT_A_CHOICE + number)) {
+				while (givenValues.contains(TemplateBodyRules.PLACE_NAME_WITHOUT_A_CHOICE + number)) {
 					number++;
 				}
-				name = NAME_WITHOUT_A_CHOICE + number++;
+				name = TemplateBodyRules.PLACE_NAME_WITHOUT_A_CHOICE + number++;
 			}
 			names.put(key, name);
 		}

@@ -33,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.tenant.TenantId;
@@ -43,11 +44,14 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.share.ShareService;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
+import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.facts.GlobalVariableFacts;
 import io.opencelium.core.workflow.TriggersOfWorkflows;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -205,6 +209,50 @@ class WorkflowTemplateControllerTest {
 				"invalid-delete-request");
 		LoginRequests.assertProblem(deleteList(MediaType.APPLICATION_JSON, largest + " "),
 				HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
+	}
+
+	@Test
+	void uploadGivesTheCodeOfEachRefusalWhenTheOldFileHasAnOldVersionOrAnIncorrectIndex() {
+		ObjectNode withAnOldVersion = OldTemplateFiles.correct().put("version", "4.3");
+		ObjectNode withAnIncorrectIndex = OldTemplateFiles.withSteps(OldTemplateFiles.method("0", "tickets.read"),
+				OldTemplateFiles.method("1_0", "tickets.make"));
+
+		MvcTestResult oldVersion = upload(withAnOldVersion);
+		MvcTestResult incorrectIndex = upload(withAnIncorrectIndex);
+
+		LoginRequests.assertProblem(oldVersion, HttpStatus.BAD_REQUEST, "unknown-template-format");
+		assertThat(WorkflowRequests.fieldsOf(oldVersion)).doesNotContainKey("index");
+		LoginRequests.assertProblem(incorrectIndex, HttpStatus.BAD_REQUEST, "invalid-old-template");
+		assertThat(WorkflowRequests.fieldsOf(incorrectIndex)).containsEntry("index", "1_0")
+			.hasEntrySatisfying("detail", detail -> assertThat((String) detail).isNotBlank());
+	}
+
+	@Test
+	void uploadGivesNullInTheFieldIndexWhenAStepOfTheOldFileHasNoIndex() {
+		ObjectNode withoutAnIndex = OldTemplateFiles.method("0", "tickets.read");
+		withoutAnIndex.remove("index");
+
+		MvcTestResult upload = upload(OldTemplateFiles.withSteps(withoutAnIndex));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "invalid-old-template");
+		assertThat(WorkflowRequests.fieldsOf(upload)).containsEntry("index", null);
+	}
+
+	@Test
+	void uploadCutsTheIndexTo100CharactersWhenTheOldFileHasALongerOne() {
+		MvcTestResult upload = upload(
+				OldTemplateFiles.withSteps(OldTemplateFiles.method("x".repeat(101), "tickets.read")));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "invalid-old-template");
+		assertThat(WorkflowRequests.fieldsOf(upload)).containsEntry("index", "x".repeat(100));
+	}
+
+	private MvcTestResult upload(ObjectNode file) {
+		return mvc.post()
+			.uri(WorkflowTemplateRequests.UPLOAD_PATH)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(file.toString().getBytes(StandardCharsets.UTF_8))
+			.exchange();
 	}
 
 	private MvcTestResult change(@Nullable String ifMatch, MediaType mediaType, String body) {

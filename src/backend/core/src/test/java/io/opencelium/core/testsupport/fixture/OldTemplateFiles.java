@@ -1,0 +1,141 @@
+package io.opencelium.core.testsupport.fixture;
+
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/// Old template files with invented names and values. In OpenCelium 5, 1 container holds each step, and each method
+/// names its connector. In OpenCelium 4, the steps are in the containers of 2 connectors, and a method names none.
+public final class OldTemplateFiles {
+
+	public static final String NAME = "Tickets to CMDB";
+
+	public static final String DESCRIPTION = "Makes a CI for each open ticket.";
+
+	public static final int DESK = 7;
+
+	public static final int CMDB = 9;
+
+	/// The container of OpenCelium 5 is no connector.
+	private static final int NO_CONNECTOR = -1;
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private OldTemplateFiles() {
+	}
+
+	public static ObjectNode correct() {
+		return withSteps(method("0", "tickets.read"), condition("1"), cmdbMethod("1_0", "cmdb.objects.create"),
+				loop("2"), method("2_0", "tickets.read"), httpRequest("2_1", "notify"));
+	}
+
+	public static ObjectNode withSteps(ObjectNode... steps) {
+		ObjectNode file = file("5.3.1", container(NO_CONNECTOR, null, steps));
+		((ObjectNode) file.get("connection")).putNull("toConnector");
+		return file;
+	}
+
+	public static ObjectNode withFromAndTo(ObjectNode from, ObjectNode to) {
+		ObjectNode file = file("4.8", from);
+		((ObjectNode) file.get("connection")).set("toConnector", to);
+		return file;
+	}
+
+	public static ObjectNode container(int connectorId, @Nullable String invoker, ObjectNode... steps) {
+		ObjectNode container = connector(connectorId);
+		if (invoker == null) {
+			container.putNull("invoker");
+		}
+		else {
+			container.putObject("invoker").put("name", invoker);
+		}
+		ArrayNode methods = container.putArray("methods");
+		ArrayNode operators = container.putArray("operators");
+		for (ObjectNode step : steps) {
+			(step.has("type") ? operators : methods).add(step);
+		}
+		return container;
+	}
+
+	public static ObjectNode method(String index, String name) {
+		return methodWith(index, name, "CONNECTOR", "{url}/tickets", connectorOfAMethod(DESK, "Service Desk"));
+	}
+
+	public static ObjectNode cmdbMethod(String index, String name) {
+		return methodWith(index, name, "CONNECTOR", "{url}/objects", connectorOfAMethod(CMDB, "CMDB"));
+	}
+
+	public static ObjectNode httpRequest(String index, String name) {
+		return methodWith(index, name, "HTTP_REQUEST", "https://api.example.com/messages", null);
+	}
+
+	public static ObjectNode webhook(String index, String name) {
+		return methodWith(index, name, "WEBHOOK", "https://api.example.com/webhooks/4711", null);
+	}
+
+	/// Its connector is the one of its container.
+	public static ObjectNode methodOfOpenCelium4(String index, String name) {
+		ObjectNode method = method(index, name);
+		method.remove("connector");
+		method.remove("methodType");
+		return method;
+	}
+
+	public static ObjectNode condition(String index) {
+		return object("""
+				{ "index": "%s", "type": "if", "dataAggregator": 0,
+				  "expression": "#FFCFB5.(response).body.$.state = 'open'" }
+				""".formatted(index));
+	}
+
+	public static ObjectNode loop(String index) {
+		return object("""
+				{ "index": "%s", "type": "loop", "iterator": "i", "dataAggregator": 0,
+				  "expression": "for #FFCFB5.(response).body.$.result[]" }
+				""".formatted(index));
+	}
+
+	private static ObjectNode file(String version, ObjectNode fromConnector) {
+		ObjectNode file = object("""
+				{ "templateId": "5f2c", "name": "%s", "description": "%s", "version": "%s", "link": "/template/5f2c",
+				  "license": "free",
+				  "connection": { "connectionId": 42, "title": "Title of the connection", "description": "Old text",
+				    "fieldBinding": [],
+				    "ui": { "flowcharts": [ { "flowId": "0", "x": 80, "y": 120 } ] } } }
+				""".formatted(NAME, DESCRIPTION, version));
+		((ObjectNode) file.get("connection")).set("fromConnector", fromConnector);
+		return file;
+	}
+
+	private static ObjectNode connector(int connectorId) {
+		return JSON.createObjectNode().put("connectorId", connectorId).put("title", "Old title");
+	}
+
+	/// Its invoker is a text, and the invoker of a container is an object.
+	private static ObjectNode connectorOfAMethod(int connectorId, String invoker) {
+		return connector(connectorId).put("invoker", invoker);
+	}
+
+	private static ObjectNode methodWith(String index, String name, String type, String endpoint,
+			@Nullable ObjectNode connector) {
+		ObjectNode method = object("""
+				{ "index": "%s", "name": "%s", "color": "#%06X", "label": null, "methodType": "%s",
+				  "dataAggregator": null,
+				  "request": { "method": "GET", "endpoint": "%s", "header": { "Accept": "application/json" },
+				    "body": { "type": "object", "format": "json", "data": "raw", "fields": { "limit": 50 } } },
+				  "response": {
+				    "success": { "status": "200", "header": { "Server": "sample" },
+				      "body": { "type": "object", "format": "json", "data": "raw", "fields": { "id": "4711" } } },
+				    "fail": { "status": "500", "header": {},
+				      "body": { "type": "object", "format": "json", "data": "raw", "fields": {} } } } }
+				""".formatted(index, name, (index + name).hashCode() & 0xFFFFFF, type, endpoint));
+		method.set("connector", connector);
+		return method;
+	}
+
+	private static ObjectNode object(String json) {
+		return (ObjectNode) JSON.readTree(json);
+	}
+
+}

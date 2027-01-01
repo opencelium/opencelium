@@ -1,0 +1,37 @@
+package io.opencelium.core.workflow.legacy;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import io.opencelium.common.workflow.Alias;
+
+final class Aliases {
+
+	private final Set<String> taken = new HashSet<>();
+
+	/// The next number of each stem, for each number of digits. A counter for each base is not enough: long bases that
+	/// differ only after the cut share their aliases, and the tries would grow with the square of their count.
+	private final Map<String, Long> nextNumbers = new HashMap<>();
+
+	String claim(String base) {
+		long first = 1;
+		for (int digits = 1;; digits++) {
+			long last = first * 10 - 1;
+			String stem = base.substring(0, Math.min(base.length(), Alias.MAX_LENGTH - 1 - digits));
+			// A base has no space, so 2 numbers of digits never share a counter.
+			String counter = stem + " " + digits;
+			for (long number = nextNumbers.getOrDefault(counter, first); number <= last; number++) {
+				String alias = stem + "_" + number;
+				if (taken.add(alias)) {
+					nextNumbers.put(counter, number + 1);
+					return alias;
+				}
+			}
+			nextNumbers.put(counter, last + 1);
+			first = last + 1;
+		}
+	}
+
+}

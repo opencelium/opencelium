@@ -205,7 +205,13 @@ public enum CheckCode {
 			+ " a parameter in the query of the URL, is a name of a credential, and its value is typed or holds a typed"
 			+ " value. A template file can go to other persons. A reference to a global variable keeps the value out of it."
 			+ " Only a header of a request node can refer to a secret global variable. Each OpenCelium user with access to"
-			+ " another global variable can read its value.");
+			+ " another global variable can read its value."),
+
+	STOP_SCRIPT("stop-script", "The conversion of the old template file put a stop script here. A run stops there with"
+			+ " an error. Replace the script."),
+
+	PART_REMOVED("part-removed", "The conversion of the old template file removed this part, because a workflow has no"
+			+ " equal part.");
 
 	private final String code;
 

@@ -51,7 +51,7 @@ final class NodeRules {
 
 	static final String SPLIT = "split";
 
-	private static final int NAME_MAX_LENGTH = 100;
+	static final int NAME_MAX_LENGTH = 100;
 
 	private static final int MIN_CONCURRENCY = 1;
 

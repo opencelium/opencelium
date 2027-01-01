@@ -5,6 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.core.workflow.rules.ConversionWarnings;
 import io.opencelium.core.workflow.shared.CheckResponse;
 
 /// `owner` is the username of the owner, or `null` when the owner does not exist any more.
@@ -15,6 +16,11 @@ record TemplateView(String key, String name, @Nullable String description, @Null
 	TemplateView {
 		globalVariables = List.copyOf(globalVariables);
 		warnings = List.copyOf(warnings);
+	}
+
+	TemplateView withConversionWarnings(List<CheckResponse.Entry> conversionWarnings) {
+		return new TemplateView(key, name, description, owner, access, content, globalVariables,
+				ConversionWarnings.before(conversionWarnings, warnings), revision);
 	}
 
 	/// Without the name, the description and the owner: a log line can show the text of a record.

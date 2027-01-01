@@ -16,10 +16,8 @@ record TemplateFile(String name, @Nullable String description, TemplateContent c
 
 	static final int MAX_BYTES = 10 * 1024 * 1024;
 
-	private static final int KNOWN_FORMAT = 1;
-
 	static boolean hasKnownFormat(WorkflowBody body) {
-		return Integer.valueOf(KNOWN_FORMAT).equals(body.fields().get(TemplateFileRules.FORMAT));
+		return Integer.valueOf(TemplateFileRules.KNOWN_FORMAT).equals(body.fields().get(TemplateFileRules.FORMAT));
 	}
 
 	/// Only for a body without an error of `TemplateFileRules`.
@@ -40,7 +38,7 @@ record TemplateFile(String name, @Nullable String description, TemplateContent c
 			.forEach((place, invoker) -> places.put(place,
 					Collections.singletonMap(TemplateFileRules.INVOKER, invoker)));
 		Map<String, Object> fields = new LinkedHashMap<>();
-		fields.put(TemplateFileRules.FORMAT, KNOWN_FORMAT);
+		fields.put(TemplateFileRules.FORMAT, TemplateFileRules.KNOWN_FORMAT);
 		fields.put(WorkflowRules.NAME, name);
 		fields.put(WorkflowRules.DESCRIPTION, description);
 		fields.put(TemplateBodyRules.CONNECTORS, places);

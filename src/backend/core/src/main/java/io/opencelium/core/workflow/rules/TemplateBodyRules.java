@@ -18,6 +18,9 @@ public final class TemplateBodyRules {
 
 	public static final String ACCEPT_WARNINGS = "acceptWarnings";
 
+	/// A place without a chosen name gets this text and the lowest free number.
+	public static final String PLACE_NAME_WITHOUT_A_CHOICE = "connector_";
+
 	static final FieldTable NAMES = FieldTable.of(necessary(WorkflowRules.NAME, WorkflowRules::name),
 			optional(WorkflowRules.DESCRIPTION, WorkflowRules::description));
 

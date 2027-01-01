@@ -32,7 +32,9 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 		@Schema(description = "A warning possible-credential for each header, query parameter, field of a body and input"
 				+ " of a script, and for each field in their values, that has the name of a credential and a typed value. A"
 				+ " typed value counts only for the nearest such name above it. A query in the url gives 1 warning for the"
-				+ " field url.") List<CheckResponse.Entry> warnings) {
+				+ " field url. Before them, the response of an upload of an old template file has the conversion warnings"
+				+ " stop-script and part-removed, 100 warnings or less together. Core does not keep the conversion"
+				+ " warnings, so a read does not have them.") List<CheckResponse.Entry> warnings) {
 
 	static ResponseEntity<WorkflowTemplateResponse> of(HttpStatus status, TemplateView template) {
 		return ResponseEntity.status(status)

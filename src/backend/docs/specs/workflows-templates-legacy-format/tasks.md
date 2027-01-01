@@ -8,19 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 After each task, a part that only a later task converts has a stop script. Thus no task gives a workflow that sends an incorrect value.
 
 ## Task 1: feat(core): convert the steps of an old template file
-- **Criteria:** WTL-01, WTL-02 without WTL-02.3, WTL-03 for a step without an equal part, WTL-05
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Test strategy (WTL-01, WTL-02, WTL-03, WTL-05, the code of a stop script, an incorrect form), Risks, Definition of done, decision 1; architecture: 3.4, 6.9, decisions 19, 23, 36, 43, 44, 62
-- **Function:** The upload takes an old template file and gives a workflow template with its steps, their order and the connector places. Until task 2, a stop script stands before each `operation` and `request` node, and the node has no request values. The PR corrects architecture section 3.4.
-- **Tests:** `OldOperationNamesTest`, `OldStepsTest`, `OldTemplateConversionTest`, `StopScriptTest`, `FeatureBoundariesTest` (unit); `WorkflowTemplateControllerTest` (slice); `LegacyTemplateUploadIntegrationTest`, `LegacyTemplateRunIntegrationTest`, `LegacyTemplateLogTest` (full application)
-- **Hand test:**
-  1. Upload an old template file of OpenCelium 5 that has an IF and a LOOP.
-  2. Read the new workflow template, and compare its steps with the old file.
-  3. Make a workflow from it, and start the workflow.
-  4. Upload the old file again with another name and with 1 index 2 times.
-  5. Step 1 gives 201 and warnings. The run stops at the first stop script. Step 4 gives `invalid-old-template` with the index.
-- **Size:** approximately 700 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** WTL-01, WTL-02 without WTL-02.3, WTL-03 for a step without an equal part, WTL-05. **Status:** done
 
 ## Task 2: feat(core): convert the requests of an old template file
 - **Criteria:** WTL-02.3, WTL-03 for a part that a save refuses, WTL-04, WTL-06

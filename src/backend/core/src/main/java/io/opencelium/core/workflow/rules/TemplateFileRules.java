@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.rules;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -17,6 +18,8 @@ public final class TemplateFileRules {
 	public static final String FORMAT = "format";
 
 	public static final String INVOKER = "invoker";
+
+	public static final int KNOWN_FORMAT = 1;
 
 	private static final FieldTable PLACE = FieldTable.of(necessary(INVOKER, TemplateFileRules::invokerName));
 
@@ -37,6 +40,13 @@ public final class TemplateFileRules {
 		List<String> globalVariables = draft.isObject() ? TemplateDraftRules.examine(draft, scriptEngine, findings)
 				: List.of();
 		return TemplateDraftRules.withoutWarnings(findings, globalVariables);
+	}
+
+	/// For the converter of an old template file, which leaves out each name that an upload refuses.
+	public static boolean isInvokerName(String name) {
+		Findings findings = new Findings(_ -> false, Set.of());
+		invokerName(JsonPart.of(new WorkflowBody(Map.of(INVOKER, name))).at(INVOKER), findings);
+		return findings.toResult(List.of()).errors().isEmpty();
 	}
 
 	private static void places(JsonPart places, Findings errors) {

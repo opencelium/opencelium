@@ -46,6 +46,12 @@ public final class WorkflowRules {
 
 	public static final int NAME_MAX_LENGTH = 100;
 
+	public static final int NODE_NAME_MAX_LENGTH = NodeRules.NAME_MAX_LENGTH;
+
+	public static final int ORDER_MAX_LEVELS = OrderRules.MAX_LEVELS;
+
+	public static final int CODE_MAX_CHARACTERS = ScriptCodeRules.MAX_CHARACTERS;
+
 	private static final int NAME_MIN_LENGTH = 1;
 
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;

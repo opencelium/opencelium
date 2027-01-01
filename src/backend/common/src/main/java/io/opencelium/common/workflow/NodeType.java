@@ -23,6 +23,10 @@ public enum NodeType {
 		this.text = text;
 	}
 
+	public String text() {
+		return text;
+	}
+
 	public static Optional<NodeType> of(String text) {
 		for (NodeType type : values()) {
 			if (type.text.equals(text)) {

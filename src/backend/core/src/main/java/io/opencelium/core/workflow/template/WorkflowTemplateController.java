@@ -46,6 +46,7 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.config.DownloadFileNames;
 import io.opencelium.core.config.IfMatch;
+import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.BodyResult;
 import io.opencelium.core.workflow.shared.CheckResponse;
@@ -189,10 +190,19 @@ class WorkflowTemplateController {
 					+ " examines the field format first. Then it examines the other fields, and the draft with the rules of a"
 					+ " save that need no connector and no global variable. A connector of a node must be a place of the field"
 					+ " connectors, and each place needs a node. A refused request keeps nothing. The response has a warning"
-					+ " for each name of a credential with a typed value. Core adds no number to a name in use. A sender"
+					+ " for each name of a credential with a typed value. Core adds no number to a name in use. The body can"
+					+ " also be an old template file of OpenCelium 4.4 or later: a JSON object with the field connection and"
+					+ " without the field format. Core makes a template file from it in memory, examines that file with the"
+					+ " rules above, and does not keep the old file. The paths of the errors are paths in that template"
+					+ " file. A step that has no equal part in a workflow becomes a stop script: a script that stops a run"
+					+ " with an error. The operation nodes and request nodes of that file have no header, no query and no"
+					+ " body, and a stop script stands before each one. The response has the conversion warnings first:"
+					+ " stop-script for"
+					+ " each stop script, and part-removed for each part that core removed. Core does not keep them. A sender"
 					+ " that was deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-					description = "The template file, at most " + TemplateFile.MAX_BYTES + " bytes.",
+					description = "The template file or the old template file, at most " + TemplateFile.MAX_BYTES
+							+ " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = TemplateFileForm.class))))
 	@ApiResponse(responseCode = "201", description = "The read form of the new workflow template. The header ETag is its"
@@ -200,11 +210,16 @@ class WorkflowTemplateController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = WorkflowTemplateResponse.class)))
 	@ApiResponse(responseCode = "400", description = "unknown-template-format: the field format of the template file is"
-			+ " not the number 1, or the file does not have the field. invalid-workflow-template: the template file has an"
-			+ " error. The field errors names each error with its path. invalid-workflow-body: the body is not exactly 1"
-			+ " JSON object, or " + WorkflowError.READER_REFUSAL_TEXT,
+			+ " not the number 1, or the file does not have the field. Or an old template file has no version 4.4 or"
+			+ " later. invalid-old-template: the steps of an old template file give no order. An index is missing or"
+			+ " incorrect, occurs 2 times, or has no IF or LOOP above it. Or the order has more than "
+			+ WorkflowRules.ORDER_MAX_LEVELS + " levels. Or the field connection, a connector in it, a list of steps or a"
+			+ " step has an incorrect JSON type. The field index has the index of the step. invalid-workflow-template:"
+			+ " the template file has an error. The field errors"
+			+ " names each error with its path. invalid-workflow-body: the body is not exactly 1 JSON object, or "
+			+ WorkflowError.READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
-					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
+					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class, OldTemplateProblem.class })))
 	@ApiResponse(responseCode = "409", description = "workflow-template-name-in-use: the OpenCelium user has a workflow"
 			+ " template with the name. The comparison is not case-sensitive.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body, or the template file of the workflow"
@@ -528,6 +543,8 @@ class WorkflowTemplateController {
 	private static ResponseEntity<?> responseOf(TemplateUploadResult result) {
 		return switch (result) {
 			case TemplateUploadResult.UnknownFormat _ -> WorkflowError.UNKNOWN_TEMPLATE_FORMAT.response();
+			case TemplateUploadResult.InvalidOldTemplate invalid ->
+				WorkflowError.INVALID_OLD_TEMPLATE.responseWithIndex(invalid.index());
 			case TemplateMakeResult made -> responseOf(made);
 		};
 	}
@@ -580,6 +597,12 @@ class WorkflowTemplateController {
 			case MakeResult.TooLarge _ -> WorkflowError.BODY_TOO_LARGE.response();
 			case MakeResult.NameInUse _ -> WorkflowError.NAME_IN_USE.response();
 		};
+	}
+
+	@Schema(name = "OldTemplateProblem", description = "The more field of the error invalid-old-template.")
+	record OldTemplateProblem(@Schema(description = "Only in the error invalid-old-template: the index of the step, cut"
+			+ " to 100 characters, or null without one.") @Nullable String index) {
+
 	}
 
 }
