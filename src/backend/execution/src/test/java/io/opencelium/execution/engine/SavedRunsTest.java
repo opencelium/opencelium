@@ -4,13 +4,18 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.RunEndReport;
@@ -18,8 +23,10 @@ import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.SavedRunAnswer.Delete;
 import io.opencelium.execution.engine.SavedRunAnswer.End;
+import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 import io.opencelium.execution.testsupport.fixture.EngineWithAWorkingFile;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
+import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 import io.opencelium.execution.testsupport.fixture.WorkingFileCopy;
 
@@ -28,7 +35,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /// Only core knows if a saved run is still open, so the engine does nothing with a saved run before the answer of core. Each
 /// run here has an open `GET` request at the crash.
@@ -36,6 +45,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 class SavedRunsTest {
 
 	private static final String OTHER_RUN = "5a0b1d38e2c95f70b46d81e32fa9c704";
+
+	private static final String THIRD_RUN = "6b1c2e49f3da6081c57e92f430bad815";
 
 	@TempDir
 	private Path dataDirectory;
@@ -94,17 +105,72 @@ class SavedRunsTest {
 		}
 	}
 
-	/// A process with other keys does not open the saved job message. An operator can still correct its keys in this day.
+	/// A start with a wrong database has other keys, and the next start can have the right ones again.
 	@Test
-	void savedRunsGives1DayMoreWhenTheSavedJobMessageDoesNotOpen() {
+	void savedRunsKeepsTheJobMessageThatDoesNotOpenForTheNextProcessWhenTheRunIsYoungerThan1Day() {
 		engine.startUntilTheHeldRequest(aRun().jobMessage());
-
-		try (EngineWithAWorkingFile withOtherKeys = new EngineWithAWorkingFile(copyOf(dataDirectory))) {
-			withOtherKeys.clock().moveTo(Instant.parse("2030-01-09T12:00:00Z"));
-
-			assertEquals(List.of(Instant.parse("2030-01-10T12:00:00Z")),
-					withOtherKeys.savedRuns().stream().map(SavedRun::longestDowntimeEnd).toList());
+		Path files = copyOf(dataDirectory);
+		try (EngineWithAWorkingFile withOtherKeys = new EngineWithAWorkingFile(files)) {
+			withOtherKeys.clock().moveTo(Instant.parse("2030-01-03T01:59:59Z"));
+			assertEquals(List.of(), withOtherKeys.savedRuns(), "the saved runs with other keys");
 		}
+
+		try (EngineWithAWorkingFile next = engine.nextProcess(files)) {
+			assertEquals(Set.of(RUN + " acme"), textsOf(next.savedRuns()));
+		}
+	}
+
+	/// The file has no time of such a run, and the run sent no request yet.
+	@Test
+	void savedRunsDeletesTheJobMessageThatDoesNotOpenWhenTheFlowDidNotStartBeforeTheCrash() {
+		engine.startUntilTheHeldRequest(aRun().jobMessage());
+		Path files = WorkingFileCopy.directlyAfterTheJobMessage(RUN, dataDirectory, copies);
+
+		try (EngineWithAWorkingFile withOtherKeys = new EngineWithAWorkingFile(files)) {
+			assertEquals(List.of(), withOtherKeys.savedRuns());
+			assertFalse(DataDirectoryFiles.hold(files, RUN), "the run ID in the files");
+		}
+	}
+
+	/// A run that is not in this list gets its end from its run record. 1 day is over, so a job message that does not open goes
+	/// too.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("jobMessagesThatAreNotUsable")
+	void savedRunsLeavesOutAndDeletesOnlyTheRunWhoseJobMessageIsNotUsableWhenTheFileHas2Runs(
+			Function<EngineWithAWorkingFile, byte[]> notUsable) {
+		engine.start(aRun().jobMessage(OTHER_RUN, TenantId.of("globex")));
+		engine.start(aRun().jobMessage(RUN, TenantId.of("acme")));
+		engine.awaitTheRequests(4);
+		byte[] jobMessage = notUsable.apply(engine);
+		Path files = withTheJobMessage(jobMessage);
+
+		try (EngineWithAWorkingFile next = engine.nextProcess(files)) {
+			next.clock().moveTo(Instant.parse("2030-01-03T02:00:00Z"));
+			List<SavedRun> saved = next.savedRuns();
+
+			assertEquals(Set.of(OTHER_RUN + " globex"), textsOf(saved));
+			assertNull(saved.getFirst().reason(), "the reason of the other run");
+			assertFalse(DataDirectoryFiles.hold(files, RUN), "the run ID of the left-out run in the files");
+			assertEquals(0, DataDirectoryFiles.partsIn(files, jobMessage),
+					"the parts of the job message of the left-out run in the files");
+		}
+	}
+
+	/// A person can copy a job message into the row of another run. Core signed it, so it opens, but the run would then execute
+	/// the workflow of another run or another tenant.
+	static Stream<Named<Function<EngineWithAWorkingFile, byte[]>>> jobMessagesThatAreNotUsable() {
+		return Stream.of(Named.of("a damaged one", engine -> {
+			byte[] damaged = engine.jobMessage();
+			damaged[damaged.length / 2] ^= 1;
+			return damaged;
+		}), Named.of("one for other keys",
+				engine -> new SealedJobMessages().seal(aRun(engine).jobMessage(RUN, TenantId.of("acme")))),
+				Named.of("one with another format number",
+						engine -> engine.sealWithTheFormatNumber(2, aRun(engine).jobMessage(RUN, TenantId.of("acme")))),
+				Named.of("the one of another run",
+						engine -> engine.seal(aRun(engine).jobMessage(THIRD_RUN, TenantId.of("acme")))),
+				Named.of("the one of another tenant",
+						engine -> engine.seal(aRun(engine).jobMessage(RUN, TenantId.of("globex")))));
 	}
 
 	@Test
@@ -210,9 +276,18 @@ class SavedRunsTest {
 	}
 
 	private WorkflowFixture aRun() {
+		return aRun(engine);
+	}
+
+	private static WorkflowFixture aRun(EngineWithAWorkingFile engine) {
 		return WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("getCI_1"))
 			.withNode("getTickets_1", NodeFixture.getOf(engine.url() + "/tickets"))
 			.withNode("getCI_1", NodeFixture.getOf(engine.url() + EngineWithAWorkingFile.HELD_PATH));
+	}
+
+	/// The files after a crash, with these bytes in place of the last job message that the engine got.
+	private Path withTheJobMessage(byte[] bytes) {
+		return WorkingFileCopy.of(dataDirectory, copies).with(bytes, engine.jobMessage()).directory();
 	}
 
 	private EngineWithAWorkingFile afterACrash() {

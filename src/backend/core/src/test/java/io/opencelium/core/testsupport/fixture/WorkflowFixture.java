@@ -267,6 +267,21 @@ public final class WorkflowFixture {
 	}
 
 	/**
+	 * The sequence of {@link #withASequence()} with {@code GET /cis} as its second node, which a later process sends again.
+	 * The body of the last node has the title from the first node and the ID from the second one.
+	 */
+	public static ObjectNode withAGetAsTheSecondNode() {
+		ObjectNode workflow = withASequence();
+		workflow.withObject("/draft/nodes/createCI_1")
+			.put("method", "GET")
+			.put("url", "https://api.example.com/cis")
+			.remove("request");
+		setRequestBody(workflow, "notify_1",
+				"{ \"text\": \"{#getTickets_1.rs.body.$.title} {#createCI_1.rs.body.$.id}\" }");
+		return workflow;
+	}
+
+	/**
 	 * A correct workflow with raw requests in sequence, in an IF and in a Parallel, and without a LOOP:
 	 * <pre>
 	 * getTickets_1    GET /tickets

@@ -19,7 +19,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -27,7 +26,6 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import io.opencelium.core.testsupport.CoreInstance;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
@@ -122,7 +120,7 @@ class RunRestartStopIntegrationTest {
 		String run = startUntilTheOpenRequest();
 		instance.crash();
 		external.holdNoLaterAnswerTo(TICKETS);
-		stop(mvc, run);
+		RunRequests.stopAsTheDefaultAdmin(mvc, run);
 		CLOCK.set(START.plusSeconds(60));
 
 		instance.start();
@@ -146,7 +144,7 @@ class RunRestartStopIntegrationTest {
 		CLOCK.set(START.plusSeconds(60));
 
 		AtomicBoolean stoppedBeforeTheWrite = instance.startWithAWriteBeforeTheChangeOf("restarts",
-				() -> stop(mvc, run));
+				() -> RunRequests.stopAsTheDefaultAdmin(mvc, run));
 
 		await("the stop directly before the write").atMost(LONGEST_WAIT).untilTrue(stoppedBeforeTheWrite);
 		Map<String, Object> stopped = RunRequests.awaitTheEnd(mvc, run);
@@ -169,7 +167,7 @@ class RunRestartStopIntegrationTest {
 		instance.start();
 		awaitRequestsToTheTickets(2);
 
-		stop(instance.mvc(), run);
+		RunRequests.stopAsTheDefaultAdmin(instance.mvc(), run);
 		external.releaseAnswersTo(TICKETS);
 
 		Map<String, Object> stopped = RunRequests.awaitTheEnd(mvc, run);
@@ -238,11 +236,6 @@ class RunRestartStopIntegrationTest {
 		await().atMost(LONGEST_WAIT)
 			.untilAsserted(() -> assertThat(external.numberOfRequestsTo(TICKETS)).as("the requests to /tickets")
 				.isEqualTo(number));
-	}
-
-	private static void stop(MockMvcTester mvc, String run) {
-		assertThat(RunRequests.stop(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), run)).as("the stop of the run")
-			.hasStatus(HttpStatus.ACCEPTED);
 	}
 
 	/// Starts the instance. Core deletes a saved run only after it read the run record, and it reads it when it is ready.

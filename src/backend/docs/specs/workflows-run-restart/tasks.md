@@ -30,4 +30,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. Run 1 shows `too-many-crashes`. Runs 2 and 3 show `saved-data-not-usable`. Run 4 waits, and then it completes.
 - **Size:** approximately 350 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work

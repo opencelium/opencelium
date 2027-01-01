@@ -93,7 +93,7 @@ class JobMessageExampleTest {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** The settings that limit a run, with their default values. */
-	private static final RunLimits DEFAULT_LIMITS = new RunLimits(20, 5, 1000, 500, 5, 10_000, 5, 128, 24);
+	private static final RunLimits DEFAULT_LIMITS = new RunLimits(20, 5, 1000, 500, 5, 10_000, 5, 128, 24, 3);
 
 	@TempDir
 	static Path dataDir;
@@ -319,6 +319,7 @@ class JobMessageExampleTest {
 		SettingsRequests.set(mvc, "runs.max-script-seconds", "45");
 		SettingsRequests.set(mvc, "runs.max-script-memory-mb", "256");
 		SettingsRequests.set(mvc, "runs.max-downtime-hours", "2");
+		SettingsRequests.set(mvc, "runs.max-crashes", "4");
 
 		byte[] later = startAndAwaitTheJobMessage(owner, key);
 
@@ -326,7 +327,7 @@ class JobMessageExampleTest {
 		assertThat(open(earlier).message().limits()).as("the limits of the earlier run")
 			.isEqualTo(DEFAULT_LIMITS);
 		assertThat(open(later).message().limits()).as("the limits of the later run")
-			.isEqualTo(new RunLimits(50, 30, 512, 64, 40, 700, 45, 256, 2));
+			.isEqualTo(new RunLimits(50, 30, 512, 64, 40, 700, 45, 256, 2, 4));
 	}
 
 	/** The first run shows that the workflow gives a job message while the owner can use its connector. */

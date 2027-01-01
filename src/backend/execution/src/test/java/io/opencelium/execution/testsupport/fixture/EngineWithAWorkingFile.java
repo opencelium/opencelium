@@ -224,9 +224,19 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 		duringRequests.put(path, work);
 	}
 
-	public void start(JobMessage message) {
+	/// The bytes of a job message that the engine opens.
+	public byte[] seal(JobMessage message) {
 		// The engine zeroes its own copy of the key at the end of the run.
-		jobMessage = core.seal(message, runKey.clone());
+		return core.seal(message, runKey.clone());
+	}
+
+	/// The bytes of a job message with a correct signature and another format number.
+	public byte[] sealWithTheFormatNumber(int format, JobMessage message) {
+		return core.seal(format, message.run(), SealedJobMessages.textOf(message), runKey.clone());
+	}
+
+	public void start(JobMessage message) {
+		jobMessage = seal(message);
 		transport.send(jobMessage.clone());
 	}
 
@@ -267,9 +277,19 @@ public final class EngineWithAWorkingFile implements AutoCloseable {
 	}
 
 	public RunEndReport awaitTheEnd() {
-		awaitThat(() -> "the end of the run, after " + reports.steps(), () -> !reports.ended().isEmpty());
-		assertEquals(1, reports.ended().size(), "the reports of the end");
-		return reports.ended().getFirst();
+		return awaitTheEnds(1).getFirst();
+	}
+
+	/// The report of the end of each run, in the order of the reports.
+	public List<RunEndReport> awaitTheEnds(int number) {
+		awaitThat(() -> number + " ends, after " + reports.steps() + reports.ended(),
+				() -> reports.ended().size() >= number);
+		assertEquals(number, reports.ended().size(), "the reports of the end");
+		return reports.ended();
+	}
+
+	public boolean canWrite() {
+		return intake.canWrite();
 	}
 
 	public List<SavedRun> savedRuns() {

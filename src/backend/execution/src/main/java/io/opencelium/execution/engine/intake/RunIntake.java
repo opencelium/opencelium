@@ -92,6 +92,11 @@ public final class RunIntake {
 		workingFile.deleteRun(run);
 	}
 
+	/** Without this, the engine must get no new run. */
+	public boolean canWrite() {
+		throw new UnsupportedOperationException();
+	}
+
 	/** The runs that an earlier process saved. Each of them needs 1 {@link #answer}. */
 	public List<SavedRun> savedRuns() {
 		return workingFile.savedRuns().stream().map(this::savedRunOf).toList();

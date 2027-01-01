@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -16,10 +17,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /// What the next process finds after a crash: a copy of the files of an open working file. It reads each row of each table, so
 /// it names no table and no column of the engine.
@@ -124,19 +129,106 @@ public final class WorkingFileCopy {
 		return ends;
 	}
 
+	/// The format number of the file. SQLite keeps this number for the application, and it gives 0 for a file without one.
+	public int formatNumber() {
+		try (Connection connection = connect();
+				Statement statement = connection.createStatement();
+				ResultSet number = statement.executeQuery("PRAGMA user_version")) {
+			number.next();
+			return number.getInt(1);
+		}
+		catch (SQLException ex) {
+			throw new IllegalStateException("The copy of the working file is not readable.", ex);
+		}
+	}
+
+	public WorkingFileCopy withTheFormatNumber(int number) {
+		return changedWith("PRAGMA user_version = " + number);
+	}
+
+	public WorkingFileCopy changedWith(String sql) {
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+			statement.execute(sql);
+		}
+		catch (SQLException ex) {
+			throw new IllegalStateException("The copy of the working file does not change.", ex);
+		}
+		return this;
+	}
+
+	/// Replaces the full content of the database. The side file of the crash stays.
+	public WorkingFileCopy withTheBytes(UnaryOperator<byte[]> change) {
+		try {
+			Files.write(database, change.apply(bytesOf(database)));
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		return this;
+	}
+
+	/// Replaces these bytes of 1 row, for example the job message of a run.
+	public WorkingFileCopy with(byte[] other, byte[] inPlaceOf) {
+		int changed = 0;
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+			for (String table : tablesOf(statement)) {
+				for (String column : columnsOf(statement, table)) {
+					try (PreparedStatement change = connection.prepareStatement(
+							"update \"" + table + "\" set \"" + column + "\" = ? where \"" + column + "\" = ?")) {
+						change.setBytes(1, other);
+						change.setBytes(2, inPlaceOf);
+						changed += change.executeUpdate();
+					}
+				}
+			}
+		}
+		catch (SQLException ex) {
+			throw new IllegalStateException("The copy of the working file does not change.", ex);
+		}
+		assertEquals(1, changed, "the rows with the bytes");
+		return this;
+	}
+
+	/// Changes 1 bit of the only saved value of the run that has this text.
+	public WorkingFileCopy withADamagedValue(String text, String run, byte[] runKey) {
+		List<byte[]> values = rows().stream()
+			.flatMap(row -> bytesIn(row)
+				.filter(bytes -> plaintextOf(bytes, row, run, runKey).filter(value -> value.contains(text)).isPresent()))
+			.toList();
+		assertEquals(1, values.size(), "the saved values with the text");
+		byte[] damaged = values.getFirst().clone();
+		damaged[damaged.length - 1] ^= 1;
+		return with(damaged, values.getFirst());
+	}
+
+	private Connection connect() throws SQLException {
+		return DriverManager.getConnection("jdbc:sqlite:" + database);
+	}
+
+	private static List<String> tablesOf(Statement statement) throws SQLException {
+		return firstColumnOf(statement,
+				"select name from sqlite_master where type = 'table' and name not like 'sqlite_%'");
+	}
+
+	private static List<String> columnsOf(Statement statement, String table) throws SQLException {
+		return firstColumnOf(statement, "select name from pragma_table_info('" + table + "')");
+	}
+
+	private static List<String> firstColumnOf(Statement statement, String sql) throws SQLException {
+		List<String> names = new ArrayList<>();
+		try (ResultSet rows = statement.executeQuery(sql)) {
+			while (rows.next()) {
+				names.add(rows.getString(1));
+			}
+		}
+		return names;
+	}
+
 	/// The values of each row of each table. A value is a text, a number, an array of bytes or `null`.
 	public List<List<Object>> rows() {
 		List<List<Object>> rows = new ArrayList<>();
-		try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
-				Statement statement = connection.createStatement()) {
-			List<String> tables = new ArrayList<>();
-			try (ResultSet names = statement
-				.executeQuery("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'")) {
-				while (names.next()) {
-					tables.add(names.getString(1));
-				}
-			}
-			for (String table : tables) {
+		try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+			for (String table : tablesOf(statement)) {
 				try (ResultSet found = statement.executeQuery("select * from \"" + table + "\"")) {
 					while (found.next()) {
 						List<Object> row = new ArrayList<>();
@@ -159,33 +251,29 @@ public final class WorkingFileCopy {
 	}
 
 	public List<byte[]> encryptedBytes() {
-		return rows().stream()
-			.flatMap(List::stream)
-			.filter(byte[].class::isInstance)
-			.map(byte[].class::cast)
-			.toList();
+		return rows().stream().flatMap(WorkingFileCopy::bytesIn).toList();
 	}
 
 	/// The plaintext of each saved value of the run. The number of the step must be in the row of the value. The job message is
 	/// no saved value.
 	public List<String> savedValues(String run, byte[] runKey) {
-		List<String> values = new ArrayList<>();
-		for (List<Object> row : rows()) {
-			List<Long> numbers = row.stream()
-				.filter(Number.class::isInstance)
-				.map(number -> ((Number) number).longValue())
-				.distinct()
-				.toList();
-			row.stream()
-				.filter(byte[].class::isInstance)
-				.map(byte[].class::cast)
-				.forEach(bytes -> numbers.stream()
-					.map(step -> decrypt(bytes, runKey, run, step))
-					.flatMap(Optional::stream)
-					.findFirst()
-					.ifPresent(values::add));
-		}
-		return values;
+		return rows().stream()
+			.flatMap(row -> bytesIn(row).flatMap(bytes -> plaintextOf(bytes, row, run, runKey).stream()))
+			.toList();
+	}
+
+	private static Stream<byte[]> bytesIn(List<Object> row) {
+		return row.stream().filter(byte[].class::isInstance).map(byte[].class::cast);
+	}
+
+	private static Optional<String> plaintextOf(byte[] bytes, List<Object> row, String run, byte[] runKey) {
+		return row.stream()
+			.filter(Number.class::isInstance)
+			.map(number -> ((Number) number).longValue())
+			.distinct()
+			.map(step -> decrypt(bytes, runKey, run, step))
+			.flatMap(Optional::stream)
+			.findFirst();
 	}
 
 	/// The form: 12 bytes of the initialization vector, then the value with AES-256-GCM and its tag of 16 bytes. The associated

@@ -161,6 +161,24 @@ public final class RunAssertions {
 		assertErrorsOfTheProcess(run, Stream.of(tuple("downtime-too-long", null, null)), openNodes);
 	}
 
+	/** Asserts as {@link #assertProcessEnded}, but for a run that was open during too many crashes of its process. */
+	public static void assertTooManyCrashes(Map<String, Object> run, String... openNodes) {
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertErrorsOfTheProcess(run, Stream.of(tuple("too-many-crashes", null, null)), openNodes);
+		assertThat(errorsOf(run)).filteredOn(error -> "too-many-crashes".equals(error.get("code")))
+			.extracting(error -> (String) error.get("message"))
+			.singleElement()
+			.asString()
+			.as("the message of the error")
+			.contains("another run");
+	}
+
+	/** Asserts as {@link #assertProcessEnded}, but for a run that cannot continue without its saved data. */
+	public static void assertSavedDataNotUsable(Map<String, Object> run, String... openNodes) {
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertErrorsOfTheProcess(run, Stream.of(tuple("saved-data-not-usable", null, null)), openNodes);
+	}
+
 	/** Asserts as {@link #assertProcessEnded}, but for a run that an OpenCelium user stopped before the end of its process. */
 	public static void assertStoppedBeforeTheProcessEnded(Map<String, Object> run, String... openNodes) {
 		assertThat(run).as("the run record").containsEntry("state", "stopped");
