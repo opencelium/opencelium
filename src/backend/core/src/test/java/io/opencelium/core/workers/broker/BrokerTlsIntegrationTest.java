@@ -104,11 +104,11 @@ class BrokerTlsIntegrationTest {
 			setTheBroker("\"host\": \"" + HOST + "\", \"port\": " + relay.port());
 			awaitTheBroker(Map.of(WorkerRequests.STATE, "certificate-refused"));
 
-			SettingsRequests.set(mvc, CA_CERTIFICATE, jsonOf(ca.certificate()));
+			setTheBroker("\"ca-certificate\": " + jsonOf(ca.certificate()));
 			awaitTheBroker(Map.of(WorkerRequests.STATE, "connected"));
 			assertThat(relay.openConnections()).as("the open connections with TLS").isOne();
 
-			SettingsRequests.set(mvc, CA_CERTIFICATE, "null");
+			setTheBroker("\"ca-certificate\": null");
 			awaitTheBroker(Map.of(WorkerRequests.STATE, "certificate-refused"));
 		}
 	}
