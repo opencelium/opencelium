@@ -32,6 +32,10 @@ public sealed interface OldTemplateResult {
 
 	}
 
+	record IncompleteOldTemplate(String index, String step) {
+
+	}
+
 	record TooLarge() implements OldTemplateResult {
 
 	}

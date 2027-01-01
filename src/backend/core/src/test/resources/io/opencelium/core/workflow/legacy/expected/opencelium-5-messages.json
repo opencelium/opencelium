@@ -1,0 +1,134 @@
+{
+  "format": 1,
+  "name": "Sample 3: tickets and messages",
+  "description": "Changes the object of each ticket and sends a message.",
+  "connectors": {
+    "connector_1": { "invoker": "Service Desk" },
+    "connector_2": { "invoker": "CMDB" }
+  },
+  "draft": {
+    "nodes": {
+      "tickets_read_1": {
+        "type": "operation",
+        "name": "tickets.read",
+        "connector": "connector_1",
+        "operation": "tickets_read",
+        "method": "GET",
+        "url": "{url}/tickets",
+        "request": {
+          "query": { "state": "open", "limit": "{#global.limits.$.max}" },
+          "header": { "Accept": "application/json", "Authorization": "Basic {token}" },
+          "body": {}
+        }
+      },
+      "script_1": {
+        "type": "script",
+        "code": "throw new Error('Not converted: a write of a global variable. Replace this script.');"
+      },
+      "loop_1": { "type": "loop", "items": "{#tickets_read_1.rs.body.$.result[*]}" },
+      "objects_read_1": {
+        "type": "operation",
+        "name": "objects.read",
+        "connector": "connector_2",
+        "operation": "objects_read",
+        "method": "GET",
+        "url": "{url}/objects/{#tickets_read_1.rs.body.$.result[{#loop_1.index}].objectId}",
+        "request": {
+          "query": { "view": [ "full", "history" ] },
+          "header": { "Accept": "application/json" }
+        }
+      },
+      "if_1": {
+        "type": "if",
+        "condition": {
+          "$oc_script": {
+            "code": "// #E6A8D7.(response).body.$.active = true\nthrow new Error('Not converted: a condition. Replace this script.');"
+          }
+        }
+      },
+      "objects_change_1": {
+        "type": "operation",
+        "name": "Change the object",
+        "connector": "connector_2",
+        "operation": "objects_change",
+        "method": "PATCH",
+        "url": "{url}/objects/{#objects_read_1.rs.body.$.id}",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "title": "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].title}",
+            "details": {
+              "number": "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].number}",
+              "note": {
+                "$oc_script": {
+                  "code": "// var text = VAR_0;\n// RESULT_VAR = text.trim();\nthrow new Error('Not converted: a field binding. Replace this script.');"
+                }
+              },
+              "kind": "server"
+            }
+          }
+        }
+      },
+      "loop_2": { "type": "loop", "items": "{#tickets_read_1.rs.body.$.result[*]}" },
+      "message_send_1": {
+        "type": "request",
+        "name": "Send a message",
+        "method": "POST",
+        "url": "https://chat.example.com/messages",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "text": "Ticket {#tickets_read_1.rs.body.$.result[{#loop_2.index}].number} has the object {#objects_read_1[{#loop_2.index}].rs.body.$.name?}.",
+            "channel": "{#global.messages.$.channel}"
+          }
+        }
+      },
+      "tickets_note_1": {
+        "type": "operation",
+        "name": "tickets.note",
+        "connector": "connector_1",
+        "operation": "tickets_note",
+        "method": "POST",
+        "url": "{url}/notes",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "numbers": "{#tickets_read_1.rs.body.$.result[*].number}",
+            "source": {
+              "$oc_script": {
+                "code": "// #00AA11.(response).body.$.id\nthrow new Error('Not converted: a reference. Replace this script.');"
+              }
+            }
+          }
+        }
+      },
+      "script_2": {
+        "type": "script",
+        "code": "throw new Error('Not converted: a jump. Replace this script.');"
+      },
+      "tickets_close_1": {
+        "type": "operation",
+        "name": "tickets.close",
+        "connector": "connector_1",
+        "operation": "tickets_close",
+        "method": "POST",
+        "url": "{url}/tickets/close"
+      }
+    },
+    "order": [
+      { "alias": "tickets_read_1" },
+      { "alias": "script_1" },
+      {
+        "alias": "loop_1",
+        "body": [
+          { "alias": "objects_read_1" },
+          { "alias": "if_1", "then": [ { "alias": "objects_change_1" } ], "else": [] }
+        ]
+      },
+      { "alias": "loop_2", "body": [ { "alias": "message_send_1" } ] },
+      { "alias": "tickets_note_1" },
+      { "alias": "script_2" },
+      { "alias": "tickets_close_1" }
+    ]
+  }
+}

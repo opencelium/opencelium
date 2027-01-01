@@ -1,0 +1,314 @@
+{
+  "templateId": "sample-1",
+  "name": "Sample 1: tickets to objects",
+  "description": "Makes an object for each ticket.",
+  "license": null,
+  "version": "4.4",
+  "link": "/template/sample-1",
+  "connection": {
+    "nodeId": null,
+    "connectionId": null,
+    "title": "Sample title 1",
+    "description": "Sample text 1",
+    "fromConnector": {
+      "nodeId": null,
+      "connectorId": 3,
+      "title": null,
+      "invoker": { "name": "Service Desk" },
+      "methods": [
+        {
+          "name": "tickets.list",
+          "request": {
+            "endpoint": "{url}/tickets?state=open&tag=network&offset=@{offset}&tag=server",
+            "body": null,
+            "method": "GET",
+            "header": { "Accept": "application/json", "Authorization": "Bearer {token}" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": { "X-Request-Id": "sample response" },
+              "body": {
+                "type": "object", "format": "json", "data": "raw",
+                "fields": { "result": [ { "id": "sample response", "number": "sample response", "title": "sample response" } ] }
+              }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": 0,
+          "index": "0",
+          "label": "List the open tickets",
+          "color": "#FFCFB5"
+        },
+        {
+          "name": "ticket.read",
+          "request": {
+            "endpoint": "{url}/tickets/{%#FFCFB5.(response).body.$.result[i].id%}",
+            "body": null,
+            "method": "GET",
+            "header": { "Accept": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "reference": "sample response" } }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "1_0",
+          "label": null,
+          "color": "#E6A8D7"
+        },
+        {
+          "name": "teams.list",
+          "request": {
+            "endpoint": "{url}/teams",
+            "body": null,
+            "method": "GET",
+            "header": { "Accept": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": { "type": "array", "format": "json", "data": "raw", "fields": { "name": "sample response" } }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "2",
+          "label": null,
+          "color": "#D7CCC8"
+        }
+      ],
+      "operators": [
+        {
+          "index": "1", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,
+          "expression": "for #FFCFB5.(response).body.$.result[]"
+        }
+      ]
+    },
+    "toConnector": {
+      "nodeId": null,
+      "connectorId": 5,
+      "title": null,
+      "invoker": { "name": "CMDB" },
+      "methods": [
+        {
+          "name": "objects.find",
+          "request": {
+            "endpoint": "{url}/objects?name={%#FFCFB5.(response).body.$.result[i].number%}",
+            "body": null,
+            "method": "GET",
+            "header": { "Accept": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "count": 0, "result": [ { "id": "sample response" } ] } }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "0_0",
+          "label": null,
+          "color": "#C7E8AC"
+        },
+        {
+          "name": "objects.create",
+          "request": {
+            "endpoint": "{url}/objects",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "title": "#FFCFB5.(response).body.$.result[i].title",
+                "reference": "#E6A8D7.(response).body.$.reference",
+                "summary": "#FFCFB5.(response).body.$.result[i].title;#E6A8D7.(response).body.$.reference",
+                "owner": { "name": "#E6A8D7.(response).body.$.owner", "kind": "team" },
+                "kind": "server",
+                "count": 1
+              }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "201",
+              "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "id": "sample response" } }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "0_1_0",
+          "label": "Create the object",
+          "color": "#9EC798"
+        },
+        {
+          "name": "objects.link",
+          "request": {
+            "endpoint": "{url}/objects/{%#C7E8AC.(response).body.$.result[0].id%}/links",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "child": "#9EC798.(response).body.$.id" }
+            },
+            "method": "PUT",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "id": "sample response" } }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "0_2",
+          "label": null,
+          "color": "#F5D491"
+        },
+        {
+          "name": "reports.create",
+          "request": {
+            "endpoint": "{url}/reports",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "status": "#FFCFB5.(response).status",
+                "request": "#FFCFB5.(response).header.$.X-Request-Id",
+                "last": "#F5D491.(response).body.$.id"
+              }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": { "status": "201", "header": null, "body": null },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": 4,
+          "index": "1",
+          "label": null,
+          "color": "#B3E5FC"
+        },
+        {
+          "name": "groups.create",
+          "request": {
+            "endpoint": "{url}/groups",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "name": "#D7CCC8.(response).body.$.[i].name", "kind": "team" }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": { "status": "201", "header": null, "body": null },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "2_0",
+          "label": null,
+          "color": "#CFD8DC"
+        }
+      ],
+      "operators": [
+        {
+          "index": "0", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,
+          "expression": "for #FFCFB5.(response).success.result[]"
+        },
+        {
+          "index": "0_1", "type": "if", "condition": null, "iterator": null, "uiId": null, "dataAggregator": null,
+          "expression": "#C7E8AC.(response).body.$.count = 0"
+        },
+        {
+          "index": "2", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,
+          "expression": "for #D7CCC8.(response).body.$.[]"
+        }
+      ]
+    },
+    "fieldBinding": [
+      {
+        "nodeId": null,
+        "from": [ { "color": "#FFCFB5", "type": "response", "field": "body.$.result[i].title" } ],
+        "to": [ { "color": "#9EC798", "type": "request", "field": "body.$.title" } ],
+        "enhancement": {
+          "enhanceId": null, "name": null, "description": "", "language": "js",
+          "expertCode": null, "expertVar": null, "simpleCode": null
+        }
+      },
+      {
+        "nodeId": null,
+        "from": [ { "color": "#E6A8D7", "type": "response", "field": "body.$.reference" } ],
+        "to": [ { "color": "#9EC798", "type": "request", "field": "body.$.reference" } ],
+        "enhancement": {
+          "enhanceId": null, "name": "Sample 1", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0;",
+          "expertVar": "//var RESULT_VAR = #9EC798.(request).body.$.reference;\n//var VAR_0 = #E6A8D7.(response).body.$.reference;",
+          "simpleCode": null
+        }
+      },
+      {
+        "nodeId": null,
+        "from": [
+          { "color": "#FFCFB5", "type": "response", "field": "body.$.result[i].title" },
+          { "color": "#E6A8D7", "type": "response", "field": "body.$.reference" }
+        ],
+        "to": [ { "color": "#9EC798", "type": "request", "field": "body.$.summary" } ],
+        "enhancement": {
+          "enhanceId": null, "name": null, "description": "", "language": "js",
+          "expertCode": null, "expertVar": null, "simpleCode": null
+        }
+      },
+      {
+        "nodeId": null,
+        "from": [ { "color": "#E6A8D7", "type": "response", "field": "body.$.owner" } ],
+        "to": [ { "color": "#9EC798", "type": "request", "field": "body.$.owner.name" } ],
+        "enhancement": {
+          "enhanceId": null, "name": "Sample 2", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0.toUpperCase();",
+          "expertVar": "//var RESULT_VAR = #9EC798.(request).body.$.owner.name;\n//var VAR_0 = #E6A8D7.(response).body.$.owner;",
+          "simpleCode": null
+        }
+      },
+      {
+        "nodeId": null,
+        "from": [ { "color": "#D7CCC8", "type": "response", "field": "body.$.name" } ],
+        "to": [ { "color": "#CFD8DC", "type": "request", "field": "body.$.name" } ],
+        "enhancement": {
+          "enhanceId": null, "name": "Sample 3", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0;",
+          "expertVar": "//var RESULT_VAR = #CFD8DC.(request).body.$.name;\n//var VAR_0 = #D7CCC8.(response).body.$.[i].name;",
+          "simpleCode": null
+        }
+      }
+    ],
+    "ui": {
+      "operators": [
+        {
+          "id": "sample", "type": "group", "properties": { "not": false },
+          "items": [
+            {
+              "id": "sample", "type": "rule",
+              "properties": { "leftField": "#C7E8AC.(response).body.$.count", "operator": "=", "rightField": "0" }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "ops": 0
+}

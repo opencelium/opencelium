@@ -156,6 +156,37 @@ class LegacyTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
 	}
 
+	@Test
+	void uploadShowsNoValueOfAFieldBindingInTheLogWhenCoreCopiesItsReferenceAndRefusesAMethodWithoutABody(
+			CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode binding = OldTemplateFiles.fieldBindingFrom(List.of("#FFCFB5.(response).body.$." + marker),
+				"#9EC798", "body.$." + marker, OldTemplateFiles.COPY);
+		ObjectNode method = OldTemplateFiles.withFields(
+				OldTemplateFiles.method("1", "objects.make").put("color", "#9EC798"),
+				"{ \"" + marker + "\": \"New\" }");
+		ObjectNode damaged = OldTemplateFiles.withoutABody(OldTemplateFiles.method("1", marker))
+			.put("color", "#9EC798")
+			.put("label", marker);
+
+		MvcTestResult upload = upload(owner,
+				OldTemplateFiles.withFieldBindings(OldTemplateFiles.withSteps(theRead(), method), binding));
+		MvcTestResult refused = upload(owner,
+				OldTemplateFiles.withFieldBindings(OldTemplateFiles.withSteps(theRead(), damaged), binding));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		assertThat(upload).bodyJson().extractingPath("$.draft.nodes.objects_make_1.request.body." + marker)
+			.as("the reference in the response")
+			.isEqualTo("{#tickets_read_1.rs.body.$." + marker + "}");
+		LoginRequests.assertProblem(refused, HttpStatus.BAD_REQUEST, "incomplete-old-template");
+		assertThat(refused).bodyText().as("the refusal with the step").contains(marker);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
+	private static ObjectNode theRead() {
+		return OldTemplateFiles.method("0", "tickets.read").put("color", "#FFCFB5");
+	}
+
 	private ObjectNode anOldFileWithTheMarker() {
 		ObjectNode method = withTheMarker(OldTemplateFiles.method("0", marker)).put("jump", marker);
 		((ObjectNode) method.get("connector")).put("invoker", marker);

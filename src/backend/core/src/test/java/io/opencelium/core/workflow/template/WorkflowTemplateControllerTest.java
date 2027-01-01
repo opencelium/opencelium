@@ -247,6 +247,37 @@ class WorkflowTemplateControllerTest {
 		assertThat(WorkflowRequests.fieldsOf(upload)).containsEntry("index", "x".repeat(100));
 	}
 
+	@Test
+	void uploadNamesTheStepTheCauseAndTheRepairWhenAFieldBindingFillsAMethodWithoutABody() {
+		MvcTestResult upload = upload(withAFieldBindingIntoAMethodWithoutABody("1_0", "Create ticket"));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "incomplete-old-template");
+		assertThat(WorkflowRequests.fieldsOf(upload)).containsEntry("index", "1_0")
+			.containsEntry("step", "Create ticket")
+			.containsEntry("detail", "This step has no body in the old template file, so the file is not complete. Make"
+					+ " the template again in the earlier OpenCelium version, and upload the new file.");
+	}
+
+	@Test
+	void uploadCutsTheIndexAndTheStepTo100CharactersWhenAMethodWithoutABodyHasLongerOnes() {
+		MvcTestResult upload = upload(
+				withAFieldBindingIntoAMethodWithoutABody("1_1" + "0".repeat(100), "x".repeat(101)));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "incomplete-old-template");
+		assertThat(WorkflowRequests.fieldsOf(upload)).containsEntry("index", "1_1" + "0".repeat(97))
+			.containsEntry("step", "x".repeat(100));
+	}
+
+	private static ObjectNode withAFieldBindingIntoAMethodWithoutABody(String index, String label) {
+		ObjectNode damaged = OldTemplateFiles.withoutABody(OldTemplateFiles.method(index, "tickets.create"))
+			.put("color", "#9EC798")
+			.put("label", label);
+		return OldTemplateFiles.withFieldBindings(
+				OldTemplateFiles.withSteps(OldTemplateFiles.method("0", "tickets.read").put("color", "#FFCFB5"),
+						OldTemplateFiles.condition("1"), damaged),
+				OldTemplateFiles.fieldBinding("#9EC798", "body.$.title"));
+	}
+
 	private MvcTestResult upload(ObjectNode file) {
 		return mvc.post()
 			.uri(WorkflowTemplateRequests.UPLOAD_PATH)

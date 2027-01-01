@@ -47,6 +47,44 @@ class LoopReferenceTest {
 		assertThat(converted.warnings()).isEmpty();
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			for ${ids}                     | {#webhook.body.$.ids} orElse {#webhook.query.$.ids}
+			for ${ids:array}               | {#webhook.body.$.ids} orElse {#webhook.query.$.ids}
+			for ${ids:object}              | {#webhook.body.$.ids} orElse {#webhook.query.$.ids}
+			for ${$ids:array}              | {#webhook.body.$['$ids']} orElse {#webhook.query.$['$ids']}
+			for ${ticket.ids}              | {#webhook.body.$.ticket.ids}
+			for ${ticket.ids:array}        | {#webhook.body.$.ticket.ids}
+			for ${tickets[0].ids:array}    | {#webhook.body.$.tickets[0].ids}
+			for ${tickets[i].ids:array}    | {#webhook.body.$.tickets[{#loop_1.index}].ids}
+			""")
+	void convertGivesTheExpressionInTheItemsWhenTheOldLoopGoesThroughAWebhookValueThatCanBeAList(String expression,
+			String items) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOver("1", "i", LIST),
+				loop("1_0").put("iterator", "j").put("expression", expression),
+				notes("1_0_0", "{ \"title\": \"New\" }")));
+
+		assertThat(converted.node("loop_2")).containsEntry("items", items);
+		assertThat(converted.stopScripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	/// A path of a workflow has 500 characters or less, with its start `body.$`. So only a save refuses the shorter
+	/// name, and it refuses the full file, because it names no place for a stop script in a LOOP.
+	@ParameterizedTest(name = "{0} characters")
+	@ValueSource(ints = { 495, 600 })
+	void convertGivesAStopScriptOnlyInTheItemsWithTheLongNameWhenLoopsGoThroughWebhookValues(int length) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(loopOver("0", "i", "${ids:array}"), notes("0_0", "{ \"title\": \"New\" }"),
+					loopOver("1", "i", "${" + "a".repeat(length) + ":array}"), notes("1_0", "{ \"title\": \"New\" }")));
+
+		assertThat(converted.node("loop_1")).containsEntry("items",
+				"{#webhook.body.$.ids} orElse {#webhook.query.$.ids}");
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/loop_2/items");
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("loop_2", "/draft/nodes/loop_2/items", "stop-script"));
+	}
+
 	@Test
 	void convertPermitsAMissingListWhenTheMethodOfTheListIsInAnIfBeforeTheLoop() {
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(condition("0"),
@@ -61,7 +99,9 @@ class LoopReferenceTest {
 	@ValueSource(strings = { "for #00AA11.(response).body.$.result[]", "for #FFCFB5.(response).fail.result[]",
 			"for #7A7A7A.(response).body.$.result[]", "for #9EC798.(response).body.$.result[]",
 			"for #FFCFB5.(response).body.$.result[k].items[]", "for #FFCFB5.(response).body.$.result[] or more",
-			"for 5", "for ${ids:array}", "forin #FFCFB5.(response).body.$.result", "#FFCFB5.(response).body.$.names SplitString ';'" })
+			"for 5", "for ${ids:string}", "for ${ids:number}", "for ${ids:integer}", "for ${ids:boolean}",
+			"for ${ids:array} or more", "for ${}", "forin #FFCFB5.(response).body.$.result",
+			"#FFCFB5.(response).body.$.names SplitString ';'" })
 	void convertGivesAStopScriptInTheItemsWhenTheListOfTheLoopHasNoRule(String expression) {
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOver("1", "i", LIST), close("1_0"),
 				loop("2").put("iterator", "k").put("expression", expression), notes("2_0", "{ \"title\": \"New\" }"),

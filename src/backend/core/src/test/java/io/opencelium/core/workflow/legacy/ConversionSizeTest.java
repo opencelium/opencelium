@@ -21,6 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
@@ -94,6 +95,17 @@ class ConversionSizeTest {
 		ObjectNode file = OldTemplateFiles.withAScriptForManyFields(250, "x".repeat(60_000));
 
 		assertThat(convert(ConvertedTemplate.bodyOf(file)).result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+	}
+
+	/// The reference is in the old file only 2 times, but the template file has it 1 time for each field.
+	@Test
+	void convertRefusesTheFileWhenTheResultHasTheCopiedReferenceOfAFieldBindingForVeryManyFields() {
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$." + "a".repeat(450)), "#9EC798",
+				"body.$.limit", OldTemplateFiles.COPY);
+
+		Measured conversion = convert(ConvertedTemplate.bodyOf(OldTemplateFiles.withManyTargets(25_000, binding)));
+
+		assertThat(conversion.result()).isInstanceOf(OldTemplateResult.TooLarge.class);
 	}
 
 	/// The size before the repairs is also below the limit, so only the removed numbers could make a count too high.

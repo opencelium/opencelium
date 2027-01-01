@@ -1,0 +1,244 @@
+{
+  "templateId": "sample-3",
+  "name": "Sample 3: tickets and messages",
+  "description": "Changes the object of each ticket and sends a message.",
+  "license": "sample license",
+  "version": "5.0",
+  "link": "/template/sample-3",
+  "connection": {
+    "nodeId": null,
+    "connectionId": null,
+    "title": "Sample title 3",
+    "description": "Sample text 3",
+    "fromConnector": {
+      "nodeId": null,
+      "connectorId": -1,
+      "title": "Sample container",
+      "invoker": null,
+      "methods": [
+        {
+          "id": "sample-method-1",
+          "name": "tickets.read",
+          "index": "0",
+          "label": null,
+          "color": "#FFCFB5",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "globalWrites": { "global.lastTicket": "#FFCFB5.(response).body.$.result[0].id" },
+          "jump": null,
+          "connector": { "connectorId": 7, "title": "Sample connector", "icon": null, "invoker": "Service Desk" },
+          "request": {
+            "endpoint": "{url}/tickets?state=open&limit={{global.limits.max}}",
+            "method": "GET",
+            "header": { "Accept": "application/json", "Authorization": "Basic {token}" },
+            "body": { "type": "object", "format": "json", "data": "raw", "fields": {} }
+          },
+          "response": {
+            "responseId": "sample-response-1",
+            "success": {
+              "id": null, "status": "200", "header": null,
+              "body": {
+                "type": "object", "format": "json", "data": "raw",
+                "fields": { "result": [ { "id": "sample response", "number": "sample response" } ] }
+              }
+            },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-2",
+          "name": "objects.read",
+          "index": "1_0",
+          "label": null,
+          "color": "#E6A8D7",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "connector": { "connectorId": 9, "title": "Sample connector", "icon": null, "invoker": "CMDB" },
+          "request": {
+            "endpoint": "{url}/objects/{%#FFCFB5.(response).body.$.result[i].objectId%}?view=full&view=history",
+            "method": "GET",
+            "header": { "Accept": "application/json" },
+            "body": null
+          },
+          "response": {
+            "responseId": "sample-response-2",
+            "success": {
+              "id": null, "status": "200", "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "id": "sample response", "name": "sample response" } }
+            },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-3",
+          "name": "objects.change",
+          "index": "1_1_0",
+          "label": "Change the object",
+          "color": "#C7E8AC",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "connector": { "connectorId": 9, "title": "Sample connector", "icon": null, "invoker": "CMDB" },
+          "request": {
+            "endpoint": "{url}/objects/{%#E6A8D7.(response).body.$.id%}",
+            "method": "PATCH",
+            "header": { "Content-Type": "application/json" },
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "title": "Old title",
+                "details": {
+                  "number": "#FFCFB5.(response).body.$.result[i].number;#E6A8D7.(response).body.$.name",
+                  "note": "#FFCFB5.(response).body.$.result[i].note",
+                  "kind": "server"
+                }
+              }
+            }
+          },
+          "response": {
+            "responseId": "sample-response-3",
+            "success": { "id": null, "status": "200", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-4",
+          "name": "message.send",
+          "index": "2_0",
+          "label": "Send a message",
+          "color": "#9EC798",
+          "methodType": "HTTP_REQUEST",
+          "dataAggregator": null,
+          "connector": null,
+          "request": {
+            "endpoint": "https://chat.example.com/messages",
+            "method": "POST",
+            "header": { "Content-Type": "application/json" },
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "text": "Ticket {%#FFCFB5.(response).body.$.result[i].number%} has the object {%#E6A8D7.(response).body.$.name%}.",
+                "channel": "{{global.messages.channel}}"
+              }
+            }
+          },
+          "response": {
+            "responseId": "sample-response-4",
+            "success": { "id": null, "status": "200", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-5",
+          "name": "tickets.note",
+          "index": "3",
+          "label": null,
+          "color": "#F5D491",
+          "methodType": "CONNECTOR",
+          "dataAggregator": null,
+          "jump": "#B3E5FC",
+          "connector": { "connectorId": 7, "title": "Sample connector", "icon": null, "invoker": "Service Desk" },
+          "request": {
+            "endpoint": "{url}/notes",
+            "method": "POST",
+            "header": { "Content-Type": "application/json" },
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "numbers": "#FFCFB5.(response).body.$.result[].number",
+                "source": "#00AA11.(response).body.$.id"
+              }
+            }
+          },
+          "response": {
+            "responseId": "sample-response-5",
+            "success": { "id": null, "status": "201", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        },
+        {
+          "id": "sample-method-6",
+          "name": "tickets.close",
+          "index": "4",
+          "label": null,
+          "color": "#B3E5FC",
+          "methodType": "CONNECTOR",
+          "dataAggregator": 0,
+          "connector": { "connectorId": 7, "title": "Sample connector", "icon": null, "invoker": "Service Desk" },
+          "request": {
+            "endpoint": "{url}/tickets/close",
+            "method": "POST",
+            "header": null,
+            "body": null
+          },
+          "response": {
+            "responseId": "sample-response-6",
+            "success": { "id": null, "status": "200", "header": null, "body": null },
+            "fail": { "id": null, "status": "500", "header": null, "body": null }
+          }
+        }
+      ],
+      "operators": [
+        {
+          "id": "sample-operator-1", "index": "1", "type": "loop", "iterator": "i",
+          "expression": "for #FFCFB5.(response).body.$.result[]"
+        },
+        {
+          "id": "sample-operator-2", "index": "1_1", "type": "if",
+          "expression": "#E6A8D7.(response).body.$.active = true"
+        },
+        {
+          "id": "sample-operator-3", "index": "2", "type": "loop", "iterator": "i",
+          "expression": "for #FFCFB5.(response).body.$.result[]"
+        }
+      ]
+    },
+    "toConnector": null,
+    "fieldBinding": [
+      {
+        "from": [ { "color": "#FFCFB5", "type": "response", "field": "body.$.result[i].title" } ],
+        "to": [ { "color": "#C7E8AC", "type": "request", "field": "body.$.title" } ],
+        "enhancement": {
+          "name": "Sample 1", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0;",
+          "expertVar": "//var RESULT_VAR = #C7E8AC.(request).body.$.title;\n//var VAR_0 = #FFCFB5.(response).body.$.result[i].title;",
+          "simpleCode": null
+        }
+      },
+      {
+        "from": [
+          { "color": "#FFCFB5", "type": "response", "field": "body.$.result[i].number" },
+          { "color": "#E6A8D7", "type": "response", "field": "body.$.name" }
+        ],
+        "to": [ { "color": "#C7E8AC", "type": "request", "field": "body.$.details.number" } ],
+        "enhancement": {
+          "name": "Sample 2", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0;",
+          "expertVar": "//var RESULT_VAR = #C7E8AC.(request).body.$.details.number;\n//var VAR_0 = #FFCFB5.(response).body.$.result[i].number;\n//var VAR_1 = #E6A8D7.(response).body.$.name;",
+          "simpleCode": null
+        }
+      },
+      {
+        "from": [ { "color": "#FFCFB5", "type": "response", "field": "body.$.result[i].note" } ],
+        "to": [ { "color": "#C7E8AC", "type": "request", "field": "body.$.details.note" } ],
+        "enhancement": {
+          "name": "Sample 3", "description": "", "language": "js",
+          "expertCode": "var text = VAR_0;\nRESULT_VAR = text.trim();",
+          "expertVar": "//var RESULT_VAR = #C7E8AC.(request).body.$.details.note;\n//var VAR_0 = #FFCFB5.(response).body.$.result[i].note;",
+          "simpleCode": null
+        }
+      }
+    ],
+    "ui": {
+      "viewport": { "x": 0, "y": 0, "zoom": 1 },
+      "workflowNodes": [
+        {
+          "id": "sample", "type": "connector", "position": { "x": 120, "y": 80 },
+          "data": { "title": "Sample node", "kind": "connector" }
+        }
+      ],
+      "workflowEdges": [],
+      "flowcharts": [ { "flowId": "0", "x": 120, "y": 80 } ]
+    }
+  },
+  "ops": 0
+}

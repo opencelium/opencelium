@@ -1,0 +1,224 @@
+{
+  "templateId": "sample-2",
+  "name": "Sample 2: assets with other formats",
+  "description": "Has a form body, an XML body and 2 other kinds of a loop.",
+  "license": null,
+  "version": "4.8",
+  "link": null,
+  "connection": {
+    "nodeId": null,
+    "connectionId": 12,
+    "title": "Sample title 2",
+    "description": "Sample text 2",
+    "fromConnector": {
+      "nodeId": null,
+      "connectorId": 11,
+      "title": "Sample connector",
+      "invoker": { "name": "Inventory" },
+      "methods": [
+        {
+          "name": "session.open",
+          "request": {
+            "endpoint": "{url}/sessions",
+            "body": {
+              "type": "object", "format": "x-www-form-urlencoded", "data": "raw",
+              "fields": { "user": "{username}", "scope": "read" }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/x-www-form-urlencoded" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": { "type": "object", "format": "json", "data": "raw", "fields": { "group": "sample response" } }
+            },
+            "fail": { "status": "401", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "0",
+          "label": null,
+          "color": "#FFCFB5"
+        },
+        {
+          "name": "assets list",
+          "request": {
+            "endpoint": "{url}/assets?limit=100&filter=kind%3Dserver",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "page": "@{page}", "sort": "name" }
+            },
+            "method": "POST",
+            "header": {
+              "Content-Type": "application/json",
+              "Range": "items=@{offset}-",
+              "X-Group": "#FFCFB5.(response).body.$.group"
+            }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": {
+                "type": "object", "format": "json", "data": "raw",
+                "fields": {
+                  "groups": { "sample": "sample response" },
+                  "names": "sample response",
+                  "$poolId": "sample response",
+                  "amp:ap": "sample response",
+                  "result": [ { "id": "sample response", "parts": [ { "serials": [ "sample response" ] } ] } ]
+                }
+              }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "1",
+          "label": null,
+          "color": "#E6A8D7"
+        }
+      ],
+      "operators": []
+    },
+    "toConnector": {
+      "nodeId": null,
+      "connectorId": 12,
+      "title": "Sample connector",
+      "invoker": { "name": "Asset Import" },
+      "methods": [
+        {
+          "name": "groups.import",
+          "request": {
+            "endpoint": "{url}/groups",
+            "body": {
+              "type": "object", "format": "xml", "data": "raw",
+              "fields": { "group": { "name": "server", "note": "#FFCFB5.(response).body.$.group" } }
+            },
+            "method": "POST",
+            "header": { "Accept": "application/xml" }
+          },
+          "response": {
+            "name": "response",
+            "success": {
+              "status": "200",
+              "header": null,
+              "body": { "type": "object", "format": "xml", "data": "raw", "fields": { "group": { "id": "sample response" } } }
+            },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "0_0",
+          "label": null,
+          "color": "#C7E8AC"
+        },
+        {
+          "name": "assets.mark",
+          "request": {
+            "endpoint": "{url}/assets/marks:new",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "mark": "new",
+                "pool": "#E6A8D7.(response).body.$.$poolId",
+                "access": "#E6A8D7.(response).body.$.amp:ap",
+                "asset": "#E6A8D7.(response).body.$.result[s].id"
+              }
+            },
+            "method": "PUT",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": { "status": "200", "header": null, "body": null },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "1_0",
+          "label": null,
+          "color": "#9EC798"
+        },
+        {
+          "name": "parts.import",
+          "request": {
+            "endpoint": "{url}/parts",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": {
+                "asset": "#E6A8D7.(response).body.$.result[i].id",
+                "serials": "#E6A8D7.(response).body.$.result[i].parts[j].serials[*]",
+                "@import.sort": null,
+                "positions": [ { "number": "1", "count": 1 }, { "number": "2", "count": 1 } ]
+              }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": { "status": "201", "header": null, "body": null },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "2_0_0",
+          "label": null,
+          "color": "#F5D491"
+        }
+      ],
+      "operators": [
+        {
+          "index": "0", "type": "loop", "condition": null, "iterator": "k", "uiId": null, "dataAggregator": null,
+          "expression": "forin #E6A8D7.(response).body.$.groups"
+        },
+        {
+          "index": "1", "type": "loop", "condition": null, "iterator": "s", "uiId": null, "dataAggregator": null,
+          "expression": "#E6A8D7.(response).body.$.names SplitString ';'"
+        },
+        {
+          "index": "2", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,
+          "expression": "for #E6A8D7.(response).body.$.result[*]"
+        },
+        {
+          "index": "2_0", "type": "loop", "condition": null, "iterator": "j", "uiId": null, "dataAggregator": null,
+          "expression": "for #E6A8D7.(response).body.$.result[i].parts[]"
+        }
+      ]
+    },
+    "fieldBinding": [
+      {
+        "nodeId": null,
+        "from": [ { "color": "#E6A8D7", "type": "response", "field": "body.$.result[i].parts[j].serials[*]" } ],
+        "to": [ { "color": "#F5D491", "type": "request", "field": "body.$.serials[*]" } ],
+        "enhancement": {
+          "enhanceId": null, "name": "Sample 1", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0;",
+          "expertVar": "//var RESULT_VAR = #F5D491.(request).body.$.serials[*];\n//var VAR_0 = #E6A8D7.(response).body.$.result[i].parts[j].serials[*];",
+          "simpleCode": null
+        }
+      },
+      {
+        "nodeId": null,
+        "from": [ { "color": "#E6A8D7", "type": "request", "field": "body.$.sort" } ],
+        "to": [ { "color": "#F5D491", "type": "request", "field": "body.$.['@import.sort']" } ],
+        "enhancement": {
+          "enhanceId": null, "name": "Sample 2", "description": "", "language": "js",
+          "expertCode": "RESULT_VAR = VAR_0;",
+          "expertVar": "//var RESULT_VAR = #F5D491.(request).body.$.['@import.sort'];\n//var VAR_0 = #E6A8D7.(request).body.$.sort;",
+          "simpleCode": null
+        }
+      },
+      {
+        "nodeId": null,
+        "from": [ { "color": "#E6A8D7", "type": "response", "field": "body.$.$poolId" } ],
+        "to": [ { "color": "#F5D491", "type": "request", "field": "body.$.positions[1].number" } ],
+        "enhancement": {
+          "enhanceId": null, "name": null, "description": "", "language": "js",
+          "expertCode": null, "expertVar": null, "simpleCode": null
+        }
+      }
+    ],
+    "ui": null
+  },
+  "ops": 0
+}

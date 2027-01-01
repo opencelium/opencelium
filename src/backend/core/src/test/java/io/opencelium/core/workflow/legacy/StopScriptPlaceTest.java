@@ -10,8 +10,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.WorkflowRequests;
@@ -49,8 +47,6 @@ class StopScriptPlaceTest {
 
 	/// More digits than the database keeps.
 	private static final String NUMBER_OF_35_DIGITS = "12345678901234567890123456789012345";
-
-	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("placesForAScript")
@@ -178,20 +174,6 @@ class StopScriptPlaceTest {
 						"body.$.items[].id", "/items", "{ \"limit\": 50, \"items\": \"stop\" }"),
 				arguments("a list with [] that the body shows as a text", ids, "body.$.ids[]", "/ids", withoutIds),
 				arguments("a list with [*] that the body shows as a text", ids, "body.$.ids[*]", "/ids", withoutIds));
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "{ \"expertCode\": \"RESULT_VAR = VAR_0;\", \"language\": \"js\" }",
-			"{ \"expertCode\": null, \"expertVar\": null }", "null" })
-	void convertPutsTheStopScriptInPlaceOfTheTargetWhenAFieldBindingOnlyCopiesAValue(String enhancement) {
-		ObjectNode binding = fieldBinding(TARGET, "body.$.title");
-		binding.set("enhancement", JSON.readTree(enhancement));
-
-		ConvertedTemplate converted = ConvertedTemplate
-			.of(withFieldBindings(withATarget("{ \"title\": \"New\", \"limit\": 50 }"), binding));
-
-		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/title");
-		assertThat(ConvertedTemplate.objectOf(converted.requestOf(ALIAS).get("body"))).containsEntry("limit", 50);
 	}
 
 	@Test

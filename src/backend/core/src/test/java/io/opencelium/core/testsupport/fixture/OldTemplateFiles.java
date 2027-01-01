@@ -1,5 +1,9 @@
 package io.opencelium.core.testsupport.fixture;
 
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -16,6 +20,9 @@ public final class OldTemplateFiles {
 	public static final int DESK = 7;
 
 	public static final int CMDB = 9;
+
+	/// The script of a field binding that only copies the value of its first reference.
+	public static final String COPY = "RESULT_VAR = VAR_0;";
 
 	/// The container of OpenCelium 5 is no connector.
 	private static final int NO_CONNECTOR = -1;
@@ -117,6 +124,11 @@ public final class OldTemplateFiles {
 		return step;
 	}
 
+	public static ObjectNode withoutABody(ObjectNode step) {
+		requestOf(step).putNull("body");
+		return step;
+	}
+
 	public static ObjectNode withXmlResponse(ObjectNode step) {
 		((ObjectNode) step.at("/response/success/body")).put("format", "xml");
 		return step;
@@ -124,8 +136,12 @@ public final class OldTemplateFiles {
 
 	/// 1 field binding fills each field, so each field gets a stop script with the same old script.
 	public static ObjectNode withAScriptForManyFields(int fields, String script) {
+		return withManyTargets(fields, fieldBinding("#9EC798", "body.$.limit", script));
+	}
+
+	/// `binding` fills the field `limit` of the method `#9EC798`, and the other fields too.
+	public static ObjectNode withManyTargets(int fields, ObjectNode binding) {
 		ObjectNode method = method("1", "objects.make").put("color", "#9EC798");
-		ObjectNode binding = fieldBinding("#9EC798", "body.$.limit", script);
 		for (int i = 0; i < fields; i++) {
 			((ObjectNode) method.at("/request/body/fields")).put("f" + i, 5);
 			((ArrayNode) binding.get("to")).addObject()
@@ -147,18 +163,32 @@ public final class OldTemplateFiles {
 
 	/// The script of this binding only copies the value of its reference.
 	public static ObjectNode fieldBinding(String color, String field) {
-		return fieldBinding(color, field, "RESULT_VAR = VAR_0;");
+		return fieldBinding(color, field, COPY);
 	}
 
 	public static ObjectNode fieldBinding(String color, String field, String script) {
+		return fieldBindingFrom(List.of("#FFCFB5.(response).body.$.result[0].id"), color, field, script);
+	}
+
+	/// An old file has each reference 2 times: in `from`, and as a variable of the script. Without a script, it has no
+	/// variable.
+	public static ObjectNode fieldBindingFrom(List<String> references, String color, String field,
+			@Nullable String script) {
 		ObjectNode binding = object("""
-				{ "from": [ { "color": "#FFCFB5", "type": "response", "field": "body.$.result[0].id" } ],
-				  "to": [ { "type": "request" } ],
+				{ "from": [], "to": [ { "type": "request" } ],
 				  "enhancement": { "name": "Old name", "description": "Old text", "language": "js",
-				    "expertVar": "//var VAR_0 = #FFCFB5.(response).body.$.result[0].id;", "simpleCode": null } }
+				    "simpleCode": null } }
 				""");
+		references.forEach(reference -> ((ArrayNode) binding.get("from")).addObject()
+			.put("color", reference.substring(0, reference.indexOf(".(")))
+			.put("type", reference.substring(reference.indexOf(".(") + 2, reference.indexOf(").")))
+			.put("field", reference.substring(reference.indexOf(").") + 2)));
 		((ObjectNode) binding.at("/to/0")).put("color", color).put("field", field);
-		((ObjectNode) binding.get("enhancement")).put("expertCode", script);
+		String variables = IntStream.range(0, references.size())
+			.mapToObj(i -> "\n//var VAR_" + i + " = " + references.get(i) + ";")
+			.collect(Collectors.joining("", "//var RESULT_VAR = " + color + ".(request)." + field + ";", ""));
+		((ObjectNode) binding.get("enhancement")).put("expertCode", script)
+			.put("expertVar", script == null ? null : variables);
 		return binding;
 	}
 
