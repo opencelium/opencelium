@@ -58,6 +58,10 @@ public final class WorkflowRules {
 
 	public static final int CODE_MAX_CHARACTERS = ScriptCodeRules.MAX_CHARACTERS;
 
+	public static final String SCRIPT_INPUTS = ScriptRules.INPUTS;
+
+	public static final int SCRIPT_MAX_INPUTS = ScriptRules.MAX_INPUTS;
+
 	private static final int NAME_MIN_LENGTH = 1;
 
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;

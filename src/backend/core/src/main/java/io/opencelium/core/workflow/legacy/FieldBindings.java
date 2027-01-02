@@ -8,6 +8,8 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.execution.script.ScriptForm;
+
 /// The field bindings of an old template file. Each one fills a field of the body of a method from a response.
 final class FieldBindings {
 
@@ -20,6 +22,10 @@ final class FieldBindings {
 	private static final int MAX_DIGITS_OF_A_NUMBER = 9;
 
 	private final Map<Map<?, ?>, Target> targetsByMethod = new IdentityHashMap<>();
+
+	/// By identity: the code of a converted script is 1 object for each binding, and 2 old codes can give equal new
+	/// codes.
+	private final Map<Object, String> oldCodesByCode = new IdentityHashMap<>();
 
 	private FieldBindings() {
 	}
@@ -44,12 +50,22 @@ final class FieldBindings {
 		return targetsByMethod.get(method.fields());
 	}
 
+	/// The old code of a converted script, or `null` for each other value.
+	@Nullable String oldCodeOf(@Nullable Object value) {
+		return value instanceof Map<?, ?> field && field.get(ScriptForm.KEY) instanceof Map<?, ?> script
+				? oldCodesByCode.get(script.get(StopScript.CODE)) : null;
+	}
+
 	private void add(Object entry, Map<String, List<OldStep>> methods) {
 		if (!(entry instanceof Map<?, ?> fields && fields.get("to") instanceof List<?> targets) || targets.isEmpty()) {
 			throw new InvalidOldTemplateException(null);
 		}
 		// 1 object for all targets: a stop script for each one would need many times the memory of the file.
 		OldFieldBinding binding = OldFieldBinding.of(fields);
+		OldScript script = binding.script();
+		if (script != null) {
+			oldCodesByCode.put(script.code(), script.oldCode());
+		}
 		for (Object target : targets) {
 			if (!(target instanceof Map<?, ?> to && to.get("color") instanceof String color)) {
 				throw new InvalidOldTemplateException(null);
@@ -184,7 +200,7 @@ final class FieldBindings {
 
 		private @Nullable Map<String, Object> stopScript;
 
-		private @Nullable String copied;
+		private @Nullable OldFieldBinding binding;
 
 		private boolean bound;
 
@@ -197,10 +213,10 @@ final class FieldBindings {
 			return bound;
 		}
 
-		/// The old reference that this value gets, or null when it gets the stop script. A copy would lose another binding
-		/// that fills this value or a value in it, and no warning would show it.
-		@Nullable String copied() {
-			return below.isEmpty() ? copied : null;
+		/// The binding that gives this value its content, or null when it gets the stop script. The content would lose
+		/// another binding that fills this value or a value in it, and no warning would show it.
+		@Nullable OldFieldBinding binding() {
+			return below.isEmpty() ? binding : null;
 		}
 
 		/// The stop script of the last binding that fills this value or a value in it.
@@ -215,7 +231,7 @@ final class FieldBindings {
 				target = target.below.computeIfAbsent(step, _ -> new Target());
 			}
 			target.stopScript = binding.stopScript();
-			target.copied = place.takesAValue() && !target.bound ? binding.copied() : null;
+			target.binding = place.takesAValue() && !target.bound ? binding : null;
 			target.bound = true;
 		}
 

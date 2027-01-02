@@ -87,6 +87,9 @@ class FieldBindingConversionTest {
 				arguments("no list of the variables", withoutAListOfTheVariables),
 				arguments("a list with only the variable of the result",
 						withVariables(aCopyInto("body.$.title"), "//var RESULT_VAR = #9EC798.(request).body.$.title;")),
+				arguments("2 lines for 1 variable, of which the old engine reads the last one",
+						withVariables(aCopyInto("body.$.title"), "//var VAR_0 = #FFCFB5.(response).body.$.name;\n//var VAR_0 = "
+								+ OLD_REFERENCE + ";")),
 				arguments("an empty script", aBindingWithTheScript("")),
 				arguments("a blank script", aBindingWithTheScript(" \n")),
 				arguments("the script of a copy between line feeds",
@@ -388,7 +391,8 @@ class FieldBindingConversionTest {
 	@ValueSource(strings = { "5", "{}",
 			"\"//var RESULT_VAR = #9EC798.(request).body.$.title;\\n//var VAR_1 = #FFCFB5.(response).body.$.id;\"",
 			"\"//var VAR_0 = FFCFB5.(response).body.$.id;\"",
-			"\"// var VAR_0 = #FFCFB5.(response).body.$.name;\"" })
+			"\"// var VAR_0 = #FFCFB5.(response).body.$.name;\"",
+			"\"//var RESULT_VAR = #9EC798.(request).body.$.title; //var VAR_0 = #FFCFB5.(response).body.$.name;\"" })
 	void convertGivesAStopScriptWhenTheListOfTheVariablesGivesNoReferenceForTheCopy(String variables) {
 		ObjectNode binding = aCopyInto("body.$.title");
 		((ObjectNode) binding.get("enhancement")).set("expertVar", JSON.readTree(variables));

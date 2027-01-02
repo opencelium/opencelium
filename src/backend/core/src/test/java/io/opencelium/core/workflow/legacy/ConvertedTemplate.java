@@ -33,7 +33,7 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 	}
 
 	static ConvertedTemplate of(String oldFile) {
-		return of(OldTemplateConverter.convert(bodyOf(oldFile)), EACH_CODE_CORRECT);
+		return of(OldTemplateConverter.convert(bodyOf(oldFile), EACH_CODE_CORRECT), EACH_CODE_CORRECT);
 	}
 
 	static ConvertedTemplate of(ObjectNode oldFile, Optional<ScriptEngine> scriptEngine) {

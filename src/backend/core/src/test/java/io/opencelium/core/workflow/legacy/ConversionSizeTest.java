@@ -246,7 +246,7 @@ class ConversionSizeTest {
 	private static Measured convert(WorkflowBody file) {
 		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
 		long before = threads.getCurrentThreadAllocatedBytes();
-		OldTemplateResult result = OldTemplateConverter.convert(file);
+		OldTemplateResult result = OldTemplateConverter.convert(file, ConvertedTemplate.EACH_CODE_CORRECT);
 		return new Measured(result, threads.getCurrentThreadAllocatedBytes() - before);
 	}
 

@@ -11,19 +11,7 @@ After each task, a part that only a later task converts has a stop script. Thus 
 - **Criteria:** WTG-01, WTG-02, WTG-03. **Status:** done
 
 ## Task 2: feat(core): convert the scripts of an old template file
-- **Criteria:** WTG-06, WTG-07, WTG-08.1
-- **Read:** plan: Interfaces and contracts, Test strategy (WTG-06 to WTG-08, the cloud mode), Risks (the busy computer), decisions 1, 2; architecture: 3.3, 3.4, 6.8, decisions 80, 81
-- **Function:** A field binding with JavaScript code fills its field with the result of that code in a run. Code that a save refuses has a stop script, and the response has no warning for a converted script.
-- **Tests:** `OldScriptConversionTest`, `OldScriptRunTest` with the real script engine, `FieldBindingConversionTest`, `StopScriptPlaceTest`, `RefusedPartsTest`, `SampleTemplateFilesTest` (unit); `LegacyTemplateUploadIntegrationTest`, `LegacyTemplateRunIntegrationTest`, `LegacyTemplateLogTest` (full application)
-- **Hand test:**
-  1. Upload each of your own old template files. Count the warnings `stop-script` with a path to `body`.
-  2. Compare 3 converted scripts with their old code.
-  3. Make a workflow from a file with a script, and start it.
-  4. Upload a file with a syntax error in its code, and a file with a Python script.
-  5. The external system gets the result of the old code. Step 4 gives 201 with the warning `stop-script`.
-- **Size:** approximately 400 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WTG-06, WTG-07, WTG-08.1. **Status:** done
 
 ## Task 3: feat(core): convert the other loops of an old template file
 - **Criteria:** WTG-04, WTG-05, WTG-08

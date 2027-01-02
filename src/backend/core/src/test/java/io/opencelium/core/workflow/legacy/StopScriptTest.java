@@ -176,8 +176,9 @@ class StopScriptTest {
 		String file = withSteps(condition("0").put("expression", MARKER)).toString()
 			.replace(MARKER, "open" + escape + "closed");
 
-		OldTemplateResult result = OldTemplateConverter
-			.convert(WorkflowBody.parse(file.getBytes(StandardCharsets.UTF_8)).orElseThrow());
+		OldTemplateResult result = OldTemplateConverter.convert(
+				WorkflowBody.parse(file.getBytes(StandardCharsets.UTF_8)).orElseThrow(),
+				ConvertedTemplate.EACH_CODE_CORRECT);
 
 		assertThat(result).isInstanceOfSatisfying(OldTemplateResult.Converted.class, converted -> {
 			String code = new ConvertedTemplate(converted.body(), converted.warnings()).stopScripts().get(CONDITION);

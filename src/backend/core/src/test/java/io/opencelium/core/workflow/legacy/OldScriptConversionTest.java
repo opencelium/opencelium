@@ -60,6 +60,9 @@ class OldScriptConversionTest {
 				arguments("2 lines in another sequence",
 						result + "\n//var VAR_1 = #FFCFB5.(response).body.$.state;\n//var VAR_0 = #FFCFB5.(response).status;",
 						"{ \"VAR_0\": \"{#tickets_read_1.rs.status}\", \"VAR_1\": \"{#tickets_read_1.rs.body.$.state}\" }"),
+				arguments("2 lines for 1 variable, of which the old engine reads the last one",
+						"//var VAR_0 = #FFCFB5.(response).body.$.id;\n//var VAR_0 = #FFCFB5.(response).body.$.team;",
+						"{ \"VAR_0\": \"{#tickets_read_1.rs.body.$.team}\" }"),
 				arguments("a global variable and a webhook value",
 						"//var VAR_0 = {{global.limit.max}};\n//var VAR_1 = ${ticketId:string};", """
 								{ "VAR_0": "{#global.limit.$.max}",
@@ -140,10 +143,13 @@ class OldScriptConversionTest {
 				EACH_CODE_CORRECT);
 	}
 
-	/// The reference of such a variable is unknown, and the list `from` can name another one.
+	/// The list `from` can name another reference than such a line.
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "// var VAR_0 = #FFCFB5.(response).body.$.team;",
-			"//var VAR_0 = #FFCFB5.(response).body.$.id;\n// var VAR_1 = #FFCFB5.(response).body.$.team;" })
+			"//var VAR_0 = #FFCFB5.(response).body.$.id;\n// var VAR_1 = #FFCFB5.(response).body.$.team;",
+			"//var RESULT_VAR = #9EC798.(request).body.$.title; //var VAR_0 = #FFCFB5.(response).body.$.team;",
+			"//var VAR_0 = #FFCFB5.(response).body.$.id; //var VAR_1 = #FFCFB5.(response).body.$.team;",
+			"//var total = #FFCFB5.(response).body.$.team;" })
 	void convertGivesAStopScriptWithTheOldCodeWhenALineNamesAVariableInAnotherForm(String variables) {
 		ConvertedScript.assertIsAStopScriptWithTheOldCode(
 				withVariables(bindingWith("RESULT_VAR = VAR_0 + VAR_1;"), variables), EACH_CODE_CORRECT);

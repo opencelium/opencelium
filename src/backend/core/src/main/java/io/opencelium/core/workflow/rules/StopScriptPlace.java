@@ -3,6 +3,9 @@ package io.opencelium.core.workflow.rules;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
@@ -36,8 +39,10 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		steps = List.copyOf(steps);
 	}
 
-	/// Empty when no stop script can repair the error at `path`.
-	public static Optional<StopScriptPlace> of(Map<String, ?> draft, String path) {
+	/// Empty when no stop script can repair the error at `path`. `isStopScript` tells the stop scripts of the converter
+	/// from its other scripts, which a stop script can replace.
+	public static Optional<StopScriptPlace> of(Map<String, ?> draft, String path,
+			Predicate<@Nullable Object> isStopScript) {
 		List<String> steps = Findings.stepsOf(path);
 		if (steps.size() < STEPS_OF_A_NODE || !WorkflowRules.NODES.equals(steps.get(1))) {
 			return Optional.empty();
@@ -49,7 +54,7 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 			.at(alias);
 		return NodeRules.typeOf(node).flatMap(type -> switch (type) {
 			case OPERATION, REQUEST ->
-				Optional.of(inARequestNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size())));
+				Optional.of(inARequestNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()), isStopScript));
 			case IF -> inAnIfNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()));
 			// A script node is a stop script already, and a block must keep its steps.
 			case SCRIPT, LOOP, PARALLEL -> Optional.empty();
@@ -69,24 +74,26 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		return accepts ? Optional.of(new StopScriptPlace(Kind.VALUE, alias, below)) : Optional.empty();
 	}
 
-	private static StopScriptPlace inARequestNode(JsonPart node, String alias, List<String> below) {
+	private static StopScriptPlace inARequestNode(JsonPart node, String alias, List<String> below,
+			Predicate<@Nullable Object> isStopScript) {
 		if (below.isEmpty() || !node.has(below.getFirst())) {
 			return new StopScriptPlace(Kind.NODE, alias, List.of());
 		}
 		String field = below.getFirst();
 		if (NodeRules.URL.equals(field)) {
-			return valueOrBefore(node, alias, below, STEPS_OF_THE_URL);
+			return valueOrBefore(node, alias, below, STEPS_OF_THE_URL, isStopScript);
 		}
 		if (NodeRules.REQUEST_VALUES.equals(field) && below.size() > 1 && node.at(field).has(below.get(1))) {
-			return inTheRequest(node, alias, below);
+			return inTheRequest(node, alias, below, isStopScript);
 		}
 		return before(alias, List.of(field));
 	}
 
-	private static StopScriptPlace inTheRequest(JsonPart node, String alias, List<String> below) {
+	private static StopScriptPlace inTheRequest(JsonPart node, String alias, List<String> below,
+			Predicate<@Nullable Object> isStopScript) {
 		String part = below.get(1);
 		if (NodeRules.BODY.equals(part)) {
-			return valueOrBefore(node, alias, below, STEPS_OF_A_PART);
+			return valueOrBefore(node, alias, below, STEPS_OF_A_PART, isStopScript);
 		}
 		JsonPart values = node.at(NodeRules.REQUEST_VALUES).at(part);
 		if (below.size() < STEPS_OF_A_NAMED_VALUE || !NodeRules.hasValuesByName(values)
@@ -96,12 +103,13 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		boolean credential = NodeRules.HEADER.equals(part)
 				&& RequestRules.isCredentialHeader(values.at(below.get(STEPS_OF_A_PART)));
 		return credential ? before(alias, below.subList(0, STEPS_OF_A_NAMED_VALUE))
-				: valueOrBefore(node, alias, below, STEPS_OF_A_NAMED_VALUE);
+				: valueOrBefore(node, alias, below, STEPS_OF_A_NAMED_VALUE, isStopScript);
 	}
 
 	/// A value accepts a script from `outermost` steps on, but not inside an expression. When a stop script is on the
 	/// path already, the error returned, so the value around that script is next.
-	private static StopScriptPlace valueOrBefore(JsonPart node, String alias, List<String> below, int outermost) {
+	private static StopScriptPlace valueOrBefore(JsonPart node, String alias, List<String> below, int outermost,
+			Predicate<@Nullable Object> isStopScript) {
 		JsonPart part = node;
 		int depth = 0;
 		while (depth < below.size() && !ScriptRules.isScript(part) && !part.has(ExpressionRules.EXPRESSION)) {
@@ -112,7 +120,7 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 			part = child.get();
 			depth++;
 		}
-		if (ScriptRules.isScript(part)) {
+		if (isStopScript.test(part.value())) {
 			depth--;
 		}
 		return depth >= outermost ? new StopScriptPlace(Kind.VALUE, alias, below.subList(0, depth))

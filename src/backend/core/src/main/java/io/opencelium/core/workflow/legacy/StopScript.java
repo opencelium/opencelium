@@ -24,6 +24,11 @@ final class StopScript {
 
 	private static final String COMMENT_START = "// ";
 
+	private static final String STOP_START = "throw new Error('Not converted: ";
+
+	/// Only a stop script ends with this text: a converted script ends with its `return` line.
+	private static final String STOP_END = ". Replace this script.');";
+
 	private StopScript() {
 	}
 
@@ -38,9 +43,14 @@ final class StopScript {
 
 	/// Give only an old expression or script as the old text: each other old text can be a credential.
 	static String code(String cause, @Nullable Object oldText) {
-		String stop = "throw new Error('Not converted: " + cause + ". Replace this script.');";
+		String stop = STOP_START + cause + STOP_END;
 		int room = WorkflowRules.CODE_MAX_CHARACTERS - stop.length();
 		return oldText instanceof String text ? commentOf(text, room) + stop : stop;
+	}
+
+	static boolean isStopScript(@Nullable Object value) {
+		return value instanceof Map<?, ?> field && field.get(ScriptForm.KEY) instanceof Map<?, ?> script
+				&& script.get(CODE) instanceof String code && code.endsWith(STOP_END);
 	}
 
 	/// Calls `found` with the names and the numbers down to each stop script of the value. The list is correct only
@@ -51,7 +61,7 @@ final class StopScript {
 
 	private static void forEachIn(@Nullable Object value, List<String> path, Consumer<List<String>> found) {
 		switch (value) {
-			case Map<?, ?> script when script.containsKey(ScriptForm.KEY) -> found.accept(path);
+			case Map<?, ?> script when isStopScript(script) -> found.accept(path);
 			case Map<?, ?> object -> object.forEach((name, below) -> {
 				path.add((String) name);
 				forEachIn(below, path, found);

@@ -297,7 +297,15 @@ class RefusedPartsTest {
 				arguments("50 inputs", bindingFrom(references(50), code), bindingFrom(references(51), code)),
 				arguments("500 characters of a path in an input",
 						withVariables(bindingWith(code), variable + "a".repeat(450) + ";"),
-						withVariables(bindingWith(code), variable + "a".repeat(495) + ";")));
+						withVariables(bindingWith(code), variable + "a".repeat(495) + ";")),
+				arguments("500 characters of a path in each of 2 inputs",
+						withVariables(bindingWith(code), linesOf2Variables("a".repeat(450))),
+						withVariables(bindingWith(code), linesOf2Variables("a".repeat(495)))));
+	}
+
+	private static String linesOf2Variables(String field) {
+		return "//var VAR_0 = #FFCFB5.(response).body.$." + field + ";\n//var VAR_1 = #FFCFB5.(response).body.$." + field
+				+ ";";
 	}
 
 	/// The comment of a stop script is cut, because the stop script has the same limit.
@@ -395,7 +403,7 @@ class RefusedPartsTest {
 	}
 
 	private static List<Tuple> errorsOf(ObjectNode file) {
-		OldTemplateResult result = OldTemplateConverter.convert(ConvertedTemplate.bodyOf(file));
+		OldTemplateResult result = OldTemplateConverter.convert(ConvertedTemplate.bodyOf(file), EACH_CODE_CORRECT);
 		assertThat(result).isInstanceOf(OldTemplateResult.Converted.class);
 		return TemplateFileRules
 			.examine(((OldTemplateResult.Converted) result).body(), ConvertedTemplate.EACH_CODE_CORRECT)
