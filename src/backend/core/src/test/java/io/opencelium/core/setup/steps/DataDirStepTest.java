@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -144,11 +146,11 @@ class DataDirStepTest {
 
 	@Test
 	void checkRejectsAPathWithAControlCharacterAndNamesItsCode() {
-		DataDirStep step = step(tmp);
+		Function<String, Optional<String>> check = step(tmp).values().getFirst().check();
 
-		assertThat(step.check(tmp + "/oc\u202Ex")).contains("The data directory has the control character U+202E.");
-		assertThat(step.check(tmp + "/oc\nx")).contains("The data directory has the control character U+000A.");
-		assertThat(step.check(tmp + "/oc\u001B[41mx")).hasValueSatisfying(problem -> assertThat(problem)
+		assertThat(check.apply(tmp + "/oc\u202Ex")).contains("The data directory has the control character U+202E.");
+		assertThat(check.apply(tmp + "/oc\nx")).contains("The data directory has the control character U+000A.");
+		assertThat(check.apply(tmp + "/oc\u001B[41mx")).hasValueSatisfying(problem -> assertThat(problem)
 				.doesNotContain(tmp.toString()).doesNotContain("[41m"));
 	}
 
