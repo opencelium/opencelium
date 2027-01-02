@@ -1,0 +1,83 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  Requested with setup. Let's set up OpenCelium.
+  Press Enter to accept the value in [brackets]. Type ? for help, q to quit.
+
+  Step 1 of 6: Data directory
+  --------------------------------------------------------------------------
+  Data directory  [~/default]: <dir>/data<enter>
+
+  Step 2 of 6: Web port
+  --------------------------------------------------------------------------
+  Web port        [9090]: <port><enter>
+
+  Step 3 of 6: MongoDB
+  --------------------------------------------------------------------------
+
+  How do you want to connect OpenCelium to MongoDB?
+    1) Local MongoDB    the server at <local mongodb>, no database login
+    2) MongoDB URI      type the whole URI with the database login
+    3) Step by step     type the host, the port, the database and the database login
+    4) Exit             end the setup; nothing is written
+  Choice [1]: 2<enter>
+  MongoDB URI     [mongodb://<local mongodb>/opencelium]: mongodb://localhost:1/opencelium<enter>
+  -> Pinging MongoDB at mongodb://localhost:1/opencelium...
+  OK MongoDB answers at mongodb://localhost:1/opencelium
+
+  Step 4 of 6: Master key
+  --------------------------------------------------------------------------
+  OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens
+  of your connectors. The master key is the root key of this encryption.
+  The master key stays outside the database: a copy of the database without it shows no credential.
+  Keep a backup of the master key, but not in the same place as the database backup.
+  Without the master key, OpenCelium cannot decrypt the credentials, and a new master key does not help.
+
+  How do you give OpenCelium its master key?
+    1) Generate    a new master key in <dir>/data/master.key
+    2) Key file    a master key that you have, in a file
+  Choice [1]: 1<enter>
+
+  Step 5 of 6: Admin account
+  --------------------------------------------------------------------------
+  Admin username  [admin]: root<enter>
+
+  Step 6 of 6: Summary
+  --------------------------------------------------------------------------
+  +-- Your answers
+  |
+  |  Mode            self-host
+  |  Data directory  <dir>/data
+  |  Web port        <port>
+  |  MongoDB         mongodb://localhost:1/opencelium
+  |  Master key      a new master key in <dir>/data/master.key
+  |
+  +-
+
+  Files to write
+    - <dir>/config/application.yml   (replaces the file that exists)
+    - <dir>/config/opencelium.env
+
+  After the write
+    - Write a new master key to <dir>/data/master.key and ask you to back it up
+    - Write the admin marker into MongoDB: the start makes the admin 'root' with the admin password 1234
+    - Start OpenCelium
+
+  Write the files? [Y/n]: y<enter>
+
+  The master key is in <dir>/data/master.key
+  +-- Back up the master key
+  |
+  |  Backup          keep a copy, but not in the same place as the database backup
+  |  If it is lost   OpenCelium cannot decrypt the credentials, and a new key does not help
+  |
+  +-
+  I have backed up the master key [y/N]: y<enter>
+== Standard error ==
+Cannot write the admin marker to MongoDB at mongodb://localhost:1/opencelium: MongoTimeoutException.
+The files were rolled back. The new master key stays at <dir>/data/master.key, because OpenCelium can already use it. Do not delete it, and keep a backup of it: without this key, OpenCelium cannot decrypt the credentials that it stored. Run the setup again with the same database and the data directory <dir>/data: the setup keeps this key.
+== config/application.yml (rw-r--r--) ==
+old: true
+== data/master.key (rw-------) ==
+<a master key>

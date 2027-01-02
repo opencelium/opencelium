@@ -1,0 +1,29 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  Requested with setup. Let's set up OpenCelium.
+
+  Step 1 of 6: Data directory
+  --------------------------------------------------------------------------
+  Data directory  <dir>/data   (from <dir>/setup-values.yml)
+
+  Step 2 of 6: Web port
+  --------------------------------------------------------------------------
+  Web port        <port>   (from <dir>/setup-values.yml)
+
+  Step 3 of 6: MongoDB
+  --------------------------------------------------------------------------
+  MongoDB         local   (from <dir>/setup-values.yml)
+
+  Step 4 of 6: Master key
+  --------------------------------------------------------------------------
+  Master key      file:<dir>/given.key   (from <dir>/setup-values.yml)
+
+  Step 5 of 6: Admin account
+  --------------------------------------------------------------------------
+== Standard error ==
+Missing value: admin-username in <dir>/setup-values.yml
+A template with every key: java -jar oc-app.jar setup --template
+== given.key (rw-------) ==
+<a master key>

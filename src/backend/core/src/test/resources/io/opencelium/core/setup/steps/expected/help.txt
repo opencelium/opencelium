@@ -1,0 +1,15 @@
+== Standard output ==
+Usage: java -jar oc-app.jar [setup] [--file <path>] [--template] [--batch] [--<property>=<value>...]
+
+Commands
+  setup                 run the setup wizard, also when a configuration exists
+  help, --help, -h      print this text
+
+Flags
+  -f, --file <path>     Use values from this setup file. If a required value is missing, the wizard
+                        will prompt for it. (e.g., setup --file setup-values.yml)
+  --template            Generate a template setup file containing all available keys, descriptions,
+                        and default values. (e.g., setup --template > setup-values.yml)
+  --batch               Run in non-interactive mode. Auto-confirms prompts, fails on missing
+                        values, and disables the setup wizard.
+                        (e.g., setup --file setup-values.yml --batch)

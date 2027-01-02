@@ -1,0 +1,95 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  Requested with setup. Let's set up OpenCelium.
+  Press Enter to accept the value in [brackets]. Type ? for help, q to quit.
+
+  Values from the environment, not asked
+    - OC_MONGO_URI
+    - OC_MASTER_KEY
+
+  Step 1 of 6: Data directory
+  --------------------------------------------------------------------------
+  Data directory  [~/default]: <dir>/data<enter>
+
+  Step 2 of 6: Web port
+  --------------------------------------------------------------------------
+  Web port        [9090]: <port><enter>
+
+  Step 3 of 6: MongoDB
+  --------------------------------------------------------------------------
+  MongoDB         mongodb://oc:****@db.example:27018/oc?authSource=admin   (from the environment: OC_MONGO_URI)
+  -> Pinging MongoDB at mongodb://oc:****@db.example:27018/oc?authSource=admin...
+  OK MongoDB answers at mongodb://oc:****@db.example:27018/oc?authSource=admin
+
+  Step 4 of 6: Master key
+  --------------------------------------------------------------------------
+  OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens
+  of your connectors. The master key is the root key of this encryption.
+  The master key stays outside the database: a copy of the database without it shows no credential.
+  Keep a backup of the master key, but not in the same place as the database backup.
+  Without the master key, OpenCelium cannot decrypt the credentials, and a new master key does not help.
+
+  OC_MASTER_KEY is set in the environment of this setup, so the setup shows no menu.
+  OpenCelium takes the master key from OC_MASTER_KEY, and the setup writes it nowhere.
+  Set OC_MASTER_KEY in the environment of the service too, with the same value.
+
+  Step 5 of 6: Admin account (skipped)
+  --------------------------------------------------------------------------
+
+  Step 6 of 6: Summary
+  --------------------------------------------------------------------------
+  +-- Your answers
+  |
+  |  Mode            self-host
+  |  Data directory  <dir>/data
+  |  Web port        <port>
+  |  MongoDB         mongodb://oc:****@db.example:27018/oc?authSource=admin   (from OC_MONGO_URI)
+  |  Master key      the variable OC_MASTER_KEY
+  |
+  +-
+
+  Keep these variables for each later start: OC_MONGO_URI, OC_MASTER_KEY.
+  Set them in the shell or in the environment of the service. A later start
+  without OC_MONGO_URI stops, because application.yml refers to it.
+  A later start without another of them uses the default, not the value above.
+
+  Files to write
+    - <dir>/config/application.yml   (replaces the file that exists)
+    - <dir>/config/opencelium.env   (replaces the file that exists)
+
+  After the write
+    - Start OpenCelium
+
+  Write the files? [Y/n]: y<enter>
+
+  OK Configuration written to <dir>/config
+  -> Starting OpenCelium...
+
+
+  +-- Log in to OpenCelium
+  |
+  |  URL             http://localhost:<port>/login
+  |  Admin           exists in the database: log in with its
+  |                  username and admin password
+  |
+  +-
+== config/application.yml (rw-r-----) ==
+# Written by OpenCelium setup. To run the setup again: java -jar oc-app.jar setup
+server:
+  port: <port>
+spring:
+  mongodb:
+    uri: ${OC_MONGO_URI}
+opencelium:
+  deployment-mode: self-host
+  data-dir: <dir>/data
+== config/application.yml.bak (rw-------) ==
+old: true
+== config/opencelium.env (rw-------) ==
+# Written by OpenCelium setup. One KEY=value for each line; application.yml refers to these names.
+== config/opencelium.env.bak (rw-------) ==
+OLD=true
+== given.key (rw-------) ==
+<a master key>

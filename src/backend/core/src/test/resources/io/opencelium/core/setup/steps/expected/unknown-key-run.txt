@@ -1,0 +1,3 @@
+== Standard error ==
+Unknown key 'database' in <dir>/setup-values.yml. Known keys: data-dir, port, mongo, mongo-uri, master-key, admin-username.
+A template with every key: java -jar oc-app.jar setup --template

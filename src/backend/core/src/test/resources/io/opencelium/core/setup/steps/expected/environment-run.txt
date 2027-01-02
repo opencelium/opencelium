@@ -1,0 +1,89 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  Requested with setup. Let's set up OpenCelium.
+  Press Enter to accept the value in [brackets]. Type ? for help, q to quit.
+
+  Values from the environment, not asked
+    - OPENCELIUM_DATADIR
+    - SERVER_PORT
+    - SPRING_MONGODB_DATABASE
+    - SPRING_MONGODB_HOST
+    - SPRING_MONGODB_PASSWORD
+    - SPRING_MONGODB_USERNAME
+    - OPENCELIUM_MASTERKEYFILE
+    - OPENCELIUM_DEPLOYMENTMODE
+
+  Step 1 of 6: Data directory
+  --------------------------------------------------------------------------
+  Data directory  <dir>/data   (from the environment: OPENCELIUM_DATADIR)
+
+  Step 2 of 6: Web port
+  --------------------------------------------------------------------------
+  Web port        <port>   (from the environment: SERVER_PORT)
+
+  Step 3 of 6: MongoDB
+  --------------------------------------------------------------------------
+  MongoDB         mongodb://oc-user:****@db.example/oc   (from the environment: SPRING_MONGODB_DATABASE, SPRING_MONGODB_HOST, SPRING_MONGODB_PASSWORD, SPRING_MONGODB_USERNAME)
+  -> Pinging MongoDB at mongodb://oc-user:****@db.example/oc...
+  OK MongoDB answers at mongodb://oc-user:****@db.example/oc
+
+  Step 4 of 6: Master key
+  --------------------------------------------------------------------------
+  OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens
+  of your connectors. The master key is the root key of this encryption.
+  The master key stays outside the database: a copy of the database without it shows no credential.
+  Keep a backup of the master key, but not in the same place as the database backup.
+  Without the master key, OpenCelium cannot decrypt the credentials, and a new master key does not help.
+
+  Key file        <dir>/given.key   (from the environment: OPENCELIUM_MASTERKEYFILE)
+  OpenCelium reads the master key from this file, and the setup writes the path nowhere.
+  Set OPENCELIUM_MASTERKEYFILE in the environment of the service too, with the same path.
+
+  Step 5 of 6: Admin account (skipped)
+  --------------------------------------------------------------------------
+
+  Step 6 of 6: Summary
+  --------------------------------------------------------------------------
+  +-- Your answers
+  |
+  |  Mode            self-host   (from OPENCELIUM_DEPLOYMENTMODE)
+  |  Data directory  <dir>/data   (from OPENCELIUM_DATADIR)
+  |  Web port        <port>   (from SERVER_PORT)
+  |  MongoDB         mongodb://oc-user:****@db.example/oc   (from SPRING_MONGODB_DATABASE, SPRING_MONGODB_HOST, SPRING_MONGODB_PASSWORD, SPRING_MONGODB_USERNAME)
+  |  Master key      the key file <dir>/given.key from OPENCELIUM_MASTERKEYFILE
+  |
+  +-
+
+  Keep these variables for each later start: OPENCELIUM_DEPLOYMENTMODE, OPENCELIUM_DATADIR, SERVER_PORT, SPRING_MONGODB_DATABASE, SPRING_MONGODB_HOST, SPRING_MONGODB_PASSWORD, SPRING_MONGODB_USERNAME, OPENCELIUM_MASTERKEYFILE.
+  Set them in the shell or in the environment of the service. A later start
+  without a variable uses the default, not the value above.
+
+  Files to write
+    - <dir>/config/application.yml
+    - <dir>/config/opencelium.env
+
+  After the write
+    - Start OpenCelium
+
+  Write the files? [Y/n]: y<enter>
+
+  OK Configuration written to <dir>/config
+  -> Starting OpenCelium...
+
+
+  +-- Log in to OpenCelium
+  |
+  |  URL             http://localhost:<port>/login
+  |  Admin           exists in the database: log in with its
+  |                  username and admin password
+  |
+  +-
+== config/application.yml (rw-r-----) ==
+# Written by OpenCelium setup. To run the setup again: java -jar oc-app.jar setup
+{}
+== config/opencelium.env (rw-------) ==
+# Written by OpenCelium setup. One KEY=value for each line; application.yml refers to these names.
+== given.key (rw-------) ==
+<a master key>
