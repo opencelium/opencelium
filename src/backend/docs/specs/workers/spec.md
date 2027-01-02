@@ -76,6 +76,7 @@ A start without a `spring.config.*` location looks for the yml file in `./config
 - A person with the broker login can hold back heartbeats and send them later. A stopped worker then shows `online` for longer.
 - After a remove, core keeps nothing of the worker. A person with the broker login can then send an old heartbeat of this worker again, and it shows `new`.
 - A copy of a data directory gives 2 workers the same keys, for example in an image of a virtual machine. They show as 1 entry.
+- On Windows, only the access rules of the data directory protect the private keys of a worker. When the worker makes its keys, it writes a warning to its application log.
 - After the theft of a private key, the admin must remove the worker and give it a new data directory.
 - Without TLS, a person in the network can read the broker login, delete messages and send false ones.
 - A core with a new database has a new public key. Then each worker must get a new data directory.
