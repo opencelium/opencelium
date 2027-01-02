@@ -30,6 +30,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +44,11 @@ class WorkflowTemplateUploadIntegrationTest {
 	private static final String FILE_NAME = "Tickets to CMDB.json";
 
 	private static final String DESCRIPTION = "Makes a CI for each open ticket.";
+
+	private static final Map<String, Object> OPEN_PLACE = Map.of("alias", "request_1", "path",
+			"/draft/nodes/request_1/request/body/team", "code", "stop-script", "cause", "unknown-source", "message",
+			"The old file does not tell correctly which step or field gives the value.", "repair",
+			"Enter the reference to the node and its field.");
 
 	@TempDir
 	static Path dataDir;
@@ -200,6 +206,50 @@ class WorkflowTemplateUploadIntegrationTest {
 				.containsEntry("code", "possible-credential")
 				.hasEntrySatisfying("message",
 						message -> assertThat((String) message).isNotBlank().doesNotContain(typedValue)));
+	}
+
+	/// A warning of a typed credential stops a direct download, and an open place must not stop it.
+	@Test
+	void uploadNamesTheOpenPlaceWhenAnotherUserDownloadedTheFileFromAWorkflowWithAStopScript() {
+		LoggedInUser first = aMember();
+		LoggedInUser sender = aMember();
+		String workflow = WorkflowRequests
+			.keyOf(WorkflowRequests.make(mvc, first.sessionJwt(), withAnOpenPlace().toString()));
+		MvcTestResult download = WorkflowTemplateRequests.downloadDirectly(mvc, first.sessionJwt(),
+				WorkflowTemplateRequests.body(NAME, workflow).toString());
+		assertThat(download).as("the direct download").hasStatusOk();
+
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(), LoginRequests.bodyOf(download));
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.keyOf(upload));
+		assertThat(warningsOf(upload)).as("the warnings of the upload").containsExactly(OPEN_PLACE);
+		assertThat(warningsOf(read)).as("the warnings of the read").containsExactly(OPEN_PLACE);
+	}
+
+	@Test
+	void uploadNamesTheOpenPlaceAgainWhenTheSenderUploadsTheDownloadedFileWithAnotherName() {
+		LoggedInUser sender = aMember();
+		String key = WorkflowTemplateRequests.keyOf(WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.file(NAME, Map.of(), withAnOpenPlace()).toString()));
+		String file = LoginRequests.bodyOf(WorkflowTemplateRequests.downloadFile(mvc, sender.sessionJwt(), key));
+
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(),
+				file.replace(NAME, "Tickets to CMDB again"));
+
+		assertThat(WorkflowTemplateRequests.keyOf(upload)).as("the new template key").isNotEqualTo(key);
+		assertThat(warningsOf(upload)).containsExactly(OPEN_PLACE);
+	}
+
+	private static ObjectNode withAnOpenPlace() {
+		return WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "body": { "title": "New", "team": %s } } }
+				""".formatted(StopScripts.inAField(StopScripts.lastLine("unknown-source"))));
+	}
+
+	private static List<Map<String, Object>> warningsOf(MvcTestResult template) {
+		return JsonPath.read(LoginRequests.bodyOf(template), "$.warnings");
 	}
 
 	private LoggedInUser aMember() {

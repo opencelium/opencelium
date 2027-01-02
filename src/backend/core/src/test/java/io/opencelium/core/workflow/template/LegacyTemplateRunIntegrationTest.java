@@ -114,10 +114,10 @@ class LegacyTemplateRunIntegrationTest {
 		List<Map<String, Object>> warnings = JsonPath.read(LoginRequests.bodyOf(upload), "$.warnings");
 		assertThat(warnings).as("the warnings of the upload").isNotEmpty()
 			.allSatisfy(warning -> assertThat(warning).containsEntry("code", "stop-script")
-				.containsOnlyKeys("alias", "path", "code", "message"));
+				.containsOnlyKeys("alias", "path", "code", "cause", "message", "repair"));
 		assertThat(warnings).extracting(warning -> warning.get("alias")).contains("script_1");
 		assertThat(read).as("the read of the workflow template").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).as("the read").containsEntry("warnings", List.of());
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the read").containsEntry("warnings", warnings);
 		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(singleErrorOf(run)).as("the error of the run").containsEntry("alias", "script_1")
 			.containsEntry("path", "/draft/nodes/script_1")

@@ -372,6 +372,17 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void theOpenApiDocumentDescribesTheCauseAndTheRepairOfAWarningAndNamesEachCause() {
+		JsonNode fields = document().path("components").path("schemas").path("WorkflowFinding").path("properties");
+
+		assertThat(fields.path("repair").path("description").asString()).as("the description of repair").isNotBlank();
+		assertThat(fields.path("cause").path("description").asString()).as("the description of cause")
+			.contains(": credential, refused, xml-response, xml-request, global-variable-write, other-language,"
+					+ " unknown-source, unknown-round, two-lists, dates, condition, list, code, jump, webhook-step,"
+					+ " unknown-step or other.");
+	}
+
+	@Test
 	void theSwaggerUiLibraryHasNoPageOutsideTheApiDocumentation() {
 		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 

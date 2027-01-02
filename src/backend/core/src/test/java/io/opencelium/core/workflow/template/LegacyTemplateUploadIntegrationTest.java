@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.template;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -175,13 +176,13 @@ class LegacyTemplateUploadIntegrationTest {
 		assertThat(order).as("the order of the download").containsExactly("script_1", "tickets_read_1");
 		assertThat(download).bodyJson().extractingPath("$.draft.nodes.tickets_read_1.request.header")
 			.isEqualTo(Map.of("X-Kind", "a"));
-		assertThat(warningsOf(upload))
+		assertThat(warningsOf(upload)).as("the warnings of the upload")
 			.containsExactly(tuple("script_1", "/draft/nodes/script_1", "stop-script"));
-		assertThat(warningsOf(read)).as("the warnings of a read").isEmpty();
+		assertThat(warningsOf(read)).as("the warnings of a read").isEqualTo(warningsOf(upload));
 	}
 
 	@Test
-	void uploadGivesPartRemovedBeforeTheWarningOfATypedCredentialWhenTheQueryHasAPagingValue() {
+	void uploadGivesPartRemovedAfterTheWarningOfATypedCredentialWhenTheQueryHasAPagingValue() {
 		LoggedInUser sender = aMember();
 		ObjectNode method = OldTemplateFiles.withHeader(OldTemplateFiles.withEndpoint(
 				OldTemplateFiles.method("0", "tickets.read"), "{url}/tickets?state=open&offset=@{offset}"),
@@ -193,12 +194,30 @@ class LegacyTemplateUploadIntegrationTest {
 				WorkflowTemplateRequests.keyOf(upload));
 		String request = "/draft/nodes/tickets_read_1/request";
 		assertThat(warningsOf(upload)).as("the warnings of the upload")
-			.containsExactly(tuple("tickets_read_1", request + "/query/offset", "part-removed"),
-					tuple("tickets_read_1", request + "/header/X-Api-Key", "possible-credential"));
+			.containsExactly(tuple("tickets_read_1", request + "/header/X-Api-Key", "possible-credential"),
+					tuple("tickets_read_1", request + "/query/offset", "part-removed"));
 		assertThat(warningsOf(read)).as("the warnings of a read")
 			.containsExactly(tuple("tickets_read_1", request + "/header/X-Api-Key", "possible-credential"));
 		assertThat(read).bodyJson().extractingPath("$.draft.nodes.tickets_read_1.request.query")
 			.isEqualTo(Map.of("state", "open"));
+	}
+
+	/// The open places that have no space at the upload are in each later read.
+	@Test
+	void uploadGivesThePossibleCredentialsThenTheRemovedPartsAndThenTheOpenPlacesWhenTheyAreMoreThan100Together() {
+		LoggedInUser sender = aMember();
+		String fields = IntStream.range(0, 40)
+			.mapToObj(i -> "\"open_%d\": \"#00AA11.(response).body.$.id\", \"page_%d\": \"@{offset}\", \"token_%d\": \"abc\""
+				.formatted(i, i, i))
+			.collect(Collectors.joining(", ", "{ ", " }"));
+
+		MvcTestResult upload = upload(sender, OldTemplateFiles
+			.withSteps(OldTemplateFiles.withFields(OldTemplateFiles.method("0", "tickets.read"), fields)));
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.keyOf(upload));
+		assertThat(codesOf(upload)).as("the codes of the upload").isEqualTo(codes(40, 40, 20));
+		assertThat(codesOf(read)).as("the codes of a read").isEqualTo(codes(40, 0, 40));
 	}
 
 	/// The repair of 150 parts needs more than 1 examination, and a check of a code can wait for a thread. Each part gets
@@ -235,7 +254,7 @@ class LegacyTemplateUploadIntegrationTest {
 			.containsExactly(tuple("objects_make_1", BODY + "/f1", "stop-script"));
 		assertThat(warningsOf(withAPythonScript)).as("the warnings of the upload with a Python script")
 			.containsExactly(tuple("objects_make_1", BODY + "/f0", "stop-script"));
-		assertThat(warningsOf(read)).as("the warnings of a read").isEmpty();
+		assertThat(warningsOf(read)).as("the warnings of a read").isEqualTo(warningsOf(upload));
 		for (MvcTestResult response : List.of(upload, read)) {
 			assertThat(response).bodyJson().extractingPath("$.draft.nodes.objects_make_1.request.body.f0")
 				.isEqualTo(Map.of("$oc_script",
@@ -341,6 +360,18 @@ class LegacyTemplateUploadIntegrationTest {
 		List<Map<String, Object>> warnings = JsonPath.read(LoginRequests.bodyOf(template), "$.warnings");
 		return warnings.stream()
 			.map(warning -> tuple(warning.get("alias"), warning.get("path"), warning.get("code")))
+			.toList();
+	}
+
+	private static List<String> codesOf(MvcTestResult template) {
+		return JsonPath.read(LoginRequests.bodyOf(template), "$.warnings[*].code");
+	}
+
+	private static List<String> codes(int possibleCredentials, int removedParts, int openPlaces) {
+		return Stream
+			.of(Collections.nCopies(possibleCredentials, "possible-credential"),
+					Collections.nCopies(removedParts, "part-removed"), Collections.nCopies(openPlaces, "stop-script"))
+			.flatMap(List::stream)
 			.toList();
 	}
 

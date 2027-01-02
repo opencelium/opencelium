@@ -20,7 +20,7 @@ Each task also changes the expected sample files of its parts. Until task 3, a p
   5. The lists are equal, without the removed parts. The repaired place is not in the list. Step 4 gives the warnings again.
 - **Size:** approximately 400 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): start no run before the repair of each part
 - **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-run-log.

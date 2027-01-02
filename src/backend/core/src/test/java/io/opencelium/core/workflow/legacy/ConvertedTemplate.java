@@ -7,15 +7,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.assertj.core.groups.Tuple;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeScriptEngine;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.rules.Finding;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
+import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.execution.script.ScriptCheck;
@@ -24,7 +33,14 @@ import io.opencelium.execution.script.ScriptEngine;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) {
+/// `removedParts` are the warnings that the converter gives itself.
+record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> removedParts) {
+
+	private static final AdminSettings NO_LIMITS = new AdminSettings(null, Integer.MAX_VALUE, Integer.MAX_VALUE);
+
+	private static final VariableFacts USABLE = new VariableFacts(true, true, false, Set.of());
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	static final Optional<ScriptEngine> EACH_CODE_CORRECT = Optional
 		.of(FakeScriptEngine.thatGives(new ScriptCheck.Correct()));
@@ -128,13 +144,38 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 		return objectOf(script.get("inputs")).values();
 	}
 
+	List<CheckResponse.Entry> warnings() {
+		return Stream.concat(removedParts.stream(), openPlaces().stream()).toList();
+	}
+
+	/// The open places that a read of a workflow with this draft names. Each connector and each global variable counts as
+	/// usable.
+	List<CheckResponse.Entry> openPlaces() {
+		return WorkflowRules
+			.warningsOf(new WorkflowBody(Map.of("draft", draft())), NO_LIMITS, UnaryOperator.identity(),
+					UnaryOperator.identity(), (pathsByName, _) -> pathsByName.keySet()
+						.stream()
+						.collect(Collectors.toMap(Function.identity(), _ -> USABLE)))
+			.toResponse()
+			.warnings()
+			.stream()
+			.filter(warning -> "stop-script".equals(warning.code()))
+			.toList();
+	}
+
+	List<Map<String, Object>> openPlacesInAResponse() {
+		return openPlaces().stream()
+			.map(warning -> WorkflowRequests.fieldsOf(JSON.writeValueAsString(warning)))
+			.toList();
+	}
+
 	List<Tuple> warningTuples() {
-		return warnings.stream().map(warning -> tuple(warning.alias(), warning.path(), warning.code())).toList();
+		return warnings().stream().map(warning -> tuple(warning.alias(), warning.path(), warning.code())).toList();
 	}
 
 	/// Each text that the upload gives to a person or to the database: the converted file and the warnings.
 	String eachText() {
-		return body.fields() + warnings.stream()
+		return body.fields() + warnings().stream()
 			.map(warning -> warning.alias() + " " + warning.path() + " " + warning.message())
 			.collect(Collectors.joining(" ", " ", ""));
 	}
