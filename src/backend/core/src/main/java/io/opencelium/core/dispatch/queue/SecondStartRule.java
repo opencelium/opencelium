@@ -62,6 +62,10 @@ final class SecondStartRule {
 		return runs.hasAnOpenRun();
 	}
 
+	void keepCalculatedEnds() {
+		runs.keepCalculatedEnds();
+	}
+
 	TurnDecision giveTurn(WaitingRun run) {
 		boolean onlyOne = !workflows.findWithOnlyOneOpenRun(Set.of(run.workflowKey())).isEmpty();
 		OptionalInt mostOpenRuns = limit.mostOpenRuns();

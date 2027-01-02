@@ -66,7 +66,6 @@ The names are assumptions (assumption). The workflows-run spec gives the other v
 |---|---|
 | `job-message-too-large` | The job message is above its size limit, or its data has more than 100 MB before the compression (assumption). |
 | `start-too-late` | The run did not start before its latest start time. |
-| `transport-not-available` | The settings hold a broker connection, and core cannot give the job message to the broker. Core does not use its own engine then. |
 | `job-message-refused` | The engine cannot open the job message, its signature is incorrect, or its format number is unknown. |
 | `data-not-readable` | Core cannot read or decrypt a secret or the start data of the run. |
 | `script-not-supported` | The workflow has a script, and the installation has no script engine (workflows-scripts-run spec). |
@@ -141,8 +140,7 @@ Core does not start a failed run again.
   2. A changed `runs.max-wait-minutes` applies only to later runs.
 - **WRS-07** Given a job message above its size limit, when a run gets its turn, then it must fail with `job-message-too-large`.
   1. The `message` has the setting key and the limit.
-  2. A broker connection gives `transport-not-available`.
-  3. Too much uncompressed data gives `job-message-too-large`.
+  2. Too much uncompressed data gives `job-message-too-large`.
 
 ### The protection
 

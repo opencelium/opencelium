@@ -87,7 +87,8 @@ class RunSignOfLifeTest {
 
 	private final WorkflowLookup workflows = mock(WorkflowLookup.class);
 
-	private final StoredRunService service = new StoredRunService(stored, null, workflows, null, clock);
+	private final StoredRunService service = new StoredRunService(stored, null, workflows, null, clock,
+			Optional::empty);
 
 	private final TenantRunner tenantRunner = TenantRunnerFixture.inTheCloudMode();
 

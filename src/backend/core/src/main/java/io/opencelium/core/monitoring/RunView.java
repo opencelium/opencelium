@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
 public record RunView(String run, WorkflowOfRun workflow, StartedBy startedBy, Instant requestedAt,
-		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, StopRequest stop, int restarts,
-		Map<String, RunNode> nodes, List<RunError> errors) {
+		Instant startBefore, RunState state, @Nullable WaitReason waitReason, Instant startedAt, Instant endedAt,
+		StopRequest stop, int restarts, Map<String, RunNode> nodes, List<RunError> errors) {
 
 	public RunView {
 		Objects.requireNonNull(run, "run");

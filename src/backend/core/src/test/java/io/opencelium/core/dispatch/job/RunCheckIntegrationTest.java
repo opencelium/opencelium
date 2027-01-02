@@ -129,13 +129,14 @@ class RunCheckIntegrationTest {
 		RunAssertions.assertFailed(run, RunAssertions.NO_CONNECTOR_IS_USABLE);
 		assertThat(run)
 			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "startedAt",
-					"endedAt", "stop", "restarts", "nodes", "errors")
+					"endedAt", "stop", "restarts", "nodes", "errors", "waitReason")
 			.containsEntry("startedAt", null)
 			.containsEntry("nodes", null)
 			.containsEntry("workflow", Map.of("key", key, "name", "Sync tickets to CMDB", "revision", 1))
 			.containsEntry("requestedAt", "2030-01-02T02:00:00Z")
 			.containsEntry("startBefore", "2030-01-02T03:00:00Z")
-			.containsEntry("endedAt", "2030-01-02T02:00:00Z");
+			.containsEntry("endedAt", "2030-01-02T02:00:00Z")
+			.containsEntry("waitReason", null);
 		assertThat(run.toString()).as("the run record, without the names of the connectors")
 			.doesNotContain("Desk Tickets")
 			.doesNotContain("Desk Objects");

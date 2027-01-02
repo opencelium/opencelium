@@ -54,7 +54,8 @@ class RunServiceTurnTest {
 
 	private final RunRepository database = mock(RunRepository.class, this::answerOfTheDatabase);
 
-	private final StoredRunService service = new StoredRunService(database, openRuns, null, new CurrentTenant(), CLOCK);
+	private final StoredRunService service = new StoredRunService(database, openRuns, null, new CurrentTenant(), CLOCK,
+			Optional::empty);
 
 	/** The run record that matches the condition of each operation; empty when the run cannot get a turn. */
 	private Optional<RunDocument> waiting = Optional.of(aWaitingRun());

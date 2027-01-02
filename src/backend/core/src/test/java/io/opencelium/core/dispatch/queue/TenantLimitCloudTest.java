@@ -78,7 +78,8 @@ import static org.awaitility.Awaitility.await;
  * <li>A run whose process is lost counts until the end of its longest downtime, which is 24 hours.</li>
  * <li>A run that waits for its own workflow counts for no limit, and it stops no other run of its tenant. The choices
  * {@code wait} and {@code skip} of a tenant have no effect on another tenant.</li>
- * <li>With a broker host in the settings, core cannot execute a run, so a run fails at once, also at the limit.</li>
+ * <li>With a broker host in the settings, a run gets no place of core: it waits, also when its tenant is below the
+ * limit.</li>
  * </ul>
  * Each tenant has a database of its own. The settings of the installation are in the system database, and the test writes them
  * there, because no tenant of the cloud mode can change them. A run has an open request until the test permits its answer.
@@ -519,7 +520,7 @@ class TenantLimitCloudTest {
 	}
 
 	@Test
-	void aRunAtTheLimitFailsAtOnceWhenTheSettingsGetABrokerHost() {
+	void aRunAtTheLimitStillWaitsAfterTheEndOfTheOpenRunWhenTheSettingsGetABrokerHost() {
 		setTheLimit(1);
 		external.holdAnswersTo(TICKETS);
 		String open = start(acme, make(acme, aRequestTo(TICKETS)));
@@ -528,12 +529,10 @@ class TenantLimitCloudTest {
 		assertWaits(acme, waiting);
 
 		setInTheSystemDatabase("broker.host", "rabbit.internal");
+		external.release();
 
-		await().atMost(LONGEST_WAIT)
-			.untilAsserted(() -> assertThat(read(acme, waiting)).as("the run at the limit").containsEntry("state", "failed"));
-		assertThat(RunAssertions.singleErrorOf(read(acme, waiting))).as("the error")
-			.containsEntry("code", "transport-not-available");
-		assertThat(read(acme, open)).as("the open run").containsEntry("state", "running");
+		assertCompletes(acme, open);
+		assertWaits(acme, waiting);
 	}
 
 	private void setTheLimit(int openRuns) {

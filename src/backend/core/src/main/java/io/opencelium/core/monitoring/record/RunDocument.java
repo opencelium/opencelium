@@ -25,7 +25,7 @@ import io.opencelium.core.tenant.TenantDocument;
 
 /**
  * A run that ended only because of the time is still {@code waiting} or {@code running} here, until
- * {@link StoredRunService#findWorkflowsWithAnOpenRun} or {@link StoredRunService#hasWaitingOrOpenRun} writes its end,
+ * {@link StoredRunService#keepCalculatedEnds} or {@link StoredRunService#hasWaitingOrOpenRun} writes its end,
  * but never while core expects it from the engine. So a query by the state needs the times and stop too.
  */
 @Document(RunDocument.COLLECTION)

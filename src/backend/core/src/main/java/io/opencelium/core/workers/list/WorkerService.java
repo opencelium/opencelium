@@ -17,11 +17,12 @@ import org.springframework.stereotype.Service;
 import io.opencelium.common.text.TerminalText;
 import io.opencelium.common.transport.Heartbeat;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.workers.WorkersForRuns;
 import io.opencelium.core.workers.broker.BrokerConnectionService;
 
 /// The worker list. A worker is in it from its first heartbeat, and its keys identify it.
 @Service
-class WorkerService {
+class WorkerService implements WorkersForRuns {
 
 	private static final Log log = LogFactory.getLog(WorkerService.class);
 
@@ -79,6 +80,20 @@ class WorkerService {
 			.map(worker -> new ListedWorker(worker.id(), worker.name(), worker.version(),
 					WorkerState.of(worker, coreId, now).code(), worker.lastHeartbeatAt()))
 			.toList();
+	}
+
+	@Override
+	public boolean isConnectedToTheBroker() {
+		return broker.isConnected();
+	}
+
+	@Override
+	public boolean isAWorkerOnline() {
+		Instant now = clock.instant();
+		String coreId = broker.coreId();
+		return workers.findListed(now)
+			.stream()
+			.anyMatch(worker -> WorkerState.of(worker, coreId, now) == WorkerState.ONLINE);
 	}
 
 	AddResult add(String adminId, String workerId) {

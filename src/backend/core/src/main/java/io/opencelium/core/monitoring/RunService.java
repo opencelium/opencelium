@@ -45,10 +45,12 @@ public interface RunService {
 	Optional<WaitingRun> findNextWaiting(Set<String> without, Set<String> withoutWorkflows);
 
 	/**
-	 * First writes the ends that only the time gives, so that a run of a lost process holds no other run. A damaged run
-	 * record gets no end, so its run can still hold its workflow and its place. A saved run gets no end here while core
-	 * expects it from the engine.
+	 * Writes the ends that only the time gives. A damaged run record gets no end, so its run can still hold its workflow
+	 * and its place. A saved run gets no end here while core expects it from the engine.
 	 */
+	void keepCalculatedEnds();
+
+	/** First calls {@link #keepCalculatedEnds}, so that a run of a lost process holds no other run. */
 	Set<String> findWorkflowsWithAnOpenRun();
 
 	boolean hasWaitingOrOpenRun(String workflowKey);

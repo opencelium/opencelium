@@ -20,7 +20,6 @@ import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.EventListener;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.dispatch.job.RunJobs;
 import io.opencelium.core.dispatch.shared.RunLifecyclePhases;
 import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.tenant.TenantRunner;
@@ -45,9 +44,7 @@ final class RunQueue implements SmartLifecycle {
 
 	private final SecondStartRule rule;
 
-	private final RunJobs jobs;
-
-	private final RunPlaces places;
+	private final NeededPlaces places;
 
 	private final BooleanSupplier engineCanWrite;
 
@@ -81,12 +78,10 @@ final class RunQueue implements SmartLifecycle {
 
 	private final Set<String> failing = ConcurrentHashMap.newKeySet();
 
-	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places,
-			BooleanSupplier engineCanWrite, RunTurn turn, QueueSignal signal, TenantRunner tenantRunner,
-			ThreadFactory threads) {
+	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, NeededPlaces places, BooleanSupplier engineCanWrite,
+			RunTurn turn, QueueSignal signal, TenantRunner tenantRunner, ThreadFactory threads) {
 		this.runQueues = runQueues;
 		this.rule = rule;
-		this.jobs = jobs;
 		this.places = places;
 		this.engineCanWrite = engineCanWrite;
 		this.turn = turn;
@@ -179,10 +174,14 @@ final class RunQueue implements SmartLifecycle {
 
 	/** The entry must be from before the search, so that its remove finds out about a start in the meantime. */
 	private boolean giveTheOldestItsTurn(TenantId tenant, RunQueueDocument entry) {
-		boolean needsAPlace = jobs.reachesAnEngine();
+		Places needed = places.now();
 		// The engine last, because its answer needs a write into its working file.
-		if (needsAPlace && (withoutAPlace || !places.isOneFree() || !engineCanWrite.getAsBoolean())) {
+		if (withoutAPlace || !needed.isOneFree() || !engineCanWrite.getAsBoolean()) {
 			withoutAPlace = true;
+			// A run that waits for a worker must get a late end soon: a later write cannot name the reason of the wait.
+			if (places.areOnTheWorkers(needed)) {
+				rule.keepCalculatedEnds();
+			}
 			return false;
 		}
 		Optional<WaitingRun> oldest = rule.findNext(inTheirTurn(tenant));
@@ -194,7 +193,7 @@ final class RunQueue implements SmartLifecycle {
 		}
 		// Before the turn and on this thread, so that the next look already has the new sequence of the tenants.
 		runQueues.keepTurn(tenant);
-		return startTheTurn(new Turn(tenant, oldest.get()), needsAPlace);
+		return startTheTurn(new Turn(tenant, oldest.get(), needed));
 	}
 
 	private Set<WaitingRun> inTheirTurn(TenantId tenant) {
@@ -208,12 +207,12 @@ final class RunQueue implements SmartLifecycle {
 	 * The free turn comes last, after each question to the database: the end of core waits for each turn, but not for a
 	 * look into a database that does not answer.
 	 */
-	private boolean startTheTurn(Turn next, boolean needsAPlace) {
-		if (needsAPlace && !takeAPlaceFor(next.run)) {
+	private boolean startTheTurn(Turn next) {
+		if (!takeAPlaceFor(next)) {
 			return false;
 		}
 		if (!running || !freeTurns.tryAcquire()) {
-			places.giveBack(next.run);
+			next.taken.giveBack(next.run);
 			return false;
 		}
 		try {
@@ -228,12 +227,12 @@ final class RunQueue implements SmartLifecycle {
 	}
 
 	/** Without memory, the places can keep the run and then fail. Nobody else gives such a place back. */
-	private boolean takeAPlaceFor(String run) {
+	private boolean takeAPlaceFor(Turn next) {
 		try {
-			return places.take(run);
+			return next.taken.take(next.run);
 		}
 		catch (RuntimeException | Error failure) {
-			places.giveBack(run);
+			next.taken.giveBack(next.run);
 			throw failure;
 		}
 	}
@@ -305,12 +304,16 @@ final class RunQueue implements SmartLifecycle {
 
 		private final String run;
 
+		/** The places that give the run its place: it must go back there, also after a change of the broker. */
+		private final Places taken;
+
 		private TurnResult result = TurnResult.NOT_WRITTEN;
 
-		Turn(TenantId tenant, WaitingRun waiting) {
+		Turn(TenantId tenant, WaitingRun waiting, Places taken) {
 			this.tenant = tenant;
 			this.waiting = waiting;
 			this.run = waiting.run();
+			this.taken = taken;
 		}
 
 		@Override
@@ -333,18 +336,18 @@ final class RunQueue implements SmartLifecycle {
 				case GIVEN_TO_THE_ENGINE -> true;
 				case WITHOUT_AN_ENGINE, TENANT_AT_ITS_LIMIT -> {
 					// The next look finds no run of a tenant at its limit, so it does not give such a turn again.
-					places.giveBack(run);
+					taken.giveBack(run);
 					yield true;
 				}
 				case WORKFLOW_RESERVED -> {
 					// No signal, so that refused turns do not follow each other without a pause.
-					places.giveBack(run);
+					taken.giveBack(run);
 					yield false;
 				}
 				case NOT_WRITTEN -> {
 					// First: a look at this moment must not find the run again.
 					pauses.put(tenant, System.nanoTime() + LONGEST_TIME_BETWEEN_2_LOOKS.toNanos());
-					places.giveBack(run);
+					taken.giveBack(run);
 					yield true;
 				}
 			};

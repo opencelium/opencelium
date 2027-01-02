@@ -27,6 +27,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.dispatch.job.RunJobs;
+import io.opencelium.core.monitoring.WaitReason;
 import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunner;
@@ -64,6 +65,7 @@ import static org.mockito.Mockito.verify;
  * <li>A place that gets free during a look goes to the tenant that waits longest, also when the look already left out this
  * tenant.</li>
  * <li>No run gets a turn while the engine cannot write its working file, also when a place is free.</li>
+ * <li>With a broker, only the places of the workers count: a free place of this process gives no turn.</li>
  * </ul>
  * The tenants ACME and GLOBEX have their runs in the cloud mode, so 1 look asks for the runs of both of them. Each of them
  * starts a run again and again, so none of them loses its entry in the run queues.
@@ -103,6 +105,8 @@ class RunQueueTest {
 
 	private final RunPlaces places = mock(RunPlaces.class);
 
+	private final Places onTheWorkers = mock(Places.class);
+
 	private final RunTurn turn = mock(RunTurn.class);
 
 	private final QueueSignal signal = new QueueSignal();
@@ -129,8 +133,10 @@ class RunQueueTest {
 
 	private volatile boolean engineCanWrite = true;
 
-	private final RunQueue queue = new RunQueue(runQueues, rule, jobs, places, () -> engineCanWrite, turn, signal,
-			TenantRunnerFixture.inTheCloudMode(), work -> {
+	private volatile boolean settingsHaveABroker;
+
+	private final RunQueue queue = new RunQueue(runQueues, rule, new NeededPlaces(jobs, places, onTheWorkers),
+			() -> engineCanWrite, turn, signal, TenantRunnerFixture.inTheCloudMode(), work -> {
 				Thread thread = Thread.ofVirtual().unstarted(work);
 				threads.add(thread);
 				return thread;
@@ -141,12 +147,15 @@ class RunQueueTest {
 	@BeforeEach
 	void eachLookAsksForTheRunsOfItsTenant() {
 		given(runQueues.findAll()).willAnswer(_ -> withWaitingRuns);
-		given(jobs.reachesAnEngine()).willAnswer(_ -> {
+		given(jobs.executesInCore()).willAnswer(_ -> {
 			looks.add(currentTenant.get());
-			return true;
+			return !settingsHaveABroker;
 		});
 		given(places.isOneFree()).willReturn(true);
 		given(places.take(anyString())).willReturn(true);
+		given(onTheWorkers.isOneFree()).willReturn(false);
+		given(onTheWorkers.take(anyString())).willReturn(false);
+		given(onTheWorkers.waitReason()).willReturn(Optional.of(WaitReason.NO_WORKER));
 		given(rule.findNext(any())).willAnswer(call -> {
 			if (withoutADatabase.contains(currentTenant.get())) {
 				throw new DataAccessResourceFailureException(TEXT_OF_THE_FAILURE);
@@ -339,6 +348,23 @@ class RunQueueTest {
 		signal.give();
 
 		verify(turn, timeout(LONGEST_WAIT.toMillis())).give(WAITING_RUN);
+	}
+
+	/** Each turn has a thread of its own, after the thread of the looks. */
+	@Test
+	void aLookGivesTheTurnOnlyAfterAnAdminRemovesTheBrokerWhenOnlyThisProcessHasAFreePlace() {
+		givenARunWaitsWhoseTurnGives(TurnResult.GIVEN_TO_THE_ENGINE);
+		settingsHaveABroker = true;
+		startWith2Tenants();
+		look();
+		assertThat(threads).as("the threads while the settings have a broker").hasSize(1);
+		verify(places, never()).take(anyString());
+
+		settingsHaveABroker = false;
+		signal.give();
+
+		verify(turn, timeout(LONGEST_WAIT.toMillis())).give(WAITING_RUN);
+		verify(places).take(RUN);
 	}
 
 	/** Another core instance keeps the first waiting run of GLOBEX during the looks, and nothing wakes this queue. */

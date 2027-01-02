@@ -38,6 +38,8 @@ import io.opencelium.core.monitoring.RunsOfASchedule;
 import io.opencelium.core.monitoring.StartedBy;
 import io.opencelium.core.monitoring.StopRequest;
 import io.opencelium.core.monitoring.TurnDecision;
+import io.opencelium.core.monitoring.WaitReason;
+import io.opencelium.core.monitoring.WaitReasons;
 import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.monitoring.WorkflowOfRun;
 import io.opencelium.core.monitoring.record.RunDocument.StoredError;
@@ -64,6 +66,9 @@ class StoredRunService implements RunService {
 	private static final RunError START_TOO_LATE = new RunError("start-too-late",
 			"The run did not start before its latest start time.");
 
+	/** Later, for example after a stop of core, core cannot know why the run waited until its latest start time. */
+	private static final Duration LONGEST_TIME_WITH_A_REASON = Duration.ofMinutes(1);
+
 	private static final ReportedError DOWNTIME_TOO_LONG = new ReportedError(null, null,
 			ProcessEnded.DOWNTIME_TOO_LONG.code(), null, ProcessEnded.DOWNTIME_TOO_LONG.message());
 
@@ -82,6 +87,8 @@ class StoredRunService implements RunService {
 
 	private final Clock clock;
 
+	private final WaitReasons waitReasons;
+
 	/** A run with a turn after this time got it in this process. */
 	private final Instant startedAt;
 
@@ -90,12 +97,13 @@ class StoredRunService implements RunService {
 	private final Set<String> leftOut = ConcurrentHashMap.newKeySet();
 
 	StoredRunService(RunRepository runs, OpenRuns openRuns, WorkflowLookup workflows, CurrentTenant currentTenant,
-			Clock clock) {
+			Clock clock, WaitReasons waitReasons) {
 		this.runs = runs;
 		this.openRuns = openRuns;
 		this.workflows = workflows;
 		this.currentTenant = currentTenant;
 		this.clock = clock;
+		this.waitReasons = waitReasons;
 		this.startedAt = now();
 	}
 
@@ -117,7 +125,9 @@ class StoredRunService implements RunService {
 				StoredWebhook.of(startedBy), senderId, RunState.WAITING.text(),
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null,
 				reserve ? workflowKey : null, null, null, null, null, null, null, null, null, null, List.of());
-		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
+		// Asked before the write: a failure after it gives the caller an error for a run that exists.
+		WaitReason reason = waitReasons.current().orElse(null);
+		return runs.insert(run) ? Optional.of(viewOf(run, reason)) : Optional.empty();
 	}
 
 	@Override
@@ -175,14 +185,19 @@ class StoredRunService implements RunService {
 	}
 
 	@Override
+	public void keepCalculatedEnds() {
+		keepCalculatedEnds(runs.findWithACalculatedEnd(now()));
+	}
+
+	@Override
 	public Set<String> findWorkflowsWithAnOpenRun() {
-		runs.findWithACalculatedEnd(now()).forEach(this::keepCalculatedEnd);
+		keepCalculatedEnds();
 		return runs.findWorkflowsWithAnOpenRun(now());
 	}
 
 	@Override
 	public boolean hasWaitingOrOpenRun(String workflowKey) {
-		runs.findWithACalculatedEndOf(workflowKey, now()).forEach(this::keepCalculatedEnd);
+		keepCalculatedEnds(runs.findWithACalculatedEndOf(workflowKey, now()));
 		return runs.hasRunWithoutAnEnd(workflowKey);
 	}
 
@@ -191,14 +206,22 @@ class StoredRunService implements RunService {
 		return runs.hasAnOpenRun();
 	}
 
-	private void keepCalculatedEnd(String run) {
+	/** 1 question for the reason for all of them: each question reads the settings and the worker list. */
+	private void keepCalculatedEnds(List<String> found) {
+		if (!found.isEmpty()) {
+			WaitReason reason = waitReasons.current().orElse(null);
+			found.forEach(run -> keepCalculatedEnd(run, reason));
+		}
+	}
+
+	private void keepCalculatedEnd(String run, @Nullable WaitReason reason) {
 		// The engine gives this end, because only it has the states of the nodes.
 		if (openRuns.isASavedRun(run)) {
 			return;
 		}
 		try {
 			runs.findById(run).ifPresent(stored -> {
-				RunView calculated = viewOf(stored);
+				RunView calculated = viewOf(stored, reason);
 				// A sign of life can come after the search.
 				if (calculated.state().isEnd()) {
 					runs.keepCalculatedEnd(stored, calculated);
@@ -451,8 +474,14 @@ class StoredRunService implements RunService {
 	}
 
 	private RunView viewOf(RunDocument stored) {
+		// Asked outside of the examination of the run record: a database without an answer is no damaged run record.
+		boolean withoutATurn = !hadItsTurn(stored) && RunState.WAITING.text().equals(stored.state());
+		return viewOf(stored, withoutATurn ? waitReasons.current().orElse(null) : null);
+	}
+
+	private RunView viewOf(RunDocument stored, @Nullable WaitReason reason) {
 		try {
-			return calculatedViewOf(stored);
+			return calculatedViewOf(stored, reason);
 		}
 		catch (RuntimeException failure) {
 			// Without the text and the cause of the first exception, because they can quote a value.
@@ -462,19 +491,19 @@ class StoredRunService implements RunService {
 		}
 	}
 
-	private RunView calculatedViewOf(RunDocument stored) {
+	private RunView calculatedViewOf(RunDocument stored, @Nullable WaitReason reason) {
 		RunState state = calculatedStateOf(stored);
 		if (state != storedStateOf(stored)) {
 			if (!hadItsTurn(stored)) {
-				return viewOfATooLate(stored);
+				return viewOfATooLate(stored, reason);
 			}
 			return viewOfACutOff(stored, state,
 					state == RunState.STOPPED ? List.of() : List.of(ProcessEnded.DOWNTIME_TOO_LONG));
 		}
 		return state.isEnd()
-				? viewOf(stored, state, stored.endedAt(), nodesOf(stored.nodes()),
+				? viewOf(stored, state, null, stored.endedAt(), nodesOf(stored.nodes()),
 						stored.errors().stream().map(StoredError::toError).toList())
-				: viewOf(stored, state, null, nodesOf(stored.nodes()), List.of());
+				: viewOf(stored, state, reason, null, nodesOf(stored.nodes()), List.of());
 	}
 
 	/** Another state than the stored one is an end that only the time gives. */
@@ -503,8 +532,17 @@ class StoredRunService implements RunService {
 		return stored.turnAt() != null || RunState.RUNNING.text().equals(stored.state());
 	}
 
-	private static RunView viewOfATooLate(RunDocument stored) {
-		return viewOf(stored, RunState.FAILED, stored.startBefore(), nodesOf(stored.nodes()), List.of(START_TOO_LATE));
+	private RunView viewOfATooLate(RunDocument stored, @Nullable WaitReason reason) {
+		return viewOf(stored, RunState.FAILED, null, stored.startBefore(), nodesOf(stored.nodes()),
+				List.of(startTooLate(stored.startBefore(), reason)));
+	}
+
+	private RunError startTooLate(Instant latestStartTime, @Nullable WaitReason reason) {
+		if (reason == null || clock.instant().isAfter(latestStartTime.plus(LONGEST_TIME_WITH_A_REASON))) {
+			return START_TOO_LATE;
+		}
+		return new RunError(START_TOO_LATE.code(),
+				START_TOO_LATE.message() + " The reason of the wait: " + reason.code() + ".");
 	}
 
 	/**
@@ -518,15 +556,15 @@ class StoredRunService implements RunService {
 		if (nodes != null) {
 			nodes.replaceAll((_, node) -> node.afterTheRun(endedAt));
 		}
-		return viewOf(stored, state, endedAt, nodes, errors);
+		return viewOf(stored, state, null, endedAt, nodes, errors);
 	}
 
-	private static RunView viewOf(RunDocument stored, RunState state, Instant endedAt, Map<String, RunNode> nodes,
-			List<RunError> errors) {
+	private static RunView viewOf(RunDocument stored, RunState state, @Nullable WaitReason waitReason, Instant endedAt,
+			Map<String, RunNode> nodes, List<RunError> errors) {
 		return new RunView(stored.id(),
 				new WorkflowOfRun(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
-				stored.toStartedBy(), stored.requestedAt(), stored.startBefore(), state, stored.startedAt(), endedAt,
-				stored.stop() == null ? null : stored.stop().toStop(),
+				stored.toStartedBy(), stored.requestedAt(), stored.startBefore(), state, waitReason, stored.startedAt(),
+				endedAt, stored.stop() == null ? null : stored.stop().toStop(),
 				stored.restarts() == null ? 0 : stored.restarts(), nodes, errors);
 	}
 

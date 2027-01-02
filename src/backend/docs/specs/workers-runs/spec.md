@@ -44,7 +44,7 @@ All messages between core and a worker have 1 format number. The admin can upgra
 
 - The first row that applies counts.
 - A free worker gives a turn 5 seconds later or earlier (assumption).
-- At its latest start time, the run fails with `start-too-late`. The message names the reason of the wait.
+- At its latest start time, the run fails with `start-too-late`. The message names the reason of the wait. If core examines the run more than 1 minute later, for example after a stop of core, the message names no reason (assumption).
 
 **The question before a run.** Before a worker starts a run, it asks core "can this run go on?". After a restart, it asks before it continues a run. During a run, it asks nothing.
 
@@ -150,7 +150,7 @@ If the worker is `not-reachable` for 5 minutes, the run shows `stopped` ([workfl
 - The continuation of an open run on another worker.
 - A connector test through a worker. Core sends the test request, also when only a worker can reach the external system.
 - The run log.
-- A `custom` transport, which keeps `transport-not-available`, and the workers in the cloud mode.
+- A `custom` transport, and the workers in the cloud mode.
 - The screens of the frontend.
 
 ## Decisions that apply

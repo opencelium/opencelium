@@ -8,6 +8,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
 import io.opencelium.common.transport.Heartbeat;
 import io.opencelium.common.transport.HeartbeatMessage;
 import io.opencelium.execution.heartbeat.HeartbeatNumber;
@@ -68,6 +70,16 @@ public record TestWorker(Path dataDirectory, WorkerKeys keys, String name, Strin
 
 	public byte[] heartbeat(long number, String coreId) {
 		return HeartbeatMessage.write(new Heartbeat(name, version, keys.publicKeys(), number, coreId), keys::sign);
+	}
+
+	/// The worker stays `online` for 30 seconds of the clock of core, because it sends no more heartbeat. Core must have a
+	/// connection and must be the only one on the broker.
+	public void becomeOnline(MockMvcTester mvc, String admin, LocalRabbitMq broker, AmqpConnection connection) {
+		connection.sendHeartbeat(heartbeat(1));
+		WorkerRequests.awaitTheState(mvc, admin, id(), WorkerRequests.NEW);
+		assertThat(WorkerRequests.add(mvc, admin, id())).as("the add of the worker").hasStatus2xxSuccessful();
+		connection.sendHeartbeat(heartbeat(2, BrokerOfCore.coreIdIn(broker)));
+		WorkerRequests.awaitTheState(mvc, admin, id(), WorkerRequests.ONLINE);
 	}
 
 	/// The worker as its application starts it: it has its own connection, and it also gets the public key of a core.
