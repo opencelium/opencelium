@@ -14,7 +14,7 @@ A waiting run stays in the run queue, and a failed run stays failed.
 **The working file.** The engine keeps the data of its open runs in 1 SQLite file in the data directory.
 
 - It holds the job message, the finished nodes and rounds, the values for later nodes, and the states that the run record does not have. For an open node with `retry` or `split`, it also holds the calculated values.
-- The engine deletes and overwrites the data of a run after the run record has the end state. At its start, it deletes data that it cannot use. If the job message of a started run does not open, its data stays for 1 day (assumption), because a start with a wrong database has other keys. Its reports stay until core has them (workflows-run-log spec).
+- The engine deletes and overwrites the data of a run after the run record has the end state. At its start, it deletes data that it cannot use. If the job message of a started run does not open, its data stays for 1 day. The reason: a start with a wrong database has other keys. Its reports stay until core has them (workflows-run-log spec).
 - The data directory must be on a local disk and must stay after a restart. In a container, it must be a volume.
 - A second process with the same data directory stops at its start, and the error names the directory.
 
@@ -62,7 +62,7 @@ The failed request has the reason `request-lost`, and all rules for `timeout` ap
 - A planned stop is no crash, also when the host ends the process too early. The same applies to a start that core stops itself, for example without a database. Each other end is a crash.
 - The release notes must name a changed format number.
 - Core deletes a damaged working file and starts with an empty one.
-- If the engine cannot write the working file, for example on a full disk, the stop procedure fails the open runs with `saved-data-not-usable`. The process then has no free place until it can write again and its disk has 32 MB of free space (assumption). The application log names the cause.
+- If the engine cannot write the working file, for example on a full disk, the stop procedure fails the open runs with `saved-data-not-usable`. The process then has no free place until it can write again and its disk has 32 MB of free space. The application log names the cause.
 - The workflows-run and workflows-run-loop specs give `endedAt` and the state of each node that was `running`.
 
 **The run record.** The field `restarts` holds how many times the run continued.
