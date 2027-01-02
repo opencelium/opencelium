@@ -15,9 +15,9 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

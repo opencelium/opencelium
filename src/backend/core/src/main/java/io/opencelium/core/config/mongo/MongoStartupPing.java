@@ -22,8 +22,8 @@ import org.apache.commons.logging.LogFactory;
 import org.bson.Document;
 
 import io.opencelium.core.config.BootstrapProperties;
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 public final class MongoStartupPing {
 

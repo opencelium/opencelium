@@ -13,6 +13,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 
 import io.opencelium.core.config.bootstrap.BootstrapConfig;
+import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.execution.host.DataDirDefaults;
 
 import static io.opencelium.core.config.DeploymentMode.CLOUD;
 import static io.opencelium.core.config.DeploymentMode.SELF_HOST;

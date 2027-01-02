@@ -11,6 +11,9 @@ import java.util.UUID;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
+import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.execution.host.DataDirectory;
+
 /// The ID of this process, which each run record has from its turn. It stays in the data directory, so that the process
 /// finds its runs again after a restart.
 public record ProcessId(String value) {

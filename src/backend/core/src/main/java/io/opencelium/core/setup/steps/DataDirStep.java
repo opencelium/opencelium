@@ -8,11 +8,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 
-import io.opencelium.core.config.DataDirDefaults;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.prompt.Prompter;
+import io.opencelium.execution.host.DataDirDefaults;
 
 public final class DataDirStep implements SetupStep {
 

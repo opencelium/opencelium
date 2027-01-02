@@ -4,9 +4,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-import io.opencelium.core.config.DataDirectory;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.ProcessId;
+import io.opencelium.execution.host.DataDirectory;
 
 @Configuration(proxyBeanMethods = false)
 public final class BootstrapConfig {

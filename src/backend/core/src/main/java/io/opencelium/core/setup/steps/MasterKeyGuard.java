@@ -8,7 +8,6 @@ import java.util.function.Function;
 
 import com.mongodb.MongoException;
 
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoConnection;
@@ -21,6 +20,7 @@ import io.opencelium.core.secrets.keys.StoredDataKeys;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 public final class MasterKeyGuard {
 

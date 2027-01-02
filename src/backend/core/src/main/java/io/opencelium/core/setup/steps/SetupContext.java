@@ -10,7 +10,6 @@ import java.util.OptionalInt;
 import java.util.SequencedMap;
 
 import io.opencelium.core.config.BootstrapProperties;
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoConnection;
@@ -18,6 +17,7 @@ import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.files.FilePlan;
 import io.opencelium.core.setup.values.ValueSource;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 public final class SetupContext {
 
