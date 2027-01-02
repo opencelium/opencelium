@@ -17,17 +17,20 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.execution.testsupport.fixture.TestCa;
 
 import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// The host, the port and the choice of TLS are the address of the kept broker password. A change of 1 of them must give the
-/// password again, so core sends a kept password to no new address. Only a reset of the host does not need it.
+/// The host, the port, the choice of TLS and the CA certificate are the address of the kept broker password. A change of 1 of
+/// them must give the password again, so core sends a kept password to no new address. Only a reset of the host does not need
+/// it.
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class BrokerPasswordAddressTest {
@@ -98,6 +101,22 @@ class BrokerPasswordAddressTest {
 		assertThat(change(tlsOn + ", " + PASSWORD_FIELD)).as("the change to TLS with the password").hasStatusOk();
 	}
 
+	/// Else a server with a certificate of the new CA gets the kept password, when the name of the host leads to it.
+	@Test
+	void patchChangesTheCaCertificateOnlyWhenItGivesThePasswordAgain(@TempDir Path directory) {
+		String newCa = caCertificateField(new TestCa(directory).certificate());
+		assertRefused(change(newCa));
+		assertThat(storedBroker()).as("the stored broker settings").isEqualTo(before);
+
+		assertThat(change(newCa + ", " + PASSWORD_FIELD)).as("the change of the CA with the password").hasStatusOk();
+		assertThat(change(newCa + ", \"username\": \"oc-2\"")).as("the change with the same CA").hasStatusOk();
+
+		assertRefused(change(caCertificateField(new TestCa(directory).certificate())));
+		assertRefused(change("\"ca-certificate\": null"));
+		assertThat(change("\"ca-certificate\": null, " + PASSWORD_FIELD)).as("the reset of the CA with the password")
+			.hasStatusOk();
+	}
+
 	/// Else 2 changes, a reset and a new host, send the kept password to a new address.
 	@Test
 	void patchNeedsThePasswordForTheFirstHostAfterAResetAndNotForTheReset() {
@@ -117,6 +136,10 @@ class BrokerPasswordAddressTest {
 		assertThat(change(sameAddress + ", \"port\": 5673, \"tls\": true")).as("the change with the same address").hasStatusOk();
 
 		assertRefused(change(sameAddress + ", \"port\": 5674"));
+	}
+
+	private static String caCertificateField(String certificate) {
+		return "\"ca-certificate\": " + JsonMapper.builder().build().writeValueAsString(certificate);
 	}
 
 	private MvcTestResult change(String fields) {
