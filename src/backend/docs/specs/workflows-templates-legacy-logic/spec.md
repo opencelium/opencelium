@@ -4,7 +4,7 @@
 As an OpenCelium user with template files of an earlier OpenCelium version, I want core to convert the conditions, LOOPs and scripts in them, so that my workflows run again without much repair.
 
 ## Context
-The workflows-templates-legacy-format spec converts the steps, the requests and the references of an old template file. Most of these files also have conditions and JavaScript code, and each one without a conversion rule stops the run. Sections 3.4 and 6.1 of the architecture document apply.
+The workflows-templates-legacy-format spec converts the steps, the requests and the references of an old template file. Most of these files also have conditions and JavaScript code, and each one without a conversion rule must have a repair before a run starts. Sections 3.4 and 6.1 of the architecture document apply.
 
 ## Scope
 This spec gives the converter the rules for the conditions, the other LOOPs and the scripts. The workflows-templates-legacy-format spec gives the upload, the stop script, the conversion warnings and the references. Where the old engine gives a result, a converted part gives the same result, apart from the accepted risks. A part that these rules do not name gets a stop script.
