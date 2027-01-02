@@ -13,7 +13,7 @@
     {
       "name": "opencelium.data-dir",
       "type": "java.lang.String",
-      "description": "Directory for the local state of the worker. Created at startup when missing. Default: /var/lib/opencelium on Linux when it exists and is writable, otherwise ./data in the working directory."
+      "description": "Directory for the local state of the worker. Created at startup when missing. Default: /var/lib/opencelium-worker on Linux when it exists and is writable, otherwise ./data in the working directory."
     }
   ]
 }

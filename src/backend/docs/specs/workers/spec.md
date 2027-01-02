@@ -52,7 +52,7 @@ A start without a `spring.config.*` location looks for the yml file in `./config
 | Property | Default |
 |---|---|
 | `opencelium.worker.name` | The host name |
-| `opencelium.data-dir` | The same default as in core |
+| `opencelium.data-dir` | On Linux: `/var/lib/opencelium-worker`, if that directory is available and writable. In all other cases: `./data`. The worker does not use the default directory of core on Linux, because it holds the master key. |
 | `spring.rabbitmq.host` | No value. The worker stops at its start and names the property. |
 | `spring.rabbitmq.port`, `spring.rabbitmq.virtual-host` and `spring.rabbitmq.ssl.enabled` | The same defaults as in core |
 | `spring.rabbitmq.username` and `spring.rabbitmq.password` | No value |

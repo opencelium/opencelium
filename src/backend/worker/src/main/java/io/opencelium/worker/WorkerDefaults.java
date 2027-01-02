@@ -3,6 +3,7 @@ package io.opencelium.worker;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -82,7 +83,7 @@ final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 	}
 
 	static DataDirDefaults dataDirDefaultsOfThisHost() {
-		return DataDirDefaults.forThisHost();
+		return DataDirDefaults.forThisHost(Path.of("/var/lib/opencelium-worker"));
 	}
 
 	private String nameOfThisHost() {

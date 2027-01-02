@@ -6,9 +6,13 @@ import java.util.Locale;
 
 public record DataDirDefaults(String osName, Path workingDir, Path linuxSystemDir) {
 
+	/** The default of core. Only core uses this directory, because it holds the master key. */
 	public static DataDirDefaults forThisHost() {
-		return new DataDirDefaults(System.getProperty("os.name", ""), Path.of("").toAbsolutePath(),
-				Path.of("/var/lib/opencelium"));
+		return forThisHost(Path.of("/var/lib/opencelium"));
+	}
+
+	public static DataDirDefaults forThisHost(Path linuxSystemDir) {
+		return new DataDirDefaults(System.getProperty("os.name", ""), Path.of("").toAbsolutePath(), linuxSystemDir);
 	}
 
 	public Path resolve() {
