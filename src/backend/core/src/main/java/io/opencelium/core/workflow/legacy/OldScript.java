@@ -10,6 +10,7 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -67,16 +68,24 @@ record OldScript(String code, String oldCode, Map<String, String> references) {
 		return new OldScript(CODE_START + body + CODE_END, oldCode, references);
 	}
 
-	/// The script for 1 target, or null when a reference has no rule: an input accepts no stop script.
-	@Nullable Map<String, Object> field(Function<String, @Nullable Object> valueOf) {
-		Map<String, Object> inputs = new LinkedHashMap<>();
-		for (Map.Entry<String, String> input : references.entrySet()) {
-			Object value = valueOf.apply(input.getValue());
-			if (value == null) {
-				return null;
+	/// Also true for a call in a comment or in a text.
+	static boolean callsSet(String code) {
+		return CALL.matcher(code).results().anyMatch(call -> "set".equals(call.group(1)));
+	}
+
+	static Stream<String> textsOfRef(String code) {
+		Matcher ref = CALL_OF_REF.matcher(code);
+		return CALL.matcher(code).results().mapMulti((call, texts) -> {
+			if (ref.region(call.start(), code.length()).lookingAt()) {
+				texts.accept(ref.group(1));
 			}
-			inputs.put(input.getKey(), value);
-		}
+		});
+	}
+
+	/// The script for 1 target. A reference without a rule ends it: an input accepts no stop script.
+	Map<String, Object> field(Function<String, Object> valueOf) {
+		Map<String, Object> inputs = new LinkedHashMap<>();
+		references.forEach((name, reference) -> inputs.put(name, valueOf.apply(reference)));
 		Map<String, Object> script = new LinkedHashMap<>();
 		if (!inputs.isEmpty()) {
 			script.put(WorkflowRules.SCRIPT_INPUTS, inputs);

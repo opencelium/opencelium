@@ -5,12 +5,14 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.workflow.rules.OpenPlaceCause;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.execution.script.ScriptForm;
 
-/// Converts what 1 old LOOP goes through. `items` is null when it has no rule, and `source` is null when the letter of
-/// the LOOP selects nothing.
-record LoopConversion(@Nullable Object items, StepScopes.@Nullable LoopSource source) {
+/// Converts what 1 old LOOP goes through. `items` is null when it has no rule, and then `cause` says why. `source` is
+/// null when the letter of the LOOP selects nothing.
+record LoopConversion(@Nullable Object items, @Nullable OpenPlaceCause cause,
+		StepScopes.@Nullable LoopSource source) {
 
 	private static final String FOR = "for ";
 
@@ -32,11 +34,10 @@ record LoopConversion(@Nullable Object items, StepScopes.@Nullable LoopSource so
 
 	static LoopConversion of(@Nullable String expression, ReferenceConversion references) {
 		if (expression == null) {
-			return new LoopConversion(null, null);
+			return new LoopConversion(null, OpenPlaceCause.LIST, null);
 		}
 		if (expression.startsWith(FOR)) {
-			String list = references.listOrObjectOf(expression.substring(FOR.length()));
-			return new LoopConversion(list, new StepScopes.LoopSource(StepScopes.LoopKind.FOR, null));
+			return ofFor(expression.substring(FOR.length()), references);
 		}
 		if (expression.startsWith(FORIN)) {
 			return ofForin(expression.substring(FORIN.length()), references);
@@ -50,11 +51,27 @@ record LoopConversion(@Nullable Object items, StepScopes.@Nullable LoopSource so
 		return "LoopConversion[source=" + source + "]";
 	}
 
+	private static LoopConversion ofFor(String list, ReferenceConversion references) {
+		StepScopes.LoopSource source = new StepScopes.LoopSource(StepScopes.LoopKind.FOR, null);
+		try {
+			return new LoopConversion(references.listOrObjectOf(list), null, source);
+		}
+		catch (NoRuleException refused) {
+			return withoutItems(refused.openPlaceCause(), list, source, references);
+		}
+	}
+
 	private static LoopConversion ofForin(String object, ReferenceConversion references) {
-		String value = references.listOrObjectOf(object);
-		String read = value == null ? null : references.comparedOf(OldReference.readText(object).iterator().next());
-		return new LoopConversion(value == null ? null : "entries(" + value + ")",
-				new StepScopes.LoopSource(StepScopes.LoopKind.FORIN, read));
+		try {
+			String value = references.listOrObjectOf(object);
+			String read = references.comparedOf(OldReference.readText(object).iterator().next());
+			return new LoopConversion("entries(" + value + ")", null,
+					new StepScopes.LoopSource(StepScopes.LoopKind.FORIN, read));
+		}
+		catch (NoRuleException refused) {
+			return withoutItems(refused.openPlaceCause(), object,
+					new StepScopes.LoopSource(StepScopes.LoopKind.FORIN, null), references);
+		}
 	}
 
 	/// The old engine reads only a reference in braces before `SplitString`.
@@ -62,16 +79,30 @@ record LoopConversion(@Nullable Object items, StepScopes.@Nullable LoopSource so
 		OldReference text = OldReference.inBracesAt(expression, 0);
 		String rest = text == null ? "" : expression.substring(text.end());
 		if (!rest.startsWith(SPLIT_STRING) || rest.indexOf(QUOTE, SPLIT_STRING.length()) != rest.length() - 1) {
-			return new LoopConversion(null, null);
+			return withoutItems(OpenPlaceCause.LIST, expression, null, references);
 		}
 		// The old engine removes the spaces around the separator.
 		String separator = rest.substring(SPLIT_STRING.length(), rest.length() - 1).strip();
-		Object input = references.valueOf(expression.substring(0, text.end()));
+		String split = expression.substring(0, text.end());
 		// Also without items: a reference to a part reads the same text, whatever the separator is.
 		StepScopes.LoopSource source = new StepScopes.LoopSource(StepScopes.LoopKind.SPLIT_STRING,
 				references.comparedOf(text));
-		boolean converted = input != null && isPlainSeparator(separator);
-		return new LoopConversion(converted ? scriptOf(input, separator) : null, source);
+		try {
+			Object input = references.valueOf(split);
+			return isPlainSeparator(separator) ? new LoopConversion(scriptOf(input, separator), null, source)
+					: withoutItems(OpenPlaceCause.LIST, split, source, references);
+		}
+		catch (NoRuleException refused) {
+			return withoutItems(refused.openPlaceCause(), split, source, references);
+		}
+	}
+
+	/// `collection` is the part of the expression with the references of what the LOOP reads.
+	private static LoopConversion withoutItems(OpenPlaceCause found, String collection,
+			StepScopes.@Nullable LoopSource source, ReferenceConversion references) {
+		OpenPlaceCause cause = references.firstCause(OpenPlaceCause.first(OpenPlaceCause.LIST, found),
+				OldReference.readText(collection));
+		return new LoopConversion(null, cause, source);
 	}
 
 	/// The old engine reads a separator as a regular expression.

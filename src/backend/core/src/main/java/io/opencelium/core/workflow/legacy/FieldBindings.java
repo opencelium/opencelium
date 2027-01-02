@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -198,7 +199,7 @@ final class FieldBindings {
 
 		private final Map<Object, Target> below = new HashMap<>();
 
-		private @Nullable Map<String, Object> stopScript;
+		private @Nullable OldFieldBinding lastBinding;
 
 		private @Nullable OldFieldBinding binding;
 
@@ -219,18 +220,18 @@ final class FieldBindings {
 			return below.isEmpty() ? binding : null;
 		}
 
-		/// The stop script of the last binding that fills this value or a value in it.
-		@Nullable Map<String, Object> stopScript() {
-			return stopScript;
+		/// The last binding that fills this value or a value in it, whose stop script this value gets.
+		OldFieldBinding lastBinding() {
+			return Objects.requireNonNull(lastBinding);
 		}
 
 		private void bind(Place place, OldFieldBinding binding) {
 			Target target = this;
 			for (Object step : place.path()) {
-				target.stopScript = binding.stopScript();
+				target.lastBinding = binding;
 				target = target.below.computeIfAbsent(step, _ -> new Target());
 			}
-			target.stopScript = binding.stopScript();
+			target.lastBinding = binding;
 			target.binding = place.takesAValue() && !target.bound ? binding : null;
 			target.bound = true;
 		}

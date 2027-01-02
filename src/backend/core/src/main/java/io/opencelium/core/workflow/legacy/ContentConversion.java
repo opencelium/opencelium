@@ -3,7 +3,6 @@ package io.opencelium.core.workflow.legacy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +55,7 @@ final class ContentConversion {
 
 	private final ConversionWarnings removedParts = new ConversionWarnings();
 
-	private final Set<String> nodesAfterAStopScript = new HashSet<>();
+	private final Map<String, StopBefore> stopsBefore = new HashMap<>();
 
 	private final Map<String, String> oldExpressions = new HashMap<>();
 
@@ -120,10 +119,26 @@ final class ContentConversion {
 		return alias;
 	}
 
-	/// Empty when the node has such a script node: 1 stop before a node is sufficient. The caller puts it into the
-	/// order.
-	Optional<String> addStopScriptBefore(String alias) {
-		return nodesAfterAStopScript.add(alias) ? Optional.of(addStopScript(OpenPlaceCause.OTHER)) : Optional.empty();
+	/// Empty when the node has such a script node: 1 stop before a node is sufficient, and it gets the first cause of
+	/// all that it stands for. The caller puts a new one into the order.
+	Optional<String> addStopScriptBefore(String alias, OpenPlaceCause cause) {
+		StopBefore known = stopsBefore.get(alias);
+		if (known == null) {
+			String script = addStopScript(cause);
+			stopsBefore.put(alias, new StopBefore(script, cause));
+			return Optional.of(script);
+		}
+		OpenPlaceCause first = OpenPlaceCause.first(known.cause(), cause);
+		if (first != known.cause()) {
+			String code = size.add(StopScript.code(first, null));
+			size.remove(nodes.get(known.script()).put(StopScript.CODE, code));
+			stopsBefore.put(alias, new StopBefore(known.script(), first));
+		}
+		return Optional.empty();
+	}
+
+	boolean isConvertedCode(@Nullable Object value) {
+		return bindings.oldCodeOf(value) != null;
 	}
 
 	static Map<String, Object> entryOf(String alias) {
@@ -172,7 +187,7 @@ final class ContentConversion {
 			scopes.converted(step, alias);
 		}
 		if (request.removedAFilledName()) {
-			addStopScriptBefore(alias).ifPresent(script -> order.add(entryOf(script)));
+			addStopScriptBefore(alias, OpenPlaceCause.REFUSED).ifPresent(script -> order.add(entryOf(script)));
 		}
 		order.add(entryOf(alias));
 		return alias;
@@ -191,17 +206,18 @@ final class ContentConversion {
 
 	private Object conditionOf(OldStep step, String alias) {
 		String old = step.expression();
-		String expression = old == null ? null
-				: ConditionWriter.expressionOf(old, new ReferenceConversion(scopes, size));
-		return convertedOrStopScript(alias, old, expression);
-	}
-
-	private Object convertedOrStopScript(String alias, @Nullable String old, @Nullable Object converted) {
-		if (converted == null) {
-			return StopScript.field(OpenPlaceCause.OTHER, old);
+		if (old == null) {
+			return StopScript.field(OpenPlaceCause.CONDITION, null);
 		}
-		oldExpressions.put(alias, Objects.requireNonNull(old));
-		return converted;
+		ReferenceConversion references = new ReferenceConversion(scopes, size);
+		try {
+			String expression = ConditionWriter.expressionOf(old, references);
+			oldExpressions.put(alias, old);
+			return expression;
+		}
+		catch (NoRuleException _) {
+			return StopScript.field(ConditionWriter.causeOf(old, references), old);
+		}
 	}
 
 	private String loop(OldStep step, List<Object> order) {
@@ -209,7 +225,12 @@ final class ContentConversion {
 		// Before the LOOP is entered: its items are read outside its rounds.
 		String old = step.expression();
 		LoopConversion loop = LoopConversion.of(old, new ReferenceConversion(scopes, size));
-		block(alias, NodeType.LOOP, ITEMS, convertedOrStopScript(alias, old, loop.items()));
+		Object items = loop.items();
+		if (items != null) {
+			oldExpressions.put(alias, Objects.requireNonNull(old));
+		}
+		block(alias, NodeType.LOOP, ITEMS,
+				items != null ? items : StopScript.field(Objects.requireNonNull(loop.cause()), old));
 		Map<String, Object> entry = entryOf(alias);
 		entry.put(BODY, orderInside(step, alias, loop.source()));
 		order.add(entry);
@@ -270,6 +291,9 @@ final class ContentConversion {
 			return entries.size();
 		}
 		return writes == null ? 0 : 1;
+	}
+
+	private record StopBefore(String script, OpenPlaceCause cause) {
 	}
 
 }

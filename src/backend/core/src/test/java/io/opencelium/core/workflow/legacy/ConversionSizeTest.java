@@ -261,6 +261,21 @@ class ConversionSizeTest {
 				arguments("2,000 comparisons in each other", correct + " = 'true'".repeat(2_000)));
 	}
 
+	/// The expression of each comparison has the left value 50 times, and each ` = 1` would copy it.
+	@Test
+	void convertReadsOnlyTheReferencesWhenAVeryLongConditionHasVeryManyComparisonsWithALongExpression() {
+		String comparison = "{%#FFCFB5.(response).body.$." + "a".repeat(126) + "%} AllowList '" + "a,".repeat(49) + "a'"
+				+ "=1".repeat(190);
+
+		Measured conversion = convert(ConvertedTemplate
+			.bodyOf(ConvertedCondition.fileWith((comparison + " || ").repeat(14_000) + "{token} = 1")));
+
+		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				result -> assertThat(new ConvertedTemplate(result.body(), result.warnings()).causes())
+					.isEqualTo(Map.of("/draft/nodes/if_1/condition", "condition")));
+		assertThat(conversion.allocatedBytes()).as("the bytes that the conversion allocates").isLessThan(10L * LIMIT);
+	}
+
 	/// The expression has the left value 1 time for each part, so a long path makes it many times as long.
 	@Test
 	void convertDoesNotMakeTheLongExpressionWhenAnAllowListHasVeryManyParts() {

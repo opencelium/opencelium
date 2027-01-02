@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.StopScripts;
@@ -23,6 +25,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withLanguage;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlBody;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -105,10 +108,42 @@ class StopScriptCauseTest {
 	@ParameterizedTest(name = "{1}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
 			xml-response   | #E6A8D7.(response).body.$.result[x].id
+			xml-response   | #E6A8D7.(response).body.$.result..id
 			unknown-source | #00AA11.(response).body.$.result[x].id
+			unknown-source | #FFCFB5.(response).body.$.result[x]..id
+			unknown-source | #FFCFB5.(response).body.$.result['x']..id
+			unknown-source | #FFCFB5.(response).fail.result..id
+			unknown-source | {{global.limits[x]..id}}
+			unknown-source | ${result[x]..id}
 			""")
-	void convertGivesTheFirstCauseOfTheTableWhen1ReferenceHasAlsoAnUnknownLetter(String cause, String old) {
+	void convertGivesTheFirstCauseOfTheTableWhen1ReferenceHas2Causes(String cause, String old) {
 		ObjectNode objects = withFields(target("2"), "{ \"title\": \"" + old + "\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), users("1"), objects));
+
+		assertThat(converted.causes()).isEqualTo(Map.of(BODY + "/title", cause));
+	}
+
+	@Test
+	void convertGivesTheCauseUnknownSourceWhenAnIncorrectReferenceReadsAStepInALoopBeforeTheReader() {
+		ObjectNode file = withSteps(tickets(), loop("1").put("expression", "for #FFCFB5.(response).body.$.result[*]"),
+				method("1_0", "details.read").put("color", "#C77E7E"),
+				withFields(target("2"), "{ \"title\": \"#C77E7E.(response).body.$.result..id\" }"));
+
+		assertThat(ConvertedTemplate.of(file).causes()).isEqualTo(Map.of(BODY + "/title", "unknown-source"));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			unknown-source | {%#FFCFB5.(response).body.$.result[*].["Host address"]%}
+			unknown-source | {%#FFCFB5.(response).body.$.result['@odata.id']%}
+			unknown-source | {%#FFCFB5.(response).body.$.result['name']%}
+			unknown-round  | {%#FFCFB5.(response).body.$.result['x']%}
+			unknown-round  | {%#FFCFB5.(response).body.$.result[I].id%}
+			""")
+	void convertGivesTheCauseOfALoopOnlyWhenTheBracketsHaveALetterAndNoNameOfAField(String cause, String old) {
+		ObjectNode objects = target("2");
+		((ObjectNode) objects.at("/request/body/fields")).put("title", old);
 
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), users("1"), objects));
 
@@ -159,6 +194,20 @@ class StopScriptCauseTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{token} > current_date()", "current_date() > {token}", "{token} > '2026-12-24'",
+			"'2026-12-24' < {token}" })
+	void convertGivesTheCauseDatesWhenTheOtherSideOfTheComparisonHasNoRule(String old) {
+		assertThat(ConvertedCondition.causeOf(old)).isEqualTo("dates");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{token} = '2026-12-24'", "{token} = 'current_date()'", "{token} = 'a > 2026-12-24'",
+			"{token} = {%#FFCFB5.(response).body.$.current_date%}" })
+	void convertGivesTheCauseConditionWhenAComparisonWithoutARuleComparesNoDates(String old) {
+		assertThat(ConvertedCondition.causeOf(old)).isEqualTo("condition");
+	}
+
+	@ParameterizedTest(name = "{0}")
 	@MethodSource("codesWith2Causes")
 	void convertGivesTheFirstCauseOfTheTableInThe2SequencesWhenOldCodeHas2Causes(String causes, String cause,
 			ObjectNode first, ObjectNode second) {
@@ -179,6 +228,19 @@ class StopScriptCauseTest {
 				arguments("an XML response and Python", "xml-response",
 						withLanguage(codeInto("one", sum, OF_XML, CORRECT), "python3"),
 						withLanguage(codeInto("two", sum, CORRECT, OF_XML), "python3")),
+				arguments("an XML response and a line in another form", "xml-response",
+						withVariables(codeInto("one", sum, OF_XML, CORRECT), "// var VAR_0 = " + OF_XML + ";"),
+						withVariables(codeInto("two", sum, CORRECT),
+								"//var total = " + CORRECT + ";\n//var VAR_0 = " + OF_XML + ";")),
+				arguments("an XML response, Python and a line in another form", "xml-response",
+						withLanguage(withVariables(codeInto("one", sum, OF_XML), "// var VAR_0 = " + OF_XML + ";"),
+								"python3"),
+						withLanguage(withVariables(codeInto("two", sum, CORRECT),
+								"//var VAR_0 = " + OF_XML + ";\n//var total = " + CORRECT + ";"), "python3")),
+				arguments("an XML response without code and a line in another form", "xml-response",
+						withVariables(codeInto("one", null, OF_XML), "// var VAR_0 = " + OF_XML + ";"),
+						withVariables(codeInto("two", null, CORRECT),
+								"//var VAR_0 = " + OF_XML + ";\n//var total = " + CORRECT + ";")),
 				arguments("an XML response and set", "xml-response", codeInto("one", set, OF_XML, CORRECT),
 						codeInto("two", set, CORRECT, OF_XML)),
 				arguments("set and Python", "global-variable-write",
@@ -204,7 +266,7 @@ class StopScriptCauseTest {
 						codeInto("two", "RESULT_VAR = VAR_1(VAR_0);", CORRECT, OF_AN_UNKNOWN_LETTER)));
 	}
 
-	private static ObjectNode codeInto(String field, String code, String... references) {
+	private static ObjectNode codeInto(String field, @Nullable String code, String... references) {
 		return fieldBindingFrom(List.of(references), TARGET, "body.$." + field, code);
 	}
 

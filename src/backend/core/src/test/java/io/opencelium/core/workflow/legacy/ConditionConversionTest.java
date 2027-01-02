@@ -210,6 +210,7 @@ class ConditionConversionTest {
 			unknown-source ; {%#00AA11.(response).body.$.state%} = 'open'
 			unknown-source ; <state> Like "%{%#00AA11.(response).body.$.state%}%"
 			unknown-source ; <state> = 'open' || ${ticket id:string} = 'open'
+			unknown-source ; {%#FFCFB5.(response).body.$.result[*].["Host address"]%} Contains 'a'
 			unknown-round  ; {%#FFCFB5.(response).body.$.result[i].id%} = 5
 			two-lists      ; <tags[*]> Contains <vips[*]>
 			two-lists      ; <tags[*]> NotContains <vips[]>

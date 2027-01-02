@@ -70,6 +70,7 @@ throw new Error('Not converted: xml-response. Replace this script.');
 More cases of a cause:
 
 - `refused`: each converted part that a save refuses, also a condition and a `url` with a password, but not code.
+- A full body or all headers without a rule: always `xml-request` or `other`, also when this part reads an XML response. The reason: the repair is for the full part (assumption).
 - `global-variable-write`: an entry of `globalWrites`, and code with `set(...)`.
 - `other-language`: also code without a language.
 - `unknown-source`: an unknown color, an incorrect reference, and a field binding with 2 references and no code. The color of a step without an HTTP method or a URL gives it too.

@@ -26,8 +26,9 @@ final class StopScript {
 	}
 
 	/// A text around a reference can be a credential, so only a reference alone is a comment.
-	static Map<String, Object> ofAReference(String text) {
-		return field(OpenPlaceCause.OTHER, OldReference.foundIn(text) == OldReference.Found.ALONE ? text : null);
+	static Map<String, Object> ofAReference(String text, ReferenceConversion references) {
+		OpenPlaceCause cause = references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(text));
+		return field(cause, OldReference.foundIn(text) == OldReference.Found.ALONE ? text : null);
 	}
 
 	/// Give only an old expression or script as the old text: each other old text can be a credential.
