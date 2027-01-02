@@ -126,6 +126,13 @@ class WorkerDefaultsTest {
 		assertThat(environment.getProperty("spring.rabbitmq.virtual-host")).isEqualTo("/");
 	}
 
+	/// On 1 host with core, the directory of core would give the worker the master key.
+	@Test
+	void dataDirDefaultsOfThisHostNameTheDirectoryOfTheWorker() {
+		assertThat(WorkerDefaults.dataDirDefaultsOfThisHost().linuxSystemDir())
+			.isEqualTo(Path.of("/var/lib/opencelium-worker"));
+	}
+
 	private static String noHostName() {
 		throw new UncheckedIOException(new UnknownHostException("host-1: Name or service not known"));
 	}
