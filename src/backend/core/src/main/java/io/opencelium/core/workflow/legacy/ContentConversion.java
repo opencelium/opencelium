@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -56,7 +57,7 @@ final class ContentConversion {
 
 	private final Set<String> nodesAfterAStopScript = new HashSet<>();
 
-	private final Map<String, String> oldConditions = new HashMap<>();
+	private final Map<String, String> oldExpressions = new HashMap<>();
 
 	private final Aliases aliases = new Aliases();
 
@@ -96,11 +97,11 @@ final class ContentConversion {
 		return nodes;
 	}
 
-	/// The old text of the converted condition of an IF node, or the old code of a converted script, for its stop
-	/// script. Null for each other value.
+	/// The old text of the converted expression of an IF or a LOOP node, or the old code of a converted script, for its
+	/// stop script. Null for each other value.
 	@Nullable String oldTextOf(String alias, @Nullable Object converted) {
-		String condition = oldConditions.get(alias);
-		return condition != null ? condition : bindings.oldCodeOf(converted);
+		String expression = oldExpressions.get(alias);
+		return expression != null ? expression : bindings.oldCodeOf(converted);
 	}
 
 	/// 1 warning for each stop script and each removed part of the nodes that stay. The stop scripts come first, so
@@ -195,32 +196,35 @@ final class ContentConversion {
 		// Before the IF is entered: its condition is read outside its branches.
 		block(alias, NodeType.IF, CONDITION, conditionOf(step, alias));
 		Map<String, Object> entry = entryOf(alias);
-		entry.put(THEN, orderInside(step, alias));
+		entry.put(THEN, orderInside(step, alias, null));
 		entry.put(ELSE, List.of());
 		order.add(entry);
 		return alias;
 	}
 
 	private Object conditionOf(OldStep step, String alias) {
-		Object old = step.fields().get("expression");
-		if (old instanceof String text) {
-			String expression = ConditionWriter.expressionOf(text, new ReferenceConversion(scopes, size));
-			if (expression != null) {
-				oldConditions.put(alias, text);
-				return expression;
-			}
+		String old = step.expression();
+		String expression = old == null ? null
+				: ConditionWriter.expressionOf(old, new ReferenceConversion(scopes, size));
+		return convertedOrStopScript(alias, old, expression, "a condition");
+	}
+
+	private Object convertedOrStopScript(String alias, @Nullable String old, @Nullable Object converted, String cause) {
+		if (converted == null) {
+			return StopScript.field(cause, old);
 		}
-		return StopScript.field("a condition", old);
+		oldExpressions.put(alias, Objects.requireNonNull(old));
+		return converted;
 	}
 
 	private String loop(OldStep step, List<Object> order) {
 		String alias = aliases.claim(NodeType.LOOP.text());
 		// Before the LOOP is entered: its items are read outside its rounds.
-		String items = new ReferenceConversion(scopes, size).itemsOf(step);
-		block(alias, NodeType.LOOP, ITEMS, items != null ? items
-				: StopScript.field("the items of a loop", step.fields().get("expression")));
+		String old = step.expression();
+		LoopConversion loop = LoopConversion.of(old, new ReferenceConversion(scopes, size));
+		block(alias, NodeType.LOOP, ITEMS, convertedOrStopScript(alias, old, loop.items(), "the items of a loop"));
 		Map<String, Object> entry = entryOf(alias);
-		entry.put(BODY, orderInside(step, alias));
+		entry.put(BODY, orderInside(step, alias, loop.source()));
 		order.add(entry);
 		return alias;
 	}
@@ -231,8 +235,8 @@ final class ContentConversion {
 		keep(alias, node);
 	}
 
-	private List<Object> orderInside(OldStep block, String alias) {
-		scopes.enter(block, alias);
+	private List<Object> orderInside(OldStep block, String alias, StepScopes.@Nullable LoopSource source) {
+		scopes.enter(block, alias, source);
 		List<Object> order = orderOf(block.steps());
 		scopes.leave();
 		return order;

@@ -195,11 +195,18 @@ record OldReference(Form form, int start, int end, String inner) {
 				}
 				open--;
 			}
-			else if (open == 0 && !Character.isLetterOrDigit(character) && PATH_PUNCTUATION.indexOf(character) < 0) {
+			else if (open == 0 && !Character.isLetterOrDigit(character) && PATH_PUNCTUATION.indexOf(character) < 0
+					&& !isNameMark(text, i)) {
 				return false;
 			}
 		}
 		return open == 0;
+	}
+
+	/// Only after a selector, and only at the end of the path: a text around a reference can have this character too.
+	private static boolean isNameMark(String text, int i) {
+		return text.charAt(i) == OldPath.NAME_MARK && i > 0 && text.charAt(i - 1) == BRACKET_CLOSE
+				&& (i == text.length() - 1 || text.charAt(i + 1) == TYPE_START);
 	}
 
 	private static final class Reader implements Iterator<OldReference> {

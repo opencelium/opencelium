@@ -31,7 +31,7 @@ final class NodeRules {
 
 	static final String CONDITION = "condition";
 
-	private static final String ITEMS = "items";
+	static final String ITEMS = "items";
 
 	static final String METHOD = "method";
 
