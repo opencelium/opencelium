@@ -23,7 +23,7 @@ public record ReceivedHeartbeat(Heartbeat heartbeat, byte[] signature) {
 					new Heartbeat(json.required("name").textValue(), json.required("version").textValue(),
 							new WorkerPublicKeys(json.required("encryptionKey").binaryValue(),
 									json.required("signatureKey").binaryValue()),
-							json.required("number").longValue()),
+							json.required("number").longValue(), json.path("coreId").textValue()),
 					json.required("signature").binaryValue());
 		}
 		catch (IOException ex) {

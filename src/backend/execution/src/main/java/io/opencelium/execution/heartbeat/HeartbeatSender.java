@@ -52,6 +52,11 @@ public final class HeartbeatSender implements SmartLifecycle {
 		this.timers = timers;
 	}
 
+	public HeartbeatSender(String name, String version, WorkerKeys keys, HeartbeatNumber number, KeptCoreKey coreKey,
+			Consumer<byte[]> broker, Supplier<ScheduledExecutorService> timers) {
+		throw new UnsupportedOperationException();
+	}
+
 	public static ScheduledExecutorService newThread() {
 		return new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().name("heartbeat").daemon().factory());
 	}

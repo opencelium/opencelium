@@ -25,7 +25,7 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 - **Add.** The admin adds a worker 1 time. The worker stays in the list after a restart of the worker or of core.
 - **Remove.** The admin can remove each worker. If a removed worker still sends its heartbeat, it shows `new` again.
 - The keys identify a worker. Thus 2 workers with the same name are 2 entries.
-- Core refuses the add of a worker while another entry has the same name, also with other upper-case letters. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
+- Core refuses the add of a worker while another entry has the same name. Upper-case letters, the Unicode form of a character (NFKC) and the number of spaces in a row make no difference. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
 - Core writes each add and each remove to its application log, with the username of the admin and the worker name.
 - A worker name has 1 to 255 characters without a control character or an invisible character, and no space at its start or end. The normal space is the only space that it can have. Thus a false worker cannot hide such a character in the name of a real one. Core ignores a heartbeat with an incorrect value, and a heartbeat above 8 KB.
 - A `new` worker without a heartbeat for 24 hours leaves the list.

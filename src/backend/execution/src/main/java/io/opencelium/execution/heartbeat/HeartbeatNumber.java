@@ -26,6 +26,10 @@ public final class HeartbeatNumber {
 		this.last = lastIn(file);
 	}
 
+	public HeartbeatNumber(WorkerStateFile state, Clock clock) {
+		throw new UnsupportedOperationException();
+	}
+
 	public long next() {
 		long next = Math.max(clock.millis(), last + 1);
 		try {
@@ -48,7 +52,7 @@ public final class HeartbeatNumber {
 		}
 		catch (IOException | NumberFormatException ex) {
 			// Without the cause: the text of a NumberFormatException holds the content of the file.
-			throw new HeartbeatNumberException(
+			throw new WorkerStateException(
 					"The file " + file + " with the last heartbeat number cannot be read, or it holds no number.");
 		}
 	}

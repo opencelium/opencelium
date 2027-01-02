@@ -94,6 +94,12 @@ public final class AmqpConnection implements AutoCloseable {
 		}
 	}
 
+	/// The connection of a worker: after each new connection, it reads the messages with the public key of a core.
+	public static AmqpConnection ofAWorker(AmqpConnectionValues values, Supplier<byte[]> password, String workerId,
+			Consumer<byte[]> coreKeys) {
+		throw new UnsupportedOperationException();
+	}
+
 	/// Tries 1 time, and does nothing while the connection is open and its reader, if it has one, gets the heartbeats. A
 	/// failure is a state and not an exception.
 	public synchronized void connect() {

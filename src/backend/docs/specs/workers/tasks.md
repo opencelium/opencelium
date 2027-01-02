@@ -33,4 +33,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. The states are `online`, `not-reachable` and `online`. Core 2 shows `not-reachable`. After step 4, the worker is `new`.
 - **Size:** approximately 400 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work

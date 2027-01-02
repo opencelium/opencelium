@@ -125,6 +125,22 @@ public final class LocalRabbitMq implements AutoCloseable {
 		return newQueueOn(exchange, "{\"durable\": true}");
 	}
 
+	/// As [#newQueueOn], for an exchange that selects the queue by the routing key of a message.
+	public String newQueueFor(String routingKey, String exchange) {
+		String queue = newQueueOn(exchange);
+		send("POST", "/bindings/" + virtualHost + "/e/" + exchange + "/q/" + queue,
+				"{\"routing_key\": \"" + routingKey + "\"}");
+		return queue;
+	}
+
+	/// `false` when no queue got the message, also because the exchange does not exist.
+	public boolean publish(String exchange, String routingKey, byte[] message) {
+		String answer = answerTo("POST", "/exchanges/" + virtualHost + "/" + exchange + "/publish", """
+				{"properties": {}, "routing_key": "%s", "payload": "%s", "payload_encoding": "base64"}"""
+			.formatted(routingKey, Base64.getEncoder().encodeToString(message)));
+		return isSuccess(answer) && jsonIn(answer).required("routed").booleanValue();
+	}
+
 	/// A queue without a place for a message, so the broker refuses each later message of the exchange.
 	public void newFullQueueOn(String exchange) {
 		newQueueOn(exchange, """

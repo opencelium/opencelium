@@ -8,8 +8,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import io.opencelium.execution.heartbeat.HeartbeatNumber;
-import io.opencelium.execution.heartbeat.HeartbeatNumberException;
 import io.opencelium.execution.heartbeat.HeartbeatSender;
+import io.opencelium.execution.heartbeat.WorkerStateException;
 import io.opencelium.execution.secrets.WorkerKeyFile;
 import io.opencelium.execution.secrets.WorkerKeyFileException;
 import io.opencelium.execution.secrets.WorkerKeys;
@@ -66,7 +66,7 @@ class WorkerConfig {
 		try {
 			return new HeartbeatNumber(dataDirectory.path(), Clock.systemUTC());
 		}
-		catch (HeartbeatNumberException failure) {
+		catch (WorkerStateException failure) {
 			throw new BootstrapPropertyException(DataDirectory.PROPERTY, failure.getMessage(),
 					"Give the system user of the worker access to the file. Delete a damaged file: the number then comes"
 							+ " from the clock of this host, which must not be behind, else core ignores the worker.",

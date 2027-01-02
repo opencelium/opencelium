@@ -32,6 +32,7 @@ import io.opencelium.execution.testsupport.LocalRabbitMq.BrokerUser;
 import io.opencelium.execution.testsupport.fake.BrokerRelay;
 import io.opencelium.execution.testsupport.fixture.KeyTexts;
 import io.opencelium.execution.testsupport.fixture.ReceivedHeartbeat;
+import io.opencelium.execution.testsupport.fixture.TestCoreKey;
 import io.opencelium.startup.BootstrapPropertyException;
 import io.opencelium.worker.testsupport.WithoutABroker;
 import io.opencelium.worker.testsupport.WorkerStartup;
@@ -109,6 +110,38 @@ class WorkerHeartbeatTest {
 				.isEqualTo(first.heartbeat().publicKeys().signatureKey());
 			assertThat(second.heartbeat().number()).isGreaterThan(last);
 			assertThat(hasACorrectSignature(second)).as("the signature after the second start").isTrue();
+		}
+	}
+
+	@Test
+	void workerNamesItsFirstCoreAndWarnsAboutThePublicKeyOfAnotherCoreAlsoWhenItStartsAgain(CapturedOutput output) {
+		String workerId;
+		try (var _ = worker(broker.host(), broker.port())) {
+			ReceivedHeartbeat first = awaitTheNextHeartbeat();
+			assertThat(first.heartbeat().coreId()).as("the core ID of a new worker").isNull();
+			workerId = first.heartbeat().publicKeys().workerId();
+
+			sendToTheWorker(workerId, TestCoreKey.FIRST);
+			awaitAHeartbeatOf(TestCoreKey.FIRST);
+			assertThat(queuesOf(workerId)).as("the queue of the running worker").hasSize(1);
+		}
+		takeTheHeartbeats();
+		await("the end of the queue of the stopped worker").atMost(LONGEST_WAIT)
+			.pollInterval(TIME_BETWEEN_2_LOOKS)
+			.until(() -> queuesOf(workerId).isEmpty());
+
+		try (var _ = worker(broker.host(), broker.port())) {
+			assertThat(awaitTheNextHeartbeat().heartbeat().coreId()).as("the core ID after the second start")
+				.isEqualTo(TestCoreKey.FIRST.id());
+			assertThat(warningsAboutAPublicKey(output)).as("the warnings before the public key of another core").isEmpty();
+
+			sendToTheWorker(workerId, TestCoreKey.OTHER);
+			await("the warning about the public key of another core").atMost(LONGEST_WAIT)
+				.until(() -> !warningsAboutAPublicKey(output).isEmpty());
+			takeTheHeartbeats();
+
+			assertThat(awaitTheNextHeartbeat().heartbeat().coreId()).as("the core ID after the public key of another core")
+				.isEqualTo(TestCoreKey.FIRST.id());
 		}
 	}
 
@@ -201,6 +234,32 @@ class WorkerHeartbeatTest {
 			return messages.size() > before;
 		});
 		return heartbeatOf(messages.get(before));
+	}
+
+	private void awaitAHeartbeatOf(TestCoreKey core) {
+		await("the heartbeat with the core ID").atMost(LONGEST_WAIT).pollInterval(TIME_BETWEEN_2_LOOKS).until(() -> {
+			takeTheHeartbeats();
+			return core.id().equals(heartbeatOf(messages.getLast()).heartbeat().coreId());
+		});
+	}
+
+	/// The worker makes its queue only after its connection, so the first tries can find none.
+	private static void sendToTheWorker(String workerId, TestCoreKey core) {
+		await("the queue of the worker for the public key of a core").atMost(LONGEST_WAIT)
+			.pollInterval(TIME_BETWEEN_2_LOOKS)
+			.until(() -> broker.publish("opencelium.workers", workerId, core.message()));
+	}
+
+	private static List<String> queuesOf(String workerId) {
+		return broker.queues()
+			.keySet()
+			.stream()
+			.filter(queue -> queue.startsWith("opencelium.worker." + workerId + "."))
+			.toList();
+	}
+
+	private static List<String> warningsAboutAPublicKey(CapturedOutput output) {
+		return output.getAll().lines().filter(line -> line.contains("WARN") && line.contains("public key")).toList();
 	}
 
 	private void takeTheHeartbeats() {

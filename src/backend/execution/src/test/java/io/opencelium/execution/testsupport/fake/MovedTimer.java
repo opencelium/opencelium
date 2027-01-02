@@ -5,14 +5,15 @@ import java.util.PriorityQueue;
 import java.util.Queue;
 import java.util.concurrent.Delayed;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import org.jspecify.annotations.Nullable;
 
-/// A timer whose time stands still until a test moves it. It has repeated tasks only, and they run on the thread of the test.
-/// As in the JDK, such a task does not run again after an exception or after the shutdown.
+/// A timer whose time stands still until a test moves it. The tasks run on the thread of the test. As in the JDK, a repeated
+/// task does not run again after an exception or after the shutdown.
 public final class MovedTimer extends ScheduledThreadPoolExecutor {
 
 	private final Queue<Task> tasks = new PriorityQueue<>();
@@ -36,9 +37,15 @@ public final class MovedTimer extends ScheduledThreadPoolExecutor {
 		now = end;
 	}
 
+	/// The JDK also calls it for `execute` and `submit`.
 	@Override
 	public ScheduledFuture<?> schedule(Runnable task, long delay, TimeUnit unit) {
-		throw new UnsupportedOperationException("MovedTimer has repeated tasks only");
+		if (isShutdown()) {
+			throw new RejectedExecutionException("The timer is shut down.");
+		}
+		Task single = new Task(task, Duration.of(delay, unit.toChronoUnit()), null);
+		tasks.add(single);
+		return single;
 	}
 
 	@Override
@@ -56,17 +63,21 @@ public final class MovedTimer extends ScheduledThreadPoolExecutor {
 
 	private final class Task extends FutureTask<@Nullable Void> implements ScheduledFuture<@Nullable Void> {
 
-		private final Duration interval;
+		private final @Nullable Duration interval;
 
 		private Duration time;
 
-		Task(Runnable task, Duration first, Duration interval) {
+		Task(Runnable task, Duration first, @Nullable Duration interval) {
 			super(task, null);
 			this.time = now.plus(first);
 			this.interval = interval;
 		}
 
 		boolean runsAgain() {
+			if (interval == null) {
+				run();
+				return false;
+			}
 			time = time.plus(interval);
 			return runAndReset();
 		}

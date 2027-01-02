@@ -227,6 +227,27 @@ class AmqpConnectionTest {
 		}
 	}
 
+	@Test
+	void connectReadsTheMessagesForTheWorkerAgainWhenTheBrokerWasAway() {
+		List<String> read = new CopyOnWriteArrayList<>();
+		String workerId = UUID.randomUUID().toString();
+		try (AmqpConnection ofAWorker = AmqpConnection.ofAWorker(
+				valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name()),
+				() -> bytesOf(user.password()), workerId,
+				message -> read.add(new String(message, StandardCharsets.UTF_8)))) {
+			ofAWorker.connect();
+			sendUntilItIsRead("the first message", workerId, read);
+
+			relay.cut();
+			await("the end of the connection", () -> ofAWorker.state() == NOT_REACHABLE);
+			relay.restore();
+			ofAWorker.connect();
+
+			assertEquals(CONNECTED, ofAWorker.state(), "the state after the broker is back");
+			sendUntilItIsRead("the next message", workerId, read);
+		}
+	}
+
 	/// The broker tells a refusal only after the send. Without a wait for it, the heartbeat would be lost without an error.
 	@Test
 	void sendHeartbeatFailsWhenTheBrokerDoesNotTakeIt() {
@@ -274,6 +295,14 @@ class AmqpConnectionTest {
 		return new AmqpConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name()),
 				() -> bytesOf(user.password()), coreId,
 				message -> read.add(new String(message, StandardCharsets.UTF_8)));
+	}
+
+	/// The queue of a lost connection can still take a message, so 1 send is not always enough.
+	private static void sendUntilItIsRead(String message, String workerId, List<String> read) {
+		await(message, () -> {
+			broker.publish("opencelium.workers", workerId, bytesOf(message));
+			return read.contains(message);
+		});
 	}
 
 	private static AmqpConnectionValues valuesWithoutTls(String host, int port, String virtualHost,

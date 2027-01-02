@@ -93,15 +93,17 @@ class WorkerStartTest {
 	}
 
 	@Test
-	void startStopsAndAdvisesToDeleteTheFileWhenTheHeartbeatNumberIsDamaged(CapturedOutput output) throws IOException {
-		Path numberFile = Files.writeString(Files.createDirectory(dataDir()).resolve("worker.state"), "no number");
+	void startStopsAndSaysWhatADeletedFileCostsWhenTheStateOfTheWorkerIsDamaged(CapturedOutput output) throws IOException {
+		Path stateFile = Files.writeString(Files.createDirectory(dataDir()).resolve("worker.state"), "no number");
 
 		assertStopsAndNames("opencelium.data-dir", output, () -> start(Map.of()).close());
 
 		assertThat(output).contains(
-				"The file " + numberFile + " with the last heartbeat number cannot be read, or it holds no number.",
+				"The file " + stateFile + " with the last heartbeat number and the public key of core cannot be read, or it is"
+						+ " damaged.",
 				"Give the system user of the worker access to the file. Delete a damaged file: the number then comes from"
-						+ " the clock of this host, which must not be behind, else core ignores the worker.");
+						+ " the clock of this host, which must not be behind, else core ignores the worker."
+						+ " The worker also keeps the next public key that a core sends.");
 	}
 
 	@Test

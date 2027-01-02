@@ -121,7 +121,7 @@ class HeartbeatNumberTest {
 	}
 
 	private void assertStopsTheStart() {
-		assertThatExceptionOfType(HeartbeatNumberException.class).isThrownBy(() -> new HeartbeatNumber(tmp, clock))
+		assertThatExceptionOfType(WorkerStateException.class).isThrownBy(() -> new HeartbeatNumber(tmp, clock))
 			.withMessageContaining(state().toString());
 	}
 
