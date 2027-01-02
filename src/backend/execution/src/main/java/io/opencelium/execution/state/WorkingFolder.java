@@ -4,14 +4,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermission;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import org.sqlite.SQLiteJDBCLoader;
+
+import io.opencelium.execution.host.PrivateFiles;
 
 /// The folder of the working file: the file, its side file and the native library of SQLite. Only the system user of the
 /// process can open them.
@@ -24,10 +22,6 @@ final class WorkingFolder {
 	/// In the name of each file that SQLite puts on the disk for its native library.
 	private static final String LIBRARY = "sqlitejdbc";
 
-	private static final Set<PosixFilePermission> OF_OTHER_USERS = EnumSet.of(PosixFilePermission.GROUP_READ,
-			PosixFilePermission.GROUP_WRITE, PosixFilePermission.GROUP_EXECUTE, PosixFilePermission.OTHERS_READ,
-			PosixFilePermission.OTHERS_WRITE, PosixFilePermission.OTHERS_EXECUTE);
-
 	private final Path folder;
 
 	private WorkingFolder(Path folder) {
@@ -37,10 +31,10 @@ final class WorkingFolder {
 	static WorkingFolder prepare(Path dataDirectory) throws IOException {
 		Path folder = Files.createDirectories(dataDirectory.resolve(NAME));
 		// The folder first: from then on, no other user can open a file in it.
-		hideFromOtherUsers(folder);
+		PrivateFiles.hideFromOtherUsers(folder);
 		WorkingFolder prepared = new WorkingFolder(folder);
 		for (Path file : prepared.files()) {
-			hideFromOtherUsers(file);
+			PrivateFiles.hideFromOtherUsers(file);
 		}
 		return prepared;
 	}
@@ -50,7 +44,7 @@ final class WorkingFolder {
 		Path database = folder.resolve(DATABASE);
 		if (!Files.exists(database)) {
 			Files.createFile(database);
-			hideFromOtherUsers(database);
+			PrivateFiles.hideFromOtherUsers(database);
 		}
 		return database;
 	}
@@ -87,7 +81,7 @@ final class WorkingFolder {
 					failure);
 		}
 		for (Path library : libraries()) {
-			hideFromOtherUsers(library);
+			PrivateFiles.hideFromOtherUsers(library);
 		}
 	}
 
@@ -99,17 +93,6 @@ final class WorkingFolder {
 	private List<Path> files() throws IOException {
 		try (Stream<Path> files = Files.list(folder)) {
 			return files.toList();
-		}
-	}
-
-	/// A file system without these permissions, as on Windows, has only the access rules of the data directory.
-	private static void hideFromOtherUsers(Path path) throws IOException {
-		PosixFileAttributeView view = Files.getFileAttributeView(path, PosixFileAttributeView.class);
-		if (view != null) {
-			Set<PosixFilePermission> permissions = view.readAttributes().permissions();
-			if (permissions.removeAll(OF_OTHER_USERS)) {
-				view.setPermissions(permissions);
-			}
 		}
 	}
 

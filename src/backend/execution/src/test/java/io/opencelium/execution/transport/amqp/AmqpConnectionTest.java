@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.testsupport.LocalRabbitMq;
 import io.opencelium.execution.testsupport.LocalRabbitMq.BrokerUser;
@@ -27,6 +28,7 @@ import static io.opencelium.execution.transport.amqp.AmqpConnectionState.LOGIN_R
 import static io.opencelium.execution.transport.amqp.AmqpConnectionState.NOT_REACHABLE;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The connection to a real RabbitMQ gives the cause of each failure as its state. Each next `connect()` is a new try, so the
@@ -34,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AmqpConnectionTest {
 
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(20);
+
+	private static final String HEARTBEATS = "opencelium.heartbeats";
 
 	private static LocalRabbitMq broker;
 
@@ -127,6 +131,18 @@ class AmqpConnectionTest {
 		}
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "configure", "write", "read" })
+	void connectGivesLoginRefusedWhenTheUserDoesNotHaveOneOfThe3Permissions(String permission) {
+		BrokerUser withoutIt = broker.newUser();
+		broker.refuse(withoutIt, permission);
+		try (AmqpConnection refused = connectionOf(withoutIt.name(), withoutIt.password())) {
+			refused.connect();
+
+			assertEquals(LOGIN_REFUSED, refused.state());
+		}
+	}
+
 	/// The library uses the login `guest` with the password `guest` for a value that it does not get, and the broker of the
 	/// tests accepts this login.
 	@ParameterizedTest
@@ -164,6 +180,30 @@ class AmqpConnectionTest {
 
 			assertEquals(CONNECTED, connection.state());
 			assertEquals(1, relay.allConnections(), "the connections to the broker");
+		}
+	}
+
+	@Test
+	void sendHeartbeatMakesTheExchangeAgainWhenSomebodyDeletedIt() {
+		try (connection) {
+			connection.connect();
+			broker.deleteExchange(HEARTBEATS);
+
+			connection.sendHeartbeat(bytesOf("a heartbeat"));
+
+			assertTrue(broker.hasExchange(HEARTBEATS));
+		}
+	}
+
+	/// The broker tells a refusal only after the send. Without a wait for it, the heartbeat would be lost without an error.
+	@Test
+	void sendHeartbeatFailsWhenTheBrokerDoesNotTakeIt() {
+		try (connection) {
+			connection.connect();
+			broker.newFullQueueOn(HEARTBEATS);
+
+			assertThrows(IllegalStateException.class, () -> connection.sendHeartbeat(bytesOf("a heartbeat")));
+			assertEquals(CONNECTED, connection.state());
 		}
 	}
 

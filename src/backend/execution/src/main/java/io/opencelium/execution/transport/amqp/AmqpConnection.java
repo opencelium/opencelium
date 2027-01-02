@@ -12,9 +12,12 @@ import java.util.function.Supplier;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Address;
 import com.rabbitmq.client.AuthenticationFailureException;
+import com.rabbitmq.client.BuiltinExchangeType;
+import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.DnsRecordIpAddressResolver;
+import com.rabbitmq.client.Method;
 import com.rabbitmq.client.ShutdownSignalException;
 import com.rabbitmq.client.impl.CredentialsProvider;
 import com.rabbitmq.client.impl.ForgivingExceptionHandler;
@@ -37,6 +40,11 @@ public final class AmqpConnection implements AutoCloseable {
 	private static final Duration LONGEST_CONNECT = Duration.ofSeconds(10);
 
 	private static final Duration LONGEST_CLOSE = Duration.ofSeconds(5);
+
+	/// The library waits 10 minutes for the answer to a request on a channel.
+	private static final Duration LONGEST_ANSWER = Duration.ofSeconds(10);
+
+	private static final String HEARTBEAT_EXCHANGE = "opencelium.heartbeats";
 
 	private final AmqpConnectionValues values;
 
@@ -64,7 +72,9 @@ public final class AmqpConnection implements AutoCloseable {
 			return;
 		}
 		try {
-			connection = open();
+			Connection opened = open();
+			examinePermissions(opened);
+			connection = opened;
 		}
 		catch (IOException | TimeoutException | ShutdownSignalException ex) {
 			failure = causeOf(ex);
@@ -83,6 +93,30 @@ public final class AmqpConnection implements AutoCloseable {
 
 	public boolean usesTls() {
 		return values.tls();
+	}
+
+	/// Sends nothing without a connection, whose state already gives the cause. A lost one that is not yet replaced makes
+	/// the send fail. Not synchronized, so that a slow send does not hold up the next try to connect.
+	public void sendHeartbeat(byte[] message) {
+		Connection current = connection;
+		if (current == null) {
+			return;
+		}
+		// A new channel: 2 threads must not share one, and the broker closes a channel after an error.
+		try (Channel channel = current.createChannel()) {
+			// Before each heartbeat, because somebody can delete the exchange while the connection is open.
+			declareHeartbeatExchange(channel);
+			// A publish has no answer, so only a confirm shows that the broker did not refuse the heartbeat.
+			channel.confirmSelect();
+			channel.basicPublish(HEARTBEAT_EXCHANGE, "", null, message);
+			channel.waitForConfirmsOrDie(LONGEST_ANSWER.toMillis());
+		}
+		catch (IOException | TimeoutException | ShutdownSignalException | InterruptedException ex) {
+			if (ex instanceof InterruptedException) {
+				Thread.currentThread().interrupt();
+			}
+			throw new IllegalStateException("A heartbeat did not go to RabbitMQ.", ex);
+		}
 	}
 
 	@Override
@@ -115,6 +149,24 @@ public final class AmqpConnection implements AutoCloseable {
 		}
 	}
 
+	/// At a new connection, so that a missing permission is its state and not only a failed send.
+	private void examinePermissions(Connection opened) throws IOException, TimeoutException {
+		try (Channel channel = opened.createChannel()) {
+			declareHeartbeatExchange(channel);
+			// No such binding exists, so nothing changes. But without the write or the read permission, the broker refuses it.
+			channel.exchangeUnbind(HEARTBEAT_EXCHANGE, HEARTBEAT_EXCHANGE, "");
+		}
+		catch (IOException | TimeoutException | ShutdownSignalException ex) {
+			opened.abort((int) LONGEST_CLOSE.toMillis());
+			throw ex;
+		}
+	}
+
+	/// Each declaration of the exchange must have the same flags, else the broker refuses it.
+	private static void declareHeartbeatExchange(Channel channel) throws IOException {
+		channel.exchangeDeclare(HEARTBEAT_EXCHANGE, BuiltinExchangeType.FANOUT, true);
+	}
+
 	private ConnectionFactory factory() {
 		ConnectionFactory factory = new ConnectionFactory();
 		factory.setVirtualHost(values.virtualHost());
@@ -123,6 +175,7 @@ public final class AmqpConnection implements AutoCloseable {
 		// The caller starts each try, so the library must start none of its own.
 		factory.setAutomaticRecoveryEnabled(false);
 		factory.setConnectionTimeout((int) LONGEST_CONNECT.toMillis());
+		factory.setChannelRpcTimeout((int) LONGEST_ANSWER.toMillis());
 		if (values.tls()) {
 			factory.useSslProtocol(TlsContext.of(values.caCertificates()));
 			// Without this check, each certificate of the CA passes for each host, so it must not hang on a default.
@@ -142,7 +195,6 @@ public final class AmqpConnection implements AutoCloseable {
 		return factory;
 	}
 
-	/// The broker refuses a virtual host or a permission when it closes the connection with 1 of these codes.
 	private static AmqpConnectionState causeOf(Exception failure) {
 		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
 			if (cause instanceof CertificateException) {
@@ -150,10 +202,18 @@ public final class AmqpConnection implements AutoCloseable {
 			}
 		}
 		boolean refused = failure instanceof AuthenticationFailureException
-				|| failure.getCause() instanceof ShutdownSignalException shutdown
-						&& shutdown.getReason() instanceof AMQP.Connection.Close close
-						&& (close.getReplyCode() == AMQP.ACCESS_REFUSED || close.getReplyCode() == AMQP.NOT_ALLOWED);
+				|| failure.getCause() instanceof ShutdownSignalException shutdown && isRefusal(shutdown.getReason());
 		return refused ? LOGIN_REFUSED : NOT_REACHABLE;
+	}
+
+	/// The broker refuses a virtual host or a permission when it closes the connection or the channel with 1 of these codes.
+	private static boolean isRefusal(@Nullable Method reason) {
+		int code = switch (reason) {
+			case AMQP.Connection.Close close -> close.getReplyCode();
+			case AMQP.Channel.Close close -> close.getReplyCode();
+			case null, default -> 0;
+		};
+		return code == AMQP.ACCESS_REFUSED || code == AMQP.NOT_ALLOWED;
 	}
 
 	/// A provider, because the library would keep a password that it gets as a text as long as the connection lives.

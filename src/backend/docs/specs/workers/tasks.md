@@ -15,19 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WKR-06.1, WKR-06.2 and WKR-07 for the worker. **Status:** done
 
 ## Task 4: feat(worker): send a signed heartbeat
-- **Criteria:** WKR-09.2 for the worker. Task 5 has the tests of the list.
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the names on the broker, the messages, the keys of a worker, the files in the data directory), Test strategy (the key file), decision 5; architecture: 3.2, 3.3, 6.2, 6.5, 6.9, decisions 77, 79
-- **Function:** A worker makes its key pairs at its first start and sends its heartbeat to RabbitMQ. Its application log shows the worker ID.
-- **Tests:** `HeartbeatMessageTest`, `WorkerKeysTest`, `WorkerKeyFileTest`, `HeartbeatNumberTest`, `HeartbeatSenderTest` (unit); `WorkerHeartbeatTest` (full application)
-- **Hand test:**
-  1. In the management page of RabbitMQ, bind a test queue to `opencelium.heartbeats`.
-  2. Start the worker, and read 2 messages of the test queue.
-  3. Start the worker again, and read 1 message.
-  4. Read the permissions of `worker.keys`.
-  5. The messages have the same public keys, a higher number and no private key. Only the owner can read the file.
-- **Size:** approximately 400 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WKR-09.2 for the worker. **Status:** done
 
 ## Task 5: feat(core): list the new workers
 - **Criteria:** WKR-01 without the add, WKR-09
