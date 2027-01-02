@@ -16,6 +16,7 @@ import io.opencelium.startup.setup.files.YmlRenderer;
 import io.opencelium.startup.setup.prompt.Prompter;
 import io.opencelium.startup.setup.values.Answer;
 import io.opencelium.startup.setup.values.SetupNames;
+import io.opencelium.startup.setup.values.SpringPlaceholders;
 
 public final class SummaryStep<A extends SetupAnswers> implements SetupStep<A> {
 
@@ -68,9 +69,11 @@ public final class SummaryStep<A extends SetupAnswers> implements SetupStep<A> {
 		answers.forEach(answer -> answer.envName()
 				.ifPresent(name -> setup.putEnvironment(name, answer.text().orElseThrow())));
 		setup.filePlan().add(PlannedFile.groupReadable(locations.ymlFile(), YmlRenderer.render(names, answers)));
+		// A later start resolves the placeholders in the value of an entry too.
+		var entries = new LinkedHashMap<String, String>();
+		setup.environment().forEach((name, value) -> entries.put(name, SpringPlaceholders.escaped(value)));
 		// Also without an entry: an entry of an old file would apply at a later start without the variable.
-		setup.filePlan().add(PlannedFile.ownerOnly(locations.envFile(),
-				EnvRenderer.render(names, setup.environment())));
+		setup.filePlan().add(PlannedFile.ownerOnly(locations.envFile(), EnvRenderer.render(names, entries)));
 	}
 
 	private static List<String> laterStart(List<String> keep, List<String> placeholders) {

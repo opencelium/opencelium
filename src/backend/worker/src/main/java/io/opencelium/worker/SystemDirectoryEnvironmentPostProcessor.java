@@ -12,8 +12,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
 import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
+import io.opencelium.worker.config.BootstrapProperties;
 
-/// The system directory of the worker is not the one of core: on 1 host, a worker must not read the files of core.
 final class SystemDirectoryEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
 	private final String osName;
@@ -23,7 +23,7 @@ final class SystemDirectoryEnvironmentPostProcessor implements EnvironmentPostPr
 	private final Path systemDirectory;
 
 	public SystemDirectoryEnvironmentPostProcessor() {
-		this(System.getProperty("os.name", ""), Path.of("").toAbsolutePath(), Path.of("/etc/opencelium-worker"));
+		this(System.getProperty("os.name", ""), Path.of("").toAbsolutePath(), BootstrapProperties.SYSTEM_DIRECTORY);
 	}
 
 	SystemDirectoryEnvironmentPostProcessor(String osName, Path workingDir, Path systemDirectory) {

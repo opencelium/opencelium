@@ -1,13 +1,11 @@
 package io.opencelium.worker;
 
 import java.io.UncheckedIOException;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -27,6 +25,12 @@ import io.opencelium.execution.transport.amqp.AmqpConnectionValues;
 import io.opencelium.startup.BootstrapPropertyException;
 import io.opencelium.startup.DataDirDefaults;
 import io.opencelium.startup.DataDirectory;
+import io.opencelium.worker.config.BootstrapProperties;
+
+import static io.opencelium.worker.config.BootstrapProperties.NAME;
+import static io.opencelium.worker.config.BootstrapProperties.PORT;
+import static io.opencelium.worker.config.BootstrapProperties.TLS;
+import static io.opencelium.worker.config.BootstrapProperties.VIRTUAL_HOST;
 
 final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 
@@ -37,7 +41,7 @@ final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 	private final Supplier<String> hostName;
 
 	public WorkerDefaults(DeferredLogFactory logFactory) {
-		this(logFactory, dataDirDefaultsOfThisHost(), WorkerDefaults::hostNameOfJava);
+		this(logFactory, dataDirDefaultsOfThisHost(), BootstrapProperties::hostName);
 	}
 
 	WorkerDefaults(DeferredLogFactory logFactory, DataDirDefaults dataDirDefaults, Supplier<String> hostName) {
@@ -50,22 +54,21 @@ final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 	public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
 		Binder binder = Binder.get(environment);
 		Map<String, Object> defaults = new LinkedHashMap<>();
-		if (!isSet(binder, WorkerProperties.NAME)) {
-			defaults.put(WorkerProperties.NAME, nameOfThisHost());
+		if (!isSet(binder, NAME)) {
+			defaults.put(NAME, nameOfThisHost());
 		}
 		if (!isSet(binder, DataDirectory.PROPERTY)) {
 			defaults.put(DataDirectory.PROPERTY, dataDirDefaults.resolve().toString());
 		}
-		Optional<Boolean> tls = WorkerProperties.read(binder, WorkerProperties.TLS, Boolean.class);
+		Optional<Boolean> tls = BootstrapProperties.read(binder, TLS, Boolean.class);
 		if (tls.isEmpty()) {
-			defaults.put(WorkerProperties.TLS, AmqpConnectionValues.DEFAULT_TLS);
+			defaults.put(TLS, AmqpConnectionValues.DEFAULT_TLS);
 		}
-		if (!isSet(binder, WorkerProperties.PORT)) {
-			defaults.put(WorkerProperties.PORT,
-					AmqpConnectionValues.defaultPort(tls.orElse(AmqpConnectionValues.DEFAULT_TLS)));
+		if (!isSet(binder, PORT)) {
+			defaults.put(PORT, AmqpConnectionValues.defaultPort(tls.orElse(AmqpConnectionValues.DEFAULT_TLS)));
 		}
-		if (!isSet(binder, WorkerProperties.VIRTUAL_HOST)) {
-			defaults.put(WorkerProperties.VIRTUAL_HOST, AmqpConnectionValues.DEFAULT_VIRTUAL_HOST);
+		if (!isSet(binder, VIRTUAL_HOST)) {
+			defaults.put(VIRTUAL_HOST, AmqpConnectionValues.DEFAULT_VIRTUAL_HOST);
 		}
 		environment.getPropertySources().addLast(new MapPropertySource("openceliumDefaults", defaults));
 		defaults.forEach((name, value) -> log.info(name + " = " + value + " (default)"));
@@ -83,7 +86,7 @@ final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 	}
 
 	static DataDirDefaults dataDirDefaultsOfThisHost() {
-		return DataDirDefaults.forThisHost(Path.of("/var/lib/opencelium-worker"));
+		return DataDirDefaults.forThisHost(BootstrapProperties.LINUX_DATA_DIRECTORY);
 	}
 
 	private String nameOfThisHost() {
@@ -91,17 +94,8 @@ final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 			return hostName.get();
 		}
 		catch (UncheckedIOException ex) {
-			throw new BootstrapPropertyException(WorkerProperties.NAME,
+			throw new BootstrapPropertyException(NAME,
 					"Java finds no host name: " + ex.getCause().getMessage(), ex);
-		}
-	}
-
-	private static String hostNameOfJava() {
-		try {
-			return InetAddress.getLocalHost().getHostName();
-		}
-		catch (UnknownHostException ex) {
-			throw new UncheckedIOException(ex);
 		}
 	}
 
@@ -114,6 +108,8 @@ final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 			.stream()
 			.filter(EnumerablePropertySource.class::isInstance)
 			.flatMap(source -> Arrays.stream(((EnumerablePropertySource<?>) source).getPropertyNames()))
+			// Spring Boot reads a yml file without a value, `{}`, as a property without a name.
+			.filter(Objects::nonNull)
 			.filter(name -> name.toLowerCase(Locale.ROOT).replace('_', '.').startsWith("spring.rabbitmq."))
 			.filter(name -> !read.contains(withoutSeparators(name)))
 			.distinct()

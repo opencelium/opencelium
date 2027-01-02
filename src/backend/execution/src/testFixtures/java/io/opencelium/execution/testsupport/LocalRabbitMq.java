@@ -83,16 +83,29 @@ public final class LocalRabbitMq implements AutoCloseable {
 	}
 
 	public BrokerUser newUser() {
-		BrokerUser user = newUserWithoutPermission();
+		return newUser(newPassword());
+	}
+
+	public BrokerUser newUser(String password) {
+		BrokerUser user = newUserWithoutPermission(password);
 		send("PUT", permissionsOf(user), PERMISSIONS_OF_OPENCELIUM);
 		return user;
 	}
 
 	public BrokerUser newUserWithoutPermission() {
-		BrokerUser user = new BrokerUser(nameFor("user"), "Pw-" + UUID.randomUUID());
-		send("PUT", "/users/" + user.name(), "{\"password\": \"" + user.password() + "\", \"tags\": \"\"}");
+		return newUserWithoutPermission(newPassword());
+	}
+
+	private BrokerUser newUserWithoutPermission(String password) {
+		BrokerUser user = new BrokerUser(nameFor("user"), password);
+		send("PUT", "/users/" + user.name(),
+				JSON.createObjectNode().put("password", password).put("tags", "").toString());
 		users.add(user);
 		return user;
+	}
+
+	private static String newPassword() {
+		return "Pw-" + UUID.randomUUID();
 	}
 
 	/// Takes 1 permission of OpenCelium away: `configure`, `write` or `read`. The broker closes the connections of the user.

@@ -46,7 +46,7 @@ public class SetupAnswers {
 	}
 
 	protected final void add(String label, String shown, SetupProperty property, String text) {
-		add(values.environment().variableOf(property.name())
+		add(values.environment().variableOf(property)
 				.map(variable -> Answer.fromEnvironment(label, shown, property, List.of(variable)))
 				.orElseGet(() -> Answer.given(label, shown, property, text)));
 	}

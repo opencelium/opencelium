@@ -14,7 +14,8 @@ The module `startup` holds the part of the setup wizard that core and a worker s
 | `execution.transport.amqp` | The test of a broker login |
 | `core.setup` | The steps and the values of core, the MongoDB menu, the rules of the master key, and the first admin |
 | `worker.setup` (new) | The steps and the values of a worker, and the service file |
-| `worker` | The start of the jar through the launcher, and 1 check for each property |
+| `worker.config` (new) | 1 check for each property of a worker, and the names and the defaults of the properties. `worker` and `worker.setup` use it. |
+| `worker` | The start of the jar through the launcher |
 | `worker/docker` (a directory) | The example for Docker Compose |
 
 `startup` uses Spring Boot and SnakeYAML, which the 2 jars already have. `execution` uses no class of Spring Boot after the move.

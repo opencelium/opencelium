@@ -29,6 +29,15 @@ public interface SetupApplication<A extends SetupAnswers> {
 	/// Stops the setup before the first step when the environment has a value that the setup cannot install.
 	void checkEnvironment(EnvironmentSnapshot environment);
 
+	/// Each system user of the host can read an argument. Without the entries, the start reads them from the env file.
+	default boolean givesEnvEntriesAsArguments() {
+		return true;
+	}
+
+	/// Runs when the files are written, before the start.
+	default void beforeStart(A answers, Prompter prompter) {
+	}
+
 	void afterStart(A answers, Prompter prompter);
 
 }

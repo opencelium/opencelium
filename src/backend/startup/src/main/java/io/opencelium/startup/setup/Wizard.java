@@ -81,6 +81,7 @@ public final class Wizard<A extends SetupAnswers> {
 		}
 		prompter.print("");
 		prompter.success("Configuration written to " + plan.files().getFirst().path().getParent());
+		application.beforeStart(answers, prompter);
 		prompter.progress("Starting " + application.names().product() + "...");
 		prompter.print("");
 		// This process does not have the entries of the new env file in its environment.

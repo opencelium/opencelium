@@ -32,6 +32,7 @@ import org.springframework.web.context.WebApplicationContext;
 import io.opencelium.startup.BootstrapPropertyException;
 import io.opencelium.startup.EnvFileException;
 import io.opencelium.worker.testsupport.WithoutABroker;
+import io.opencelium.worker.testsupport.WorkerSetupRun;
 import io.opencelium.worker.testsupport.WorkerStartup;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +52,17 @@ class WorkerStartTest {
 	@Test
 	void startStopsAndNamesThePropertyWhenNoBrokerHostIsSet(CapturedOutput output) {
 		assertStopsAndNames("spring.rabbitmq.host", output, () -> WorkerStartup.run(Map.of(), dataDir()).close());
+	}
+
+	@Test
+	void startStopsAndNamesTheBrokerHostWithoutAQuestionWhenTheLauncherHasNoTerminalAndNoConfiguration(
+			CapturedOutput output) {
+		WorkerSetupRun jar = new WorkerSetupRun(tmp).withoutATerminal();
+
+		assertStopsAndNames("spring.rabbitmq.host", output,
+				() -> jar.launch(arguments -> WorkerStartup.run(Map.of(), dataDir(), arguments).close()));
+
+		assertThat(jar.screen()).isEmpty();
 	}
 
 	@ParameterizedTest
@@ -129,6 +141,16 @@ class WorkerStartTest {
 			assertThat(worker.getEnvironment().getProperty("opencelium.worker.name")).isEqualTo("worker-7");
 		}
 		assertThat(output).contains("spring.rabbitmq.virtual-host = / (default)").doesNotContain("opencelium.worker.name = ");
+	}
+
+	/// The setup writes such a file when the environment gives each value. Spring Boot reads it as a property without a name.
+	@Test
+	void startReadsTheEnvironmentWhenTheYmlFileHasNoValue() throws IOException {
+		Path configuration = configuration("# Written by the setup\n{}\n", "# no entry\n");
+
+		try (var worker = start(Map.of("OPENCELIUM_WORKER_NAME", "worker-7"), locationOf(configuration))) {
+			assertThat(worker.getEnvironment().getProperty("opencelium.worker.name")).isEqualTo("worker-7");
+		}
 	}
 
 	@Test

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -24,10 +25,12 @@ import org.springframework.mock.env.MockEnvironment;
 import io.opencelium.execution.testsupport.fixture.TestCa;
 import io.opencelium.execution.transport.amqp.AmqpConnectionValues;
 import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.worker.config.BootstrapProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 class WorkerPropertiesTest {
 
@@ -40,6 +43,8 @@ class WorkerPropertiesTest {
 	private static final String PORT = "spring.rabbitmq.port";
 
 	private static final String PASSWORD = "spring.rabbitmq.password";
+
+	private static final String TLS = "spring.rabbitmq.ssl.enabled";
 
 	@TempDir
 	Path directory;
@@ -215,6 +220,27 @@ class WorkerPropertiesTest {
 						action -> assertThat(action).contains("opencelium.env").doesNotContain("application.yml")));
 	}
 
+	/// Each other text can be a password, so the error shows nothing of it, also not the name between the braces.
+	@Test
+	void fromNamesTheVariableWhenThePasswordIsOnlyItsPlaceholderAndShowsNoOtherText() {
+		String start = "Pw-" + UUID.randomUUID();
+		String end = "x" + UUID.randomUUID();
+		String password = start + "${" + end + "}";
+
+		yml.put(PASSWORD, password);
+		assertThat(errorOfTheStart()).doesNotContain(start).doesNotContain(end);
+
+		yml.put(PASSWORD, "${" + end + "}");
+		assertThat(errorOfTheStart()).doesNotContain(end);
+
+		yml.put(PASSWORD, "${OC_BROKER_PASSWORD}");
+		environmentVariables.put("OC_BROKER_PASSWORD", password);
+		assertThat(errorOfTheStart()).doesNotContain(start).doesNotContain(end);
+
+		environmentVariables.remove("OC_BROKER_PASSWORD");
+		assertThat(errorOfTheStart()).contains("OC_BROKER_PASSWORD");
+	}
+
 	@Test
 	void passwordKeepsThePlaceholderAsTextWhenItIsEscaped() {
 		yml.put(PASSWORD, "pa\\${x}ss");
@@ -233,9 +259,45 @@ class WorkerPropertiesTest {
 		assertThatThrownBy(this::properties).satisfies(failure -> assertThat(messagesOf(failure)).doesNotContain(key));
 	}
 
+	static Stream<Arguments> badTextsWithTheErrorOfTheStart() {
+		String badName = "opencelium.worker.name must have 1 to 255 characters without a control character or an invisible"
+				+ " character. It can have normal spaces, but not at its start or end.";
+		String badHost = "spring.rabbitmq.host is not a host name or an IP address.";
+		String badPort = "spring.rabbitmq.port is not a number from 1 to 65535.";
+		return Stream.of(check(NAME, BootstrapProperties::name, "worker-1\u200b", badName),
+				check(NAME, BootstrapProperties::name, "n".repeat(256), badName),
+				check(HOST, BootstrapProperties::host, "rabbit internal", badHost),
+				check(HOST, BootstrapProperties::host, "amqps://rabbit.internal", badHost),
+				check(PORT, BootstrapProperties::port, "0", badPort), check(PORT, BootstrapProperties::port, "65536", badPort),
+				check(PORT, BootstrapProperties::port, "amqps", "spring.rabbitmq.port does not have a valid value."),
+				check(TLS, BootstrapProperties::tls, "flase", "spring.rabbitmq.ssl.enabled does not have a valid value."));
+	}
+
+	/// The setup calls the check of 1 text, and the start reads all properties.
+	@ParameterizedTest(name = "[{index}] {0}")
+	@MethodSource("badTextsWithTheErrorOfTheStart")
+	void checkOfATextGivesTheErrorOfTheStartWhenTheTextIsBad(String property, Function<String, Object> check, String text,
+			String error) {
+		yml.put(property, text);
+
+		assertThatThrownBy(this::properties).isInstanceOf(BootstrapPropertyException.class).hasMessage(error);
+		assertThatThrownBy(() -> check.apply(text)).isInstanceOfSatisfying(BootstrapPropertyException.class,
+				failure -> assertThat(failure.propertyName()).isEqualTo(property)).hasMessage(error);
+	}
+
+	private static Arguments check(String property, Function<String, Object> check, String text, Object result) {
+		return Arguments.of(property, check, text, result);
+	}
+
 	private void assertRefused(String property) {
 		assertThatThrownBy(this::properties).isInstanceOfSatisfying(BootstrapPropertyException.class,
 				failure -> assertThat(failure.propertyName()).isEqualTo(property));
+	}
+
+	private String errorOfTheStart() {
+		BootstrapPropertyException failure = catchThrowableOfType(BootstrapPropertyException.class, this::properties);
+		assertThat(failure).as("the failure of the start").isNotNull();
+		return messagesOf(failure) + failure.action().orElse("");
 	}
 
 	private static String messagesOf(Throwable failure) {

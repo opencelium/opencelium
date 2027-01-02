@@ -1,14 +1,18 @@
 package io.opencelium.startup.setup.values;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.startup.setup.exit.SetupFailedException;
 import io.opencelium.startup.testsupport.fixture.ValueSources;
@@ -90,6 +94,36 @@ class SetupFileTest {
 
 		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> load(file))
 				.withMessage("The setup file " + file + " cannot be read: found duplicate key port (line 2)");
+	}
+
+	/// YAML gives a meaning to the first character. A user can put a password into the file by mistake.
+	@ParameterizedTest
+	@ValueSource(strings = { "*%s", "!%s x", "!a!%s x", "\"\\U%s\"", "%%%s", "[%s" })
+	void loadNamesOnlyTheLineWhenTheYamlOfAValueIsNotCorrect(String form) throws IOException {
+		String password = "Pw" + UUID.randomUUID();
+		Path file = write("port: 9090\npassword: " + form.formatted(password) + "\n");
+
+		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> load(file))
+				.withMessageStartingWith("The setup file " + file + " cannot be read: its YAML is not correct (line ")
+				.withMessageNotContaining(password.substring(0, 4));
+	}
+
+	/// For a number tag, the library throws an error without a line, which quotes the text.
+	@Test
+	void loadDoesNotQuoteTheValueWhenItsTagIsANumber() throws IOException {
+		String password = "Pw" + UUID.randomUUID();
+		Path file = write("password: !!int " + password + "\n");
+
+		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> load(file))
+				.withMessage("The setup file " + file + " cannot be read: its YAML is not correct");
+	}
+
+	@Test
+	void loadNamesTheEncodingWhenTheFileIsNotUtf8() throws IOException {
+		Path file = Files.write(tmp.resolve("latin-1.yml"), "data-dir: M\u00fcnchen\n".getBytes(StandardCharsets.ISO_8859_1));
+
+		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> load(file))
+				.withMessageContaining("MalformedInputException");
 	}
 
 	@Test

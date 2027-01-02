@@ -1,6 +1,8 @@
-# A worker needs spring.rabbitmq.host. Put your values in an application.yml in ./config/, in ./ or in
-# /etc/opencelium-worker/, and the broker password in opencelium.env in the same directory. Only the system user of the
-# worker may read opencelium.env (chmod 600).
+# A worker needs spring.rabbitmq.host. The setup wizard asks the values and writes them into ./config/: a start in a
+# terminal without a configuration opens it, and `java -jar oc-worker.jar setup` starts it at any time.
+# By hand, put your values in an application.yml in ./config/, in ./ or in /etc/opencelium-worker/, and the broker
+# password in opencelium.env in the same directory. Only the system user of the worker may read opencelium.env
+# (chmod 600).
 
 spring:
   application:

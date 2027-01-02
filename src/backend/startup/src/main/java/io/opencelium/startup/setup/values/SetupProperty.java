@@ -13,7 +13,10 @@ public record SetupProperty(String name, Form form, Optional<String> secretVaria
 
 		NUMBER,
 
-		PATH
+		PATH,
+
+		/// A yes/no question, which gives `true` or `false`.
+		FLAG
 
 	}
 
@@ -33,6 +36,10 @@ public record SetupProperty(String name, Form form, Optional<String> secretVaria
 
 	public static SetupProperty path(String name) {
 		return new SetupProperty(name, Form.PATH, Optional.empty());
+	}
+
+	public static SetupProperty flag(String name) {
+		return new SetupProperty(name, Form.FLAG, Optional.empty());
 	}
 
 	public static SetupProperty secret(String name, String variable) {

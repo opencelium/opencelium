@@ -190,7 +190,7 @@ public final class SetupLauncher<A extends SetupAnswers> {
 				new EnvironmentSnapshot(environment));
 		var prompter = new ConsolePrompter(console);
 		var wizard = new Wizard<>(application, prompter, source,
-				entries -> boot.accept(withEntries(decision.springArguments(), entries)));
+				entries -> boot.accept(startArguments(decision.springArguments(), entries)));
 		application.quietLoggers().forEach(SetupLauncher::quiet);
 		Thread cancelHook = new Thread(() -> {
 			if (!wizard.hasWritten()) {
@@ -242,9 +242,11 @@ public final class SetupLauncher<A extends SetupAnswers> {
 	 * As arguments, the entries win over a variable of the same name that the shell still has from an earlier
 	 * installation.
 	 */
-	private static String[] withEntries(List<String> springArguments, SequencedMap<String, String> entries) {
+	private String[] startArguments(List<String> springArguments, SequencedMap<String, String> entries) {
 		List<String> arguments = new ArrayList<>(springArguments);
-		entries.forEach((name, value) -> arguments.add("--" + name + "=" + value));
+		if (application.givesEnvEntriesAsArguments()) {
+			entries.forEach((name, value) -> arguments.add("--" + name + "=" + value));
+		}
 		return arguments.toArray(String[]::new);
 	}
 

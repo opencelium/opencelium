@@ -36,8 +36,11 @@ public record Answer(String label, String row, List<String> variables, Optional<
 		if (property.flatMap(SetupProperty::secretVariable).isPresent()) {
 			return envName().or(this::placeholderVariable).map(variable -> "${" + variable + "}");
 		}
-		return text.map(value -> property.orElseThrow().form() == SetupProperty.Form.NUMBER ? Integer.valueOf(value)
-				: value);
+		return text.map(value -> switch (property.orElseThrow().form()) {
+			case NUMBER -> Integer.valueOf(value);
+			case FLAG -> Boolean.valueOf(value);
+			case TEXT, PATH -> SpringPlaceholders.escaped(value);
+		});
 	}
 
 	public Optional<String> envName() {
