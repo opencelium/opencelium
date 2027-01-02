@@ -138,9 +138,10 @@ With "in this terminal", the wizard starts the supervisor after it wrote the fil
 - The upgrade of a worker.
 - A service file for core.
 - The cloud mode.
+- Another connection between core and a worker than RabbitMQ.
 
 ## Decisions that apply
-Decisions 4, 9, 13, 26, 74, 77, 86 and 88.
+Decisions 4, 9, 13, 26, 74, 77, 86, 88 and 90.
 
 The feature changes a clause of decision 26: a variable that only the setup reads goes into the env file.
 

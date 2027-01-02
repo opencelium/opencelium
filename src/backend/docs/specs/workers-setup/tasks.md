@@ -7,22 +7,22 @@ When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(worker): set up a worker with a wizard in the terminal
 - **Criteria:** WKS-01, WKS-02, WKS-04 without the test queue, WKS-06. The tests of WKR-01 show the worker list.
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the start of the jar, the contracts, the setup file, the files in `config`, the bootstrap properties), Test strategy, Risks, decisions 1, 2, 4; setup-wizard spec: the input rules, the screens, the values from the environment; architecture: 3.3, 3.5, 6.4, 6.8, decisions 13, 26
+- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the start of the jar, the contracts, the setup file, the files in `config`, the bootstrap properties), Test strategy, Risks, decisions 2, 4, 6, 7; setup-wizard spec: the input rules, the screens, the values from the environment; architecture: 3.5, 3.6, 6.4, 6.8, decisions 13, 26, 90
 - **Function:** The wizard asks the values of a worker, writes the yml file and the env file, and starts the worker. Until task 2, it does not test RabbitMQ. Until task 3, it does not examine to whom a directory belongs. Until task 4, it has no question on the largest heap and on the service.
-- **Tests:** `WorkerLauncherTest`, `WorkerStepTest`, `RabbitMqStepTest`, `WorkerSummaryStepTest`, `WorkerYmlTest`, `WorkerPropertiesTest` (unit); `WorkerSetupTest`, `WorkerStartTest` (full application)
+- **Tests:** `WorkerLauncherTest`, `WorkerValuesTest`, `WorkerPropertiesTest` (unit); `WorkerSetupTest`, `WorkerStartTest` (full application)
 - **Hand test:**
   1. In an empty directory, start `java -jar oc-worker.jar` in a terminal. Type the values of a RabbitMQ.
   2. Read the application log.
   3. Read the files in `config` and their permissions.
   4. Stop the worker, and start the jar again.
   5. The worker connects each time, and start 2 asks nothing. Only `opencelium.env` holds the broker password.
-- **Size:** approximately 500 lines. The questions, the files and the start are the steps of 1 run, so a split leaves a wizard without a result.
-- **Depends on:** task 4 of `workers`, and a `refactor` PR outside this list that moves the shared part of the wizard to `execution.host.setup`
+- **Size:** approximately 350 lines
+- **Depends on:** task 4 of `workers`, and the 2 `refactor` PRs outside this list (plan, Modules and packages, the order)
 - **Status:** open
 
 ## Task 2: feat(worker): test RabbitMQ in the setup wizard
 - **Criteria:** WKS-04.1, WKS-05, WKS-06.2 for the test
-- **Read:** plan: Interfaces and contracts (the contracts, the names on the broker), Test strategy, Risks, decision 3; workers spec: the state of the broker connection, TLS; architecture: 3.3, 6.8, 6.9, decision 86
+- **Read:** plan: Interfaces and contracts (the contracts, the names on the broker), Test strategy, decisions 3, 7; workers spec: the state of the broker connection, TLS; architecture: 3.3, 3.6, 6.8, 6.9, decision 86
 - **Function:** The wizard tests the values of RabbitMQ and names the cause of a failure. The user then types the values again, continues or cancels.
 - **Tests:** `BrokerLoginCheckTest`, `RabbitMqStepTest` (unit); `WorkerSetupTest` (full application)
 - **Hand test:**
@@ -36,17 +36,17 @@ When a task is done, its PR replaces the task with its done stub.
 - **Status:** open
 
 ## Task 3: feat(worker): set up the next workers from a setup file
-- **Criteria:** WKS-03, WKS-06.2 for `OC_SETUP_BROKER_PASSWORD`, WKS-08
-- **Read:** plan: Modules and packages, Interfaces and contracts (the contracts, the marks of a directory, the setup file), Test strategy, decision 5; setup-wizard spec: the non-interactive install; architecture: 3.3, 6.4, decisions 9, 26
+- **Criteria:** WKS-03, WKS-06.2 for `OC_SETUP_BROKER_PASSWORD` and `worker-setup.yml`, WKS-08
+- **Read:** plan: Modules and packages, Interfaces and contracts (the contracts, the marks of a directory, the setup file), Test strategy, decision 5; setup-wizard spec: the non-interactive install; architecture: 3.6, 6.4, decisions 9, 26
 - **Function:** The wizard writes `worker-setup.yml`, and a run with this file asks only for the worker name and the broker password. The wizard also tells if a directory belongs to core or to another worker.
-- **Tests:** `DirectoryMarksTest`, `WorkerStepTest`, `WorkerSetupFileTest`, `WorkerLauncherTest` (unit); `WorkerSetupTest`, `WorkerDataDirectoryTest`, `CoreDataDirectoryTest` (full application)
+- **Tests:** `DirectoryMarksTest`, `WorkerValuesTest`, `WorkerSetupFileTest`, `WorkerLauncherTest` (unit); `WorkerSetupTest`, `WorkerDataDirectoryTest`, `CoreDataDirectoryTest` (full application)
 - **Hand test:**
-  1. Copy `worker-setup.yml` of task 1 into an empty directory. Set `OC_SETUP_BROKER_PASSWORD`, and run the setup with `--batch`.
+  1. Set up worker 1. Copy its `worker-setup.yml` into an empty directory. Set `OC_SETUP_BROKER_PASSWORD`, and run the setup with `--batch`.
   2. Run the same command again.
   3. In a third directory, start the wizard. Type the data directory of worker 1, and then the one of core.
   4. Run `setup --template`.
   5. Run 1 asks nothing. Run 2 stops with exit code 1. The wizard names worker 1, and it refuses the directory of core.
-- **Size:** approximately 300 lines
+- **Size:** approximately 250 lines
 - **Depends on:** task 2
 - **Status:** open
 
@@ -54,7 +54,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WKS-07
 - **Read:** plan: Modules and packages (the order), Interfaces and contracts (the start of the jar, the files in `config`, the service file, the bootstrap properties), Test strategy, Risks; workers-control spec: the stop, the end of the supervisor, the memory; architecture: 3.5, 6.4, decision 88
 - **Function:** On Linux with systemd, the wizard writes a service file and shows the commands that install it. It also asks the largest heap of the worker process.
-- **Tests:** `ServiceFileTest`, `ServiceNameTest`, `StartStepTest`, `WorkerStepTest`, `WorkerYmlTest` (unit); `WorkerSetupTest` (full application)
+- **Tests:** `ServiceFileTest`, `ServiceNameTest`, `WorkerValuesTest` (unit); `WorkerSetupTest` (full application)
 - **Hand test:**
   1. On a Linux host with systemd, run the wizard and install the service with the shown commands. Add the worker.
   2. Start the host again, and read the worker list.

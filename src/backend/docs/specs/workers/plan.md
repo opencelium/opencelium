@@ -11,7 +11,7 @@
 | `execution.transport.amqp` (new) | The connection to RabbitMQ, its state, and the names of the exchanges and the queues |
 | `execution.secrets` | The 2 key pairs of a worker and their file, the signature of a heartbeat and its check, the TLS context |
 | `execution.heartbeat` (new) | The worker side: the heartbeat, its number, and the public key of core that the worker keeps |
-| `execution.host` (new) | The code that a host application needs before Spring: the env file, the data directory, the start errors |
+| `startup` (a module) | The code that core and a worker use before Spring: the env file, the data directory, the start errors |
 | `core.workers.broker` (new) | The `broker` settings, and the connection of core with their values |
 | `core.workers.list` (new) | The entries, the reader of the heartbeats, the add, the remove, the endpoints |
 | `core.settings` | A type for a certificate, the address of a secret setting, and 2 new reads |
@@ -34,8 +34,8 @@ In the monolith, `broker.host` has no value. Core then makes no connection, and 
    Held by: test WKR-06.2.
 5. **The number of a heartbeat.** Options: (a) the larger value of the clock in milliseconds and the last number plus 1. A file keeps the last number. (b) a counter in a file. (c) only the clock. Recommended: (a). With (b), a data directory from a backup gives old numbers, and core ignores the worker. With (c), a clock that goes back has the same effect.
    Held by: a unit test for each of the 2 cases, and test WKR-09.1.
-6. **The code before Spring.** The worker needs the env file (decision 26), the data directory and the start errors of core. Options: (a) this code moves from `core.config` to `execution.host`. (b) the worker gets a copy. (c) it moves to `common`. Recommended: (a). The rules of decision 26 then exist 1 time, and `common` holds contracts only (architecture 3.2). `execution` gets the library `spring-boot`, which the 2 jars already have.
-   Held by: review, because a second copy is visible in the diff.
+6. **The code before Spring.** The worker needs the env file (decision 26), the data directory and the start errors of core. Options: (a) this code goes to the module `startup`. (b) the worker gets a copy. Recommended: (a). The rules of decision 26 then exist 1 time, and `execution` stays the engine (decision 90). Thus `execution.secrets` and `execution.heartbeat` get their path from the application and give their own errors.
+   Held by: build. `execution` does not depend on `startup`.
 7. **The RabbitMQ of the tests.** Options: (a) 1 Docker container that the developer starts with 1 command of CONTRIBUTING. (b) a Docker container that the library Testcontainers starts in each test process. (c) an installed RabbitMQ. Recommended: (a). Docker gives each developer the same version of the real product. With (b), each of the parallel test processes starts its own RabbitMQ. Each test class gets its own virtual host.
    Held by: the tests, which fail without RabbitMQ.
 8. **The remove of a worker.** What does core keep? Options: (a) nothing. (b) the keys and the last number. Recommended: (a). With (b), the collection only grows. The spec accepts the risk of (a).
