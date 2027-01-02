@@ -413,7 +413,7 @@ class OldTemplateConversionTest {
 	}
 
 	private static OldTemplateResult convert(ObjectNode file) {
-		return OldTemplateConverter.convert(ConvertedTemplate.bodyOf(file));
+		return OldTemplateConverter.convert(ConvertedTemplate.bodyOf(file), ConvertedTemplate.EACH_CODE_CORRECT);
 	}
 
 	private static List<Tuple> errorsOf(ObjectNode file) {

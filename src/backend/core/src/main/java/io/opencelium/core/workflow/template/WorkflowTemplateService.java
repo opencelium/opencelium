@@ -85,9 +85,10 @@ class WorkflowTemplateService implements SharedResource {
 
 	TemplateUploadResult upload(UserPrincipal sender, WorkflowBody body) {
 		if (OldTemplateConverter.isOldFile(body)) {
-			return switch (OldTemplateConverter.convert(body)) {
+			Optional<ScriptEngine> ofThisUpload = scriptEngine.<ScriptEngine>map(UploadScriptEngine::new);
+			return switch (OldTemplateConverter.convert(body, ofThisUpload)) {
 				case OldTemplateResult.Converted converted ->
-					keepFile(sender, converted.body(), converted.warnings());
+					keepFile(sender, converted.body(), converted.warnings(), ofThisUpload);
 				case OldTemplateResult.UnknownVersion _ -> new TemplateUploadResult.UnknownFormat();
 				case OldTemplateResult.InvalidOldTemplate invalid ->
 					new TemplateUploadResult.InvalidOldTemplate(invalid.index());
@@ -100,7 +101,7 @@ class WorkflowTemplateService implements SharedResource {
 		if (!TemplateFile.hasKnownFormat(body)) {
 			return new TemplateUploadResult.UnknownFormat();
 		}
-		return keepFile(sender, body, List.of());
+		return keepFile(sender, body, List.of(), scriptEngine);
 	}
 
 	/// Keeps nothing and needs no role: the sender can read the same values in the workflow.
@@ -231,16 +232,16 @@ class WorkflowTemplateService implements SharedResource {
 	}
 
 	private TemplateMakeResult keepFile(UserPrincipal sender, WorkflowBody body,
-			List<CheckResponse.Entry> conversionWarnings) {
-		return switch (examineFile(body)) {
+			List<CheckResponse.Entry> conversionWarnings, Optional<ScriptEngine> scripts) {
+		return switch (examineFile(body, scripts)) {
 			case TemplateRefusal refusal -> refusal;
 			case TemplateExamination.Passed passed ->
 				keep(sender, passed.file(), passed.globalVariables(), conversionWarnings);
 		};
 	}
 
-	private TemplateExamination examineFile(WorkflowBody body) {
-		CheckResult check = TemplateFileRules.examine(body, scriptEngine);
+	private TemplateExamination examineFile(WorkflowBody body, Optional<ScriptEngine> scripts) {
+		CheckResult check = TemplateFileRules.examine(body, scripts);
 		if (!check.errors().isEmpty()) {
 			return new TemplateRefusal.Invalid(check.toResponse());
 		}

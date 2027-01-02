@@ -84,10 +84,10 @@ final class ValueConversion {
 		};
 	}
 
-	/// The reference is a text of its own for each target: the LOOPs around the reader change it.
+	/// Each reference is a text of its own for each target: the LOOPs around the reader change it.
 	private @Nullable Object boundValueOf(FieldBindings.Target target) {
-		String copied = target.copied();
-		Object value = copied == null ? null : expressionOrTextOf(copied);
+		OldFieldBinding binding = target.binding();
+		Object value = binding == null ? null : binding.valueFor(this::expressionOrTextOf);
 		return value != null ? value : target.stopScript();
 	}
 

@@ -96,9 +96,11 @@ final class ContentConversion {
 		return nodes;
 	}
 
-	/// The old text of the converted condition of the IF node, for its stop script. Null for each other node.
-	@Nullable String oldConditionOf(String alias) {
-		return oldConditions.get(alias);
+	/// The old text of the converted condition of an IF node, or the old code of a converted script, for its stop
+	/// script. Null for each other value.
+	@Nullable String oldTextOf(String alias, @Nullable Object converted) {
+		String condition = oldConditions.get(alias);
+		return condition != null ? condition : bindings.oldCodeOf(converted);
 	}
 
 	/// 1 warning for each stop script and each removed part of the nodes that stay. The stop scripts come first, so

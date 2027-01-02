@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.legacy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -10,6 +11,7 @@ import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.script.ScriptEngine;
 
 public final class OldTemplateConverter {
 
@@ -28,7 +30,9 @@ public final class OldTemplateConverter {
 		return body.fields().containsKey(CONNECTION) && !body.fields().containsKey(TemplateFileRules.FORMAT);
 	}
 
-	public static OldTemplateResult convert(WorkflowBody body) {
+	/// `scriptEngine` examines the code of each script. Without one, each code counts as correct here, and the upload
+	/// refuses each script.
+	public static OldTemplateResult convert(WorkflowBody body, Optional<ScriptEngine> scriptEngine) {
 		Map<String, Object> old = body.fields();
 		if (!(old.get(VERSION) instanceof String version && SUPPORTED_VERSION.matcher(version).matches())) {
 			return new OldTemplateResult.UnknownVersion();
@@ -36,7 +40,7 @@ public final class OldTemplateConverter {
 		try {
 			Object connection = old.get(CONNECTION);
 			List<OldStep> steps = OldSteps.read(connection);
-			return templateFileOf(old, steps, FieldBindings.read(connection, steps));
+			return templateFileOf(old, steps, FieldBindings.read(connection, steps), scriptEngine);
 		}
 		catch (InvalidOldTemplateException refused) {
 			return new OldTemplateResult.InvalidOldTemplate(refused.index());
@@ -50,13 +54,13 @@ public final class OldTemplateConverter {
 	}
 
 	private static OldTemplateResult templateFileOf(Map<String, Object> old, List<OldStep> steps,
-			FieldBindings bindings) {
+			FieldBindings bindings, Optional<ScriptEngine> scriptEngine) {
 		ContentConversion content = new ContentConversion(bindings, new StepScopes(steps));
 		List<Object> order = content.orderOf(steps);
 		Map<String, Object> draft = new LinkedHashMap<>();
 		draft.put(WorkflowRules.NODES, content.nodes());
 		draft.put(WorkflowRules.ORDER, order);
-		RefusedParts.repair(draft, content);
+		RefusedParts.repair(draft, content, scriptEngine);
 		Map<String, Object> file = new LinkedHashMap<>();
 		file.put(TemplateFileRules.FORMAT, TemplateFileRules.KNOWN_FORMAT);
 		// A missing field stays missing, so that the rules of an upload name it.

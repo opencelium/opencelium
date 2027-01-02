@@ -6,13 +6,16 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.StopScriptPlace;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.execution.script.ScriptEngine;
 
 /// Puts a stop script at each part of the draft that a save refuses, so that the converter has no copy of a rule of a
 /// save. 1 object is for 1 draft.
@@ -32,19 +35,26 @@ final class RefusedParts {
 		this.content = content;
 	}
 
-	static void repair(Map<String, Object> draft, ContentConversion content) {
+	static void repair(Map<String, Object> draft, ContentConversion content, Optional<ScriptEngine> scriptEngine) {
 		RefusedParts parts = new RefusedParts(draft, content);
 		for (int examination = 1; examination < MAX_EXAMINATIONS; examination++) {
-			List<StopScriptPlace> places = TemplateDraftRules.examineWithEachCodeCorrect(draft)
-				.errors()
+			// 2 errors of 1 script have 1 place, and a second repair of it would lose the old code.
+			List<StopScriptPlace> places = examine(draft, scriptEngine).errors()
 				.stream()
-				.flatMap(error -> StopScriptPlace.of(draft, error.path()).stream())
+				.flatMap(error -> StopScriptPlace.of(draft, error.path(), StopScript::isStopScript).stream())
+				.distinct()
 				.toList();
 			if (places.isEmpty()) {
 				return;
 			}
 			parts.putStopScripts(places);
 		}
+	}
+
+	/// Without a script engine, no code has an error: a stop script is a script too, so it could repair nothing.
+	private static CheckResult examine(Map<String, Object> draft, Optional<ScriptEngine> scriptEngine) {
+		return scriptEngine.isPresent() ? TemplateDraftRules.examine(draft, scriptEngine)
+				: TemplateDraftRules.examineWithEachCodeCorrect(draft);
 	}
 
 	/// Changes the order 1 time for all places: an insert into a list for each place would take too long.
@@ -54,8 +64,7 @@ final class RefusedParts {
 		for (StopScriptPlace place : places) {
 			Map<String, Object> node = content.nodes().get(place.alias());
 			switch (place.kind()) {
-				case VALUE -> replace(node, place.steps(),
-						StopScript.field(CAUSE, content.oldConditionOf(place.alias())));
+				case VALUE -> replace(node, place);
 				case BEFORE_NODE -> {
 					stopBefore(place.alias(), scriptsBefore);
 					remove(node, place.steps());
@@ -99,17 +108,24 @@ final class RefusedParts {
 
 	/// The replaced value leaves the count of the size, so that a repaired part does not count 2 times.
 	@SuppressWarnings("unchecked") // Each object and each list around a place is of the converter, and it can change.
-	private void replace(Map<String, Object> node, List<String> steps, Object script) {
-		String last = steps.getLast();
-		Object parent = parentOf(node, steps);
+	private void replace(Map<String, Object> node, StopScriptPlace place) {
+		String last = place.steps().getLast();
+		Object parent = parentOf(node, place.steps());
 		if (parent instanceof Map<?, ?> object && object.containsKey(last)) {
+			Object script = stopScriptFor(place.alias(), object.get(last));
 			content.size().remove(((Map<String, Object>) object).put(last, script));
 			content.size().add(script);
 		}
 		else if (parent instanceof List<?> list) {
-			content.size().remove(((List<Object>) list).set(Integer.parseInt(last), script));
+			int i = Integer.parseInt(last);
+			Object script = stopScriptFor(place.alias(), list.get(i));
+			content.size().remove(((List<Object>) list).set(i, script));
 			content.size().add(script);
 		}
+	}
+
+	private Object stopScriptFor(String alias, @Nullable Object refused) {
+		return StopScript.field(CAUSE, content.oldTextOf(alias, refused));
 	}
 
 	private void remove(Map<String, Object> node, List<String> steps) {

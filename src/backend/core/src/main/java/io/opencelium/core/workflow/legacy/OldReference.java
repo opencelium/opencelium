@@ -9,6 +9,7 @@ import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.PathQuotes;
 
 /// 1 reference in a text of an old template file, for example `#FFCFB5.(response).body.$.id`, `{{global.limit.max}}` or
@@ -29,6 +30,9 @@ record OldReference(Form form, int start, int end, String inner) {
 	private static final char BRACKET_CLOSE = ']';
 
 	private static final String PATH_PUNCTUATION = ".*" + OldPath.NAME_PUNCTUATION;
+
+	/// No path of a workflow needs a longer old reference, and its conversion for each target would need much time.
+	private static final int MAX_CHARACTERS_OF_A_SHORT_REFERENCE = 2 * InvokerPath.MAX_LENGTH;
 
 	/// In a condition, the old engine reads no reference without braces.
 	private static final Form[] IN_BRACES = { Form.WRAPPED_COLOR, Form.VARIABLE, Form.WEBHOOK };
@@ -99,6 +103,10 @@ record OldReference(Form form, int start, int end, String inner) {
 		}
 		OldReference first = references.next();
 		return first.start == 0 && first.end == text.length() && first.hasItsForm() ? Found.ALONE : Found.WITH_TEXT;
+	}
+
+	static boolean isOneShortReference(String text) {
+		return text.length() <= MAX_CHARACTERS_OF_A_SHORT_REFERENCE && foundIn(text) == Found.ALONE;
 	}
 
 	static List<String> textsIn(String text) {

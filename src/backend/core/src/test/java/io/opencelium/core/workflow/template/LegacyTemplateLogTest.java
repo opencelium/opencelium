@@ -207,6 +207,38 @@ class LegacyTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
 	}
 
+	@Test
+	void uploadShowsNoTextOfAScriptInTheLogWhenCoreConvertsItOrPutsAStopScriptInItsPlace(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		List<String> references = List.of("#FFCFB5.(response).body.$." + marker);
+		ObjectNode method = OldTemplateFiles.withFields(
+				OldTemplateFiles.method("1", "objects.make").put("color", "#9EC798"),
+				"{ \"title\": \"a\", \"kind\": \"b\", \"note\": \"c\" }");
+
+		MvcTestResult upload = upload(owner,
+				OldTemplateFiles.withFieldBindings(OldTemplateFiles.withSteps(theRead(), method),
+						OldTemplateFiles.fieldBindingFrom(references, "#9EC798", "body.$.title",
+								"RESULT_VAR = VAR_0 + '" + marker + "';"),
+						OldTemplateFiles.fieldBindingFrom(references, "#9EC798", "body.$.kind",
+								"RESULT_VAR = '" + marker + ";"),
+						OldTemplateFiles.withLanguage(OldTemplateFiles.fieldBindingFrom(references, "#9EC798",
+								"body.$.note", "RESULT_VAR = '" + marker + "'"), "python3")));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		String body = "$.draft.nodes.objects_make_1.request.body";
+		assertThat(upload).bodyJson().extractingPath(body + ".title.$oc_script")
+			.as("the converted script in the response")
+			.isEqualTo(Map.of("inputs", Map.of("VAR_0", "{#tickets_read_1.rs.body.$." + marker + "}"), "code",
+					"var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + '<marker>';\nreturn RESULT_VAR;"
+						.replace("<marker>", marker)));
+		for (String field : List.of(".kind", ".note")) {
+			assertThat(upload).bodyJson().extractingPath(body + field + ".$oc_script.code").asString()
+				.as("the stop script at %s", field)
+				.contains("// RESULT_VAR = '" + marker, "throw new Error('Not converted: ");
+		}
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
 	private static ObjectNode theRead() {
 		return OldTemplateFiles.method("0", "tickets.read").put("color", "#FFCFB5");
 	}

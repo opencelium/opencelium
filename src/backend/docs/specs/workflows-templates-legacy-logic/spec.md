@@ -79,14 +79,15 @@ The converted reference is correct only when the LOOP and the reference read the
 ```
 
 - The old code stands between a declaration of `RESULT_VAR` and its `return`. Thus code that never writes `RESULT_VAR` gives `null`.
-- Each line `//var VAR_0 = ...;` of `expertVar` gives 1 input. Without these lines, the sequence of `from` gives `VAR_0`, `VAR_1` and so on.
+- Each line `//var VAR_0 = ...;` of `expertVar` gives 1 input. When 2 lines have the same variable, the last one counts, as in the old engine. Without these lines, the sequence of `from` gives `VAR_0`, `VAR_1` and so on.
 - Only `ref("...")` changes in the old code. It becomes the name of a new input, for example `REF_0`.
 
 These scripts get a stop script:
 
-1. A script in another language than JavaScript.
+1. A script in another language than JavaScript, or without a language. A script that only copies a value becomes the reference in each language.
 2. Code that core refuses at a save, for example because of a syntax error.
-3. Code that changes a global variable with `set(...)`, that reads one as a function, or that has a `ref(...)` without a typed text.
+3. Code that changes a global variable with `set(...)`, or that reads one as a function, for example `VAR_1(VAR_0)`. Code that has a `ref(...)` in another form than `ref("...")`.
+4. A script whose `expertVar` has a line in another form than `//var VAR_0 = ...;` or `//var RESULT_VAR = ...;` (assumption).
 
 **Accepted risks.**
 

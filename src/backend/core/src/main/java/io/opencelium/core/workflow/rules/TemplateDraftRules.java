@@ -24,8 +24,8 @@ public final class TemplateDraftRules {
 		return withoutWarnings(findings, names);
 	}
 
-	/// For the converter of an old template file, which puts stop scripts into the draft until no error is left. Each
-	/// code counts as correct, so that only the examination of the upload waits for the script engine.
+	/// For the converter of an old template file in an installation without a script engine. Each code counts as
+	/// correct, and only the examination of the upload refuses the scripts.
 	public static CheckResult examineWithEachCodeCorrect(Map<String, ?> draft) {
 		return examine(draft, WorkflowRules.EACH_CODE_CORRECT);
 	}

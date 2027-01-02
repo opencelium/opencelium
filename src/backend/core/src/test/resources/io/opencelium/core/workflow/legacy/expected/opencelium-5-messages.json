@@ -57,7 +57,8 @@
               "number": "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].number}",
               "note": {
                 "$oc_script": {
-                  "code": "// var text = VAR_0;\n// RESULT_VAR = text.trim();\nthrow new Error('Not converted: a field binding. Replace this script.');"
+                  "inputs": { "VAR_0": "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].note}" },
+                  "code": "var RESULT_VAR = null;\nvar text = VAR_0;\nRESULT_VAR = text.trim();\nreturn RESULT_VAR;"
                 }
               },
               "kind": "server"
