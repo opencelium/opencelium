@@ -20,7 +20,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 | Point | Response, if not |
 |---|---|
 | The sender can start the workflow. | 401, 403 or 404 (workflows-run-start spec) |
-| With the choice `skip`, no run of the workflow waits or is open. A test run does not count (workflows-run-log spec). | 409 with `run-skipped` (assumption) |
+| With the choice `skip`, no run of the workflow waits or is open. A test run does not count (workflows-test-run spec). | 409 with `run-skipped` (assumption) |
 | The run queue has space. | 429 with `too-many-waiting` |
 
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
@@ -45,11 +45,11 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A free place gives a turn immediately, and through another core instance 5 seconds later or earlier (assumption).
 - In the cloud mode, each tenant also has a limit of open runs. When all places are in use, the next place goes to the tenant that waits longest for a turn (assumption).
 - The 2 limits of the run queue, the limit of a tenant and the second start apply to all core instances together. A run that still waits after its latest start time does not count.
-- A test run counts in each limit, because it uses the same memory.
+- A test run counts in each limit except the one of 1 workflow, because it uses the same memory (workflows-test-run spec).
 
 **The second start.** The workflows-settings spec gives the meaning of `parallel`, `wait` and `skip`. The default is `parallel` for each trigger, because a run of 10 minutes can start each 2 minutes.
 
-- With `wait`, a run gets its turn when its workflow has no open run, also with a broker connection (assumption). A test run does not count (workflows-run-log spec).
+- With `wait`, a run gets its turn when its workflow has no open run, also with a broker connection (assumption). A test run does not count (workflows-test-run spec).
 - With `skip`, only 1 run of the workflow waits or is open. After a change to `skip`, the runs that already wait follow `wait` (assumption).
 - In `appliedSettings`, `secondStart` is 1 value, because the default is the same for each trigger.
 

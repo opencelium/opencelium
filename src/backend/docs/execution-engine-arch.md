@@ -94,27 +94,27 @@ Core makes 1 job message with all data of a run and gives it to the engine 1 tim
 **Before a run**, core does these steps:
 
 1. It gets the trigger: a schedule, a webhook or an OpenCelium user. It writes the run record, and the run waits in the run queue until its turn. The start data of a webhook waits encrypted in the database of the tenant, and the turn deletes it.
-2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64). For a global variable in a value of a connector, it examines the access level of the connector owner ([connectors-variables spec](specs/connectors-variables/spec.md)). It also looks for stop scripts of an old template file, which must have a repair before a run ([workflows-templates-legacy-repair spec](specs/workflows-templates-legacy-repair/spec.md)).
-3. It gathers the data of the run, with the last saved version of the workflow.
+2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). For a test run, the tester is also the owner ([workflows-test-run spec](specs/workflows-test-run/spec.md)). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64). For a global variable in a value of a connector, it examines the access level of the connector owner ([connectors-variables spec](specs/connectors-variables/spec.md)). It also looks for stop scripts of an old template file, which must have a repair before a run ([workflows-templates-legacy-repair spec](specs/workflows-templates-legacy-repair/spec.md)).
+3. It gathers the data of the run, with the last saved version of the workflow. For a test run, it takes the content of the start.
 4. It makes a new key for the run and encrypts the secrets of the run with it.
 5. It gives the job message to the transport.
 
 If a step is not successful, core writes the run record with the state `failed` and each reason. The engine gets nothing.
 
-The engine has the data of a run from its start. Thus a later change of an ACL entry, of a connector or of a credential reaches no open run. Core also stops no open run after a lock of the owner or after the delete of a connector ([workflows-run-start spec](specs/workflows-run-start/spec.md)).
+The engine has the data of a run from its start. Thus a later change of an ACL entry, of a connector or of a credential reaches no open run. Core also stops no open run after a lock of the owner or after the delete of a connector ([workflows-run-start spec](specs/workflows-run-start/spec.md)). Only a test run stops after a lock of its tester ([workflows-test-run spec](specs/workflows-test-run/spec.md)).
 
 **The content of the job message:**
 
 | Part | Source |
 |---|---|
-| The key, the name, the revision number, the nodes and the order of the workflow | The last saved version at the turn of the run |
+| The key, the name, the revision number, the nodes and the order of the workflow | The last saved version at the turn of the run, or the content of a test run |
 | For each connector of the workflow: its name, the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps, the limits, the refusal rules and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its revision number and its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
-| The start data: for each name of the query and of the headers a list of texts, and the body as a text. The engine reads the body as JSON if its media type is JSON. Without a webhook, the start data is `null`. | The call of the webhook, without the headers that hold a credential ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)) |
+| The start data: for each name of the query and of the headers a list of texts, and the body as a text. The engine reads the body as JSON if its media type is JSON. Without a webhook and without sample data, the start data is `null`. | The call of the webhook, without the headers that hold a credential ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)), or the sample data of a test run |
 | The limits of the run and of its run log | The installation settings |
-| The mark of a test run | The start of the run ([workflows-run-log spec](specs/workflows-run-log/spec.md)) |
+| The mark of a test run | The start of the run ([workflows-test-run spec](specs/workflows-test-run/spec.md)) |
 | The settings of the workflow, for example the time zone and the longest run time | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
 | The masking rules | The workflow |
 | The format number, the latest start time, the key of the run and the signature of core | Core |
@@ -567,28 +567,27 @@ node ends ─► report ─► mask ─► working file of the engine
 - An OpenCelium user can download a run log as 1 file with 1 JSON line for each report.
 - The storage is behind 1 contract in core, the API of the log collector. Thus another storage, or an external log tool, stays possible.
 
-**The access.** View and Execute on the workflow give the facts. Edit and higher also give the data of a run log, the live data of a test run and the debugger. A test run needs Edit.
+**The access.** View and Execute on the workflow give the facts. Edit and higher also give the data of a run log and of its steps. Only the tester has access to a test run ([workflows-test-run spec](specs/workflows-test-run/spec.md)).
 
 ## 11. The live view and the debugger
 
-The debugger **replays** a run. It does not stop it. The run goes at its usual speed and sends real requests. The frontend shows the reports with pause, next step, next round and speed. A live run and a stored run use the same reports with the same numbers.
+The debugger **replays** a run. It does not stop it. The run goes at its usual speed and sends real requests. The frontend shows the steps with pause, next step and next round. An open run and an ended run give the same steps.
 
-**The browser pulls the data.** The run log is in the database during the run, a short time after the engine. Thus the live view has no path of its own for the data.
+**The browser pulls the data.** The run log is in the database during the run, a short time after the engine. Thus the live view has no path of its own for the data. A **step** is 1 execution of 1 node, with all its requests. The [workflows-test-run spec](specs/workflows-test-run/spec.md) gives the steps and their reads.
 
 ```
 The state of a run, with 1 count for each node:
-  {"run":"r-81f2","state":"running","lastNo":1250,"nodes":{"loop_1":{"rounds":{"total":10000,"ended":4120}},"createCI_1":{"executions":{"running":1,"done":4118,"failed":2}}}}
+  {"run":"r-81f2","state":"running","nodes":{"loop_1":{"rounds":{"total":10000,"ended":4120}},"createCI_1":{"executions":{"running":1,"done":4118,"failed":2}}}}
 
 The browser then asks for the part that it shows:
-  GET /api/runs/r-81f2/reports?after=1200&limit=200         the facts of 200 reports
-  GET /api/runs/r-81f2/reports?node=createCI_1&round=3      1 step, with its request and its response
-  GET /api/runs/r-81f2/reports?state=failed&limit=50        the failed steps
-  GET /api/runs/r-81f2/reports/57/body?part=rs              1 large body
+  GET /api/runs/r-81f2/steps?loop=loop_1&round=19              the steps of 1 round, without data
+  GET /api/runs/r-81f2/steps/createCI_1?round=19               1 step, with the values of its fields
+  GET /api/runs/r-81f2/steps/createCI_1/requests/1?round=19    1 request, with its full bodies
 ```
 
 - The size of the state depends on the number of nodes, not on the number of rounds.
 - The browser asks at a fixed interval. A small signal from core can replace the interval. The signal carries no data of a run.
-- A LOOP with 10,000 rounds makes approximately 70,000 reports. The browser gets the counts and loads only the lines that it shows.
+- A LOOP with 10,000 rounds makes approximately 70,000 reports. The browser gets the counts and loads only the round that it shows. The errors of the run record name the rounds with a failed request.
 - A slow browser asks less frequently. Core does nothing for it.
 - A browser that comes back sends the same requests. It needs no second path for the lost reports.
 - Each core instance reads the same database, so the live view needs no route to 1 core instance.
@@ -599,8 +598,8 @@ The browser then asks for the part that it shows:
 |---|---|
 | The working file of the engine | Until the transport confirms the block |
 | The memory of core | Only the counts of the runs that a browser shows |
-| The browser | The lines that it loaded |
-| The run log in the database | The rules of [section 10](#10-the-reports-and-the-run-log). The debugger can open it later. |
+| The browser | The steps that it loaded |
+| The run log in the database | The rules of [section 10](#10-the-reports-and-the-run-log), and for a test run the [workflows-test-run spec](specs/workflows-test-run/spec.md). The debugger can open it later. |
 
 A test run goes the same path as each other run, also to a worker. Thus it tests the network and the proxy of the real run.
 
@@ -769,7 +768,7 @@ A planned stop of the application waits for the open requests for a short time. 
 - Core takes the tenant of an event from its own data on the runs whose last block it did not confirm, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
-- A run uses the access levels of the owner of the workflow on its connectors and on the global variables of its nodes. For a global variable in a value of a connector, the access level of the connector owner counts (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64).
+- A run uses the access levels of the owner of the workflow on its connectors and on the global variables of its nodes. For a global variable in a value of a connector, the access level of the connector owner counts (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64). A test run uses the access levels of its tester ([workflows-test-run spec](specs/workflows-test-run/spec.md)).
 
 ## 17. Open decisions
 

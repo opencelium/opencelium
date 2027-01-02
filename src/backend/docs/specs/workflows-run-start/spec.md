@@ -14,7 +14,7 @@ POST /api/workflows/{key}/runs    the start of a run
 GET  /api/runs/{run}              the read of a run record
 ```
 
-**The start.** The request has no body. Only a test run has one (workflows-run-log spec). A session JWT is sufficient, without an RBAC role. Core examines the access of the sender. The workflows-run-limits spec gives the other points of a start.
+**The start.** The request has no body. A test run has its own start (workflows-test-run spec). A session JWT is sufficient, without an RBAC role. Core examines the access of the sender. The workflows-run-limits spec gives the other points of a start.
 
 The response has the status code 201 and the run record with `waiting`, also for a run that cannot start. Only a later read shows an error, for example:
 
@@ -58,7 +58,7 @@ The names are assumptions (assumption). The workflows-run spec gives the other v
 
 **The data.** Section 2 of the document of the execution engine lists the content of a job message, here without start data. Core reads the data 1 time, at the turn. Thus a later change of the workflow, of a connector, of a global variable or of a setting has no effect on the run. The job message has the global proxy itself only when the workflow has a raw request node.
 
-**A later change of the access.** An open run continues when the owner loses an access level. It also continues after a lock of the owner or of the sender, and after the delete of a connector or of the workflow (assumption). Each run with a later turn fails at the checks.
+**A later change of the access.** An open run continues when the owner loses an access level. It also continues after a lock of the owner or of the sender, and after the delete of a connector or of the workflow (assumption). Each run with a later turn fails at the checks. Only a test run stops after a lock of its tester (workflows-test-run spec).
 
 **The other reasons of a failed run.** These errors have no `alias`:
 
@@ -90,7 +90,7 @@ Core does not start a failed run again.
 - The secrets are the values of the `protected` items, the proxy passwords and the secret global variables.
 - The engine opens a job message only with a correct signature of core. It decrypts a secret only for a request.
 - Core makes the key pair of its engine and the key pair of its signature itself. The system DEK encrypts the 2 private keys in the database (decision 14). If core cannot decrypt one, it makes no new key without a message (decision 17).
-- No run record, response or application log line holds a secret, a value of a node, of a connector or of a global variable. A `message` names only aliases, keys, item names, global variable names and the settings above. The workflows-run-log spec gives the 1 response that holds values of a run, but no secret.
+- No run record, response or application log line holds a secret, a value of a node, of a connector or of a global variable. A `message` names only aliases, keys, item names, global variable names and the settings above. The workflows-run-log spec and the workflows-test-run spec give the responses that hold values of a run, but no secret.
 
 **The access.**
 
@@ -100,6 +100,7 @@ Core does not start a failed run again.
 - A sender with the role `ADMIN` only in the session JWT also gets 403. This applies also with an ACL entry, but not to the owner of the workflow.
 - After the delete of a workflow, its run records give 404 (assumption).
 - Each endpoint uses only the workflows and the run records of the current tenant (decision 15).
+- A test run has its own rules (workflows-test-run spec).
 
 **Accepted risks.**
 

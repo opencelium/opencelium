@@ -74,7 +74,7 @@ More tests:
 - **100 warnings:** typed credentials, removed parts and open places together keep the order of the spec.
 - **The expected sample files** get the new last lines and the new comment lines.
 
-The tests use the sample template files, the fixture of the old template files, the fake script engine and the fake external system of `testsupport`. The workflows-run-log spec gives the endpoint of a test run, and a test run gets the same turn as each other run (decision 75). Thus the test of WLR-06.2 is in that feature.
+The tests use the sample template files, the fixture of the old template files, the fake script engine and the fake external system of `testsupport`. The workflows-test-run spec gives the endpoint of a test run, and a test run gets the same turn as each other run (decision 75). Thus the test of WLR-06.2 is in that feature.
 
 ## Risks
 
@@ -90,7 +90,7 @@ The tests use the sample template files, the fixture of the old template files, 
 | A rule without its own cause gives an incorrect repair text. | It gives `other`, whose text is always correct. |
 
 ## Definition of done
-- Each criterion of spec.md has a test that passes. The 1 exception is the test run of WLR-06.2, whose test is in the feature workflows-run-log.
+- Each criterion of spec.md has a test that passes. The 1 exception is the test run of WLR-06.2, whose test is in the feature workflows-test-run.
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done. They upload the reviewer's own old files on the computer of the reviewer, and the report gives only counts.
 - The OpenAPI document names `cause`, `repair` and each cause.
