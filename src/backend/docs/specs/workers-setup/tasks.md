@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The worker connects each time, and start 2 asks nothing. Only `opencelium.env` holds the broker password.
 - **Size:** approximately 350 lines
 - **Depends on:** task 4 of `workers`, and the 2 `refactor` PRs outside this list (plan, Modules and packages, the order)
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(worker): test RabbitMQ in the setup wizard
 - **Criteria:** WKS-04.1, WKS-05, WKS-06.2 for the test

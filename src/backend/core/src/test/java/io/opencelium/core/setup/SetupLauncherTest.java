@@ -115,6 +115,13 @@ class SetupLauncherTest {
 	}
 
 	@Test
+	void decideReturnsWizardWhenOnlyTheVariableOfTheMongoDbPlaceholderIsSet() {
+		environment.put("OC_MONGO_URI", mongoUri);
+
+		assertThat(decide().kind()).isEqualTo(WIZARD);
+	}
+
+	@Test
 	void decideReturnsWizardWhenSetupIsGiven() throws IOException {
 		// On demand the wizard also runs when a configuration exists.
 		touch("config/application.yml");

@@ -32,6 +32,7 @@ import org.springframework.web.context.WebApplicationContext;
 import io.opencelium.startup.BootstrapPropertyException;
 import io.opencelium.startup.EnvFileException;
 import io.opencelium.worker.testsupport.WithoutABroker;
+import io.opencelium.worker.testsupport.WorkerSetupRun;
 import io.opencelium.worker.testsupport.WorkerStartup;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +52,17 @@ class WorkerStartTest {
 	@Test
 	void startStopsAndNamesThePropertyWhenNoBrokerHostIsSet(CapturedOutput output) {
 		assertStopsAndNames("spring.rabbitmq.host", output, () -> WorkerStartup.run(Map.of(), dataDir()).close());
+	}
+
+	@Test
+	void startStopsAndNamesTheBrokerHostWithoutAQuestionWhenTheLauncherHasNoTerminalAndNoConfiguration(
+			CapturedOutput output) {
+		WorkerSetupRun jar = new WorkerSetupRun(tmp).withoutATerminal();
+
+		assertStopsAndNames("spring.rabbitmq.host", output,
+				() -> jar.launch(arguments -> WorkerStartup.run(Map.of(), dataDir(), arguments).close()));
+
+		assertThat(jar.screen()).isEmpty();
 	}
 
 	@ParameterizedTest

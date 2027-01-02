@@ -25,11 +25,23 @@ public final class WorkerStartup {
 
 	public static ConfigurableApplicationContext run(Map<String, String> environmentVariables, Path dataDir,
 			String... moreArgs) {
-		var application = new SpringApplication(WorkerApplication.class);
-		application.setEnvironment(new FixedVariablesEnvironment(environmentVariables));
 		List<String> args = new ArrayList<>(
 				List.of("--" + ONLY_THE_CONFIGURATION_OF_THE_JAR, "--" + DataDirectory.PROPERTY + "=" + dataDir));
 		args.addAll(List.of(moreArgs));
+		return run(environmentVariables, args);
+	}
+
+	/// The files in the directory give each value, as the files in `./config/` do for the jar.
+	public static ConfigurableApplicationContext runWithTheFilesIn(Path directory, String... moreArgs) {
+		List<String> args = new ArrayList<>(List.of("--" + ONLY_THE_CONFIGURATION_OF_THE_JAR,
+				"--spring.config.additional-location=file:" + directory + "/"));
+		args.addAll(List.of(moreArgs));
+		return run(Map.of(), args);
+	}
+
+	private static ConfigurableApplicationContext run(Map<String, String> environmentVariables, List<String> args) {
+		var application = new SpringApplication(WorkerApplication.class);
+		application.setEnvironment(new FixedVariablesEnvironment(environmentVariables));
 		return application.run(args.toArray(String[]::new));
 	}
 
