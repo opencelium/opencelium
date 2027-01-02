@@ -98,16 +98,16 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 7: feat(core): delete old runs and the runs of a deleted workflow
 - **Criteria:** WLG-08, WLG-09
 - **Read:** plan: Modules and packages, Interfaces and contracts (the life of the runs, the triggers that exist, the collections, the run record), Risks, Definition of done, decisions 5, 6, 7; architecture: 3.4, 6.3, 6.4, 6.9, decisions 15, 33, 36, 43, 60
-- **Function:** Each hour, core deletes the old runs of each tenant and the runs of a deleted workflow. The run record shows `logData`. The PR corrects architecture 6.9 and CONTRIBUTING 8 with `run_log_tenants`.
-- **Tests:** `OldRunsTest`, `BuildRulesTest`, `FeatureBoundariesTest` (unit); `OldRunsIntegrationTest`, `OldRunsOfTriggersTest`, `DeletedWorkflowRunsTest`, `RunLifeInstancesTest`, `RunLifeCloudTest`, `RunDataDeleteCrashTest` (full application)
+- **Function:** Each hour, core deletes the old runs of each tenant and the runs of a deleted workflow. The run record shows `logData`. The PR text gives the time of an examination with 100,000 old runs. The PR corrects architecture 6.9 and CONTRIBUTING 8 with `run_log_tenants`.
+- **Tests:** `OldRunsTest`, `BuildRulesTest`, `FeatureBoundariesTest` (unit); `OldRunsIntegrationTest`, `OldRunsOfTriggersTest`, `DeletedWorkflowRunsTest`, `RunLifeInstancesTest`, `RunLifeCloudTest`, `RunDataDeleteCrashTest`, `OldRunsLoadTest` (full application)
 - **Hand test:**
   1. Start workflow A 3 times. In MongoDB, change the end of these runs to 40 days before.
   2. Start workflow B with a long LOOP. Delete workflow B during the run, and read the run.
   3. After the end of the run, set the next time in `run_log_tenants` to the past.
   4. Read the runs of the 2 workflows after 1 minute.
   5. Only the newest run of A stays, with `logData` `deleted`. The runs of B give 404, and MongoDB has no document of them.
-- **Size:** approximately 600 lines. The 2 criteria use 1 examination and 1 delete.
-- **Depends on:** task 5
+- **Size:** approximately 400 lines. The 2 criteria use 1 examination and 1 delete.
+- **Depends on:** task 5, and a `refactor` PR outside this list that moves the timer of the schedules to `core.tenant.due`
 - **Status:** open
 
 ## Task 8: feat(core): delete the old data of the runs of a workflow
