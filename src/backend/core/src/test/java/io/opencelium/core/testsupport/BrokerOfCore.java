@@ -75,6 +75,13 @@ public final class BrokerOfCore {
 		return broker.queues().keySet().stream().filter(name -> name.startsWith(QUEUES_OF_HEARTBEATS)).toList();
 	}
 
+	/// The ID of the only core on the broker, which the name of its queue has.
+	public static String coreIdIn(LocalRabbitMq broker) {
+		List<String> queues = queuesIn(broker);
+		assertThat(queues).as("the queues of core for the heartbeats").hasSize(1);
+		return queues.getFirst().substring(QUEUES_OF_HEARTBEATS.length());
+	}
+
 	private static String stateOf(MockMvcTester mvc, String admin) {
 		return (String) WorkerRequests.brokerOf(WorkerRequests.list(mvc, admin)).get(WorkerRequests.STATE);
 	}

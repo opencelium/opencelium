@@ -2,13 +2,15 @@ package io.opencelium.core.workers.list;
 
 import java.time.Instant;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-/// Data of the installation: a worker belongs to no tenant. The 2 keys are the public keys of the worker.
+/// Data of the installation: a worker belongs to no tenant. The 2 keys are the public keys of the worker. Only a worker that
+/// no admin added has an end time. The core ID is the one in the last heartbeat, and `null` when it had none.
 @Document(WorkerDocument.COLLECTION)
 record WorkerDocument(@Id String id, String name, String version, byte[] encryptionKey, byte[] verificationKey,
-		long number, Instant lastHeartbeatAt, Instant expiresAt) {
+		long number, Instant lastHeartbeatAt, @Nullable Instant expiresAt, @Nullable String coreId) {
 
 	static final String COLLECTION = "workers";
 
@@ -27,5 +29,7 @@ record WorkerDocument(@Id String id, String name, String version, byte[] encrypt
 	static final String LAST_HEARTBEAT_AT = "lastHeartbeatAt";
 
 	static final String EXPIRES_AT = "expiresAt";
+
+	static final String CORE_ID = "coreId";
 
 }

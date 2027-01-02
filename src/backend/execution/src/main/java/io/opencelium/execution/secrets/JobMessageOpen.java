@@ -17,7 +17,8 @@ import io.opencelium.common.transport.JobMessageParts;
 
 public final class JobMessageOpen {
 
-	private static final String SIGNATURE = "Ed25519";
+	/// The algorithm of the key pair with which core signs.
+	static final String SIGNATURE = "Ed25519";
 
 	private final Hpke hpke = new Hpke();
 

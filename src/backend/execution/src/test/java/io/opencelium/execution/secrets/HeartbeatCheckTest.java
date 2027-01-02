@@ -2,6 +2,7 @@ package io.opencelium.execution.secrets;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -17,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.common.transport.Heartbeat;
 import io.opencelium.common.transport.HeartbeatMessage;
 import io.opencelium.common.transport.WorkerPublicKeys;
+import io.opencelium.execution.testsupport.fixture.TestCoreKey;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +41,7 @@ class HeartbeatCheckTest {
 
 	@Test
 	void heartbeatInGivesEachFieldWhenTheProofIsCorrect() {
-		Heartbeat sent = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS.publicKeys(), NUMBER);
+		Heartbeat sent = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS.publicKeys(), NUMBER, null);
 
 		Optional<Heartbeat> received = HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(sent, KEYS::sign));
 
@@ -97,6 +99,42 @@ class HeartbeatCheckTest {
 		assertThat(HeartbeatCheck.heartbeatIn(changed(heartbeatWith("worker-1"), change))).isEmpty();
 	}
 
+	/// Core shows an added worker as `online` only with its own core ID, so nobody else can set it, change it or take it away.
+	@Test
+	void heartbeatInGivesTheCoreIdOnlyAsTheWorkerSignedIt() {
+		byte[] message = HeartbeatMessage.write(
+				new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER, TestCoreKey.FIRST.id()), KEYS::sign);
+
+		assertThat(HeartbeatCheck.heartbeatIn(message)).as("the heartbeat of the worker")
+			.map(Heartbeat::coreId)
+			.contains(TestCoreKey.FIRST.id());
+		assertThat(HeartbeatCheck.heartbeatIn(changed(message, json -> json.put("coreId", TestCoreKey.OTHER.id()))))
+			.as("with the ID of another core")
+			.isEmpty();
+		assertThat(HeartbeatCheck.heartbeatIn(changed(message, json -> json.remove("coreId")))).as("without its core ID")
+			.isEmpty();
+		assertThat(HeartbeatCheck
+			.heartbeatIn(changed(heartbeatWith("worker-1"), json -> json.put("coreId", TestCoreKey.FIRST.id()))))
+			.as("with a core ID that the worker did not sign")
+			.isEmpty();
+	}
+
+	static Stream<Named<String>> incorrectCoreIds() {
+		String coreId = TestCoreKey.FIRST.id();
+		return Stream.of(Named.of("no character", ""), Named.of("4 characters", "c0de"),
+				Named.of("65 characters", coreId + "0"),
+				Named.of("64 characters with upper-case letters", coreId.toUpperCase(Locale.ROOT)),
+				Named.of("64 characters with a letter that is not hexadecimal", coreId.replace('f', 'g')));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incorrectCoreIds")
+	void heartbeatInGivesNothingWhenTheWorkerSignedAnIncorrectCoreId(String coreId) {
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER, coreId);
+
+		assertThat(HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(heartbeat, KEYS::sign))).isEmpty();
+	}
+
 	/// Java writes a question mark into the signed bytes for half of a character, so the 2 names have the same signature.
 	@Test
 	void heartbeatInGivesNothingWhenHalfOfACharacterReplacedAQuestionMarkInTheName() {
@@ -118,7 +156,7 @@ class HeartbeatCheckTest {
 
 	@Test
 	void heartbeatInGivesNothingWhenAnotherSenderSignedWithItsOwnPrivateKey() {
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER, null);
 
 		assertThat(HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(heartbeat, OTHER_KEYS::sign))).isEmpty();
 	}
@@ -126,7 +164,7 @@ class HeartbeatCheckTest {
 	/// The label keeps a signature of another message of the worker from being a proof of a heartbeat.
 	@Test
 	void heartbeatInGivesNothingWhenTheWorkerSignedTheFieldsWithoutTheLabel() {
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER, null);
 
 		byte[] message = HeartbeatMessage.write(heartbeat,
 				signed -> KEYS.sign(Arrays.copyOfRange(signed, LENGTH_OF_THE_LABEL, signed.length)));
@@ -146,7 +184,7 @@ class HeartbeatCheckTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("incorrectKeys")
 	void heartbeatInGivesNothingWhenAPublicKeyIsIncorrect(WorkerPublicKeys keys) {
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", keys, NUMBER);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", keys, NUMBER, null);
 
 		assertThat(HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(heartbeat, KEYS::sign))).isEmpty();
 	}
@@ -177,7 +215,7 @@ class HeartbeatCheckTest {
 	}
 
 	private static byte[] heartbeatWith(String name) {
-		return HeartbeatMessage.write(new Heartbeat(name, "1.2.0", KEYS.publicKeys(), NUMBER), KEYS::sign);
+		return HeartbeatMessage.write(new Heartbeat(name, "1.2.0", KEYS.publicKeys(), NUMBER, null), KEYS::sign);
 	}
 
 	private static byte[] changed(byte[] message, Consumer<ObjectNode> change) {

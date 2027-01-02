@@ -6,11 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.UUID;
 
 import io.opencelium.common.transport.Heartbeat;
 import io.opencelium.common.transport.HeartbeatMessage;
 import io.opencelium.execution.heartbeat.HeartbeatNumber;
 import io.opencelium.execution.heartbeat.HeartbeatSender;
+import io.opencelium.execution.heartbeat.KeptCoreKey;
+import io.opencelium.execution.heartbeat.WorkerStateFile;
 import io.opencelium.execution.secrets.WorkerKeyFile;
 import io.opencelium.execution.secrets.WorkerKeys;
 import io.opencelium.execution.testsupport.LocalRabbitMq;
@@ -39,9 +42,16 @@ public record TestWorker(Path dataDirectory, WorkerKeys keys, String name, Strin
 	}
 
 	public static AmqpConnection connectionTo(LocalRabbitMq broker, BrokerUser user) {
-		AmqpConnection connection = new AmqpConnection(
-				new AmqpConnectionValues(broker.host(), broker.port(), broker.virtualHost(), user.name(), false, null),
-				() -> user.password().getBytes(UTF_8));
+		return connected(AmqpConnection.ofAWorker(valuesOf(broker, user), () -> user.password().getBytes(UTF_8),
+				UUID.randomUUID().toString(), _ -> {
+				}));
+	}
+
+	private static AmqpConnectionValues valuesOf(LocalRabbitMq broker, BrokerUser user) {
+		return new AmqpConnectionValues(broker.host(), broker.port(), broker.virtualHost(), user.name(), false, null);
+	}
+
+	private static AmqpConnection connected(AmqpConnection connection) {
 		connection.connect();
 		// Without a connection, each send does nothing.
 		assertThat(connection.state()).as("the connection of the workers").isEqualTo(AmqpConnectionState.CONNECTED);
@@ -53,19 +63,47 @@ public record TestWorker(Path dataDirectory, WorkerKeys keys, String name, Strin
 	}
 
 	public byte[] heartbeat(long number) {
-		return HeartbeatMessage.write(new Heartbeat(name, version, keys.publicKeys(), number), keys::sign);
+		return HeartbeatMessage.write(new Heartbeat(name, version, keys.publicKeys(), number, null), keys::sign);
+	}
+
+	public byte[] heartbeat(long number, String coreId) {
+		return HeartbeatMessage.write(new Heartbeat(name, version, keys.publicKeys(), number, coreId), keys::sign);
+	}
+
+	/// The worker as its application starts it: it has its own connection, and it also gets the public key of a core.
+	public RunningWorker start(LocalRabbitMq broker, BrokerUser user) {
+		WorkerStateFile state = new WorkerStateFile(dataDirectory);
+		KeptCoreKey coreKey = new KeptCoreKey(state);
+		AmqpConnection connection = connected(AmqpConnection.ofAWorker(valuesOf(broker, user),
+				() -> user.password().getBytes(UTF_8), id(), coreKey::read));
+		HeartbeatSender sender = new HeartbeatSender(name, version, keys,
+				new HeartbeatNumber(state, Clock.systemUTC()), coreKey, connection::sendHeartbeat,
+				HeartbeatSender::newThread);
+		sender.start();
+		return new RunningWorker(connection, sender);
 	}
 
 	/// Sends now and then each 10 seconds, until the stop of the sender.
 	public HeartbeatSender startSender(AmqpConnection connection) {
-		HeartbeatSender sender = new HeartbeatSender(name, version, keys,
-				new HeartbeatNumber(dataDirectory, Clock.systemUTC()), connection::sendHeartbeat, HeartbeatSender::newThread);
+		WorkerStateFile state = new WorkerStateFile(dataDirectory);
+		HeartbeatSender sender = new HeartbeatSender(name, version, keys, new HeartbeatNumber(state, Clock.systemUTC()),
+				new KeptCoreKey(state), connection::sendHeartbeat, HeartbeatSender::newThread);
 		sender.start();
 		return sender;
 	}
 
 	public List<String> privateKeys() {
 		return KeyTexts.ofThePrivateKeysIn(dataDirectory.resolve("worker.keys"), keys.publicKeys());
+	}
+
+	public record RunningWorker(AmqpConnection connection, HeartbeatSender sender) implements AutoCloseable {
+
+		@Override
+		public void close() {
+			sender.stop();
+			connection.close();
+		}
+
 	}
 
 }

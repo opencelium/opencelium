@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -78,7 +79,7 @@ class AmqpConnectionTest {
 		try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
 			free = socket.getLocalPort();
 		}
-		try (AmqpConnection toNothing = new AmqpConnection(
+		try (AmqpConnection toNothing = workerConnection(
 				valuesWithoutTls("127.0.0.1", free, broker.virtualHost(), user.name()),
 				() -> bytesOf(user.password()))) {
 			toNothing.connect();
@@ -100,7 +101,7 @@ class AmqpConnectionTest {
 	/// the 2 addresses is that nothing listens, and not the refused login.
 	@Test
 	void connectGivesLoginRefusedWhenOnlyOneAddressOfTheHostRefusesTheLogin() {
-		try (AmqpConnection refused = new AmqpConnection(
+		try (AmqpConnection refused = workerConnection(
 				valuesWithoutTls("localhost", relay.port(), broker.virtualHost(), user.name()),
 				() -> bytesOf("Pw-" + UUID.randomUUID()))) {
 			refused.connect();
@@ -112,7 +113,7 @@ class AmqpConnectionTest {
 
 	@Test
 	void connectGivesLoginRefusedWhenTheVirtualHostDoesNotExist() {
-		try (AmqpConnection refused = new AmqpConnection(
+		try (AmqpConnection refused = workerConnection(
 				valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost() + "_2", user.name()),
 				() -> bytesOf(user.password()))) {
 			refused.connect();
@@ -227,6 +228,27 @@ class AmqpConnectionTest {
 		}
 	}
 
+	@Test
+	void connectReadsTheMessagesForTheWorkerAgainWhenTheBrokerWasAway() {
+		List<String> read = new CopyOnWriteArrayList<>();
+		String workerId = UUID.randomUUID().toString();
+		try (AmqpConnection ofAWorker = AmqpConnection.ofAWorker(
+				valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name()),
+				() -> bytesOf(user.password()), workerId,
+				message -> read.add(new String(message, StandardCharsets.UTF_8)))) {
+			ofAWorker.connect();
+			sendUntilItIsRead("the first message", workerId, read);
+
+			relay.cut();
+			await("the end of the connection", () -> ofAWorker.state() == NOT_REACHABLE);
+			relay.restore();
+			ofAWorker.connect();
+
+			assertEquals(CONNECTED, ofAWorker.state(), "the state after the broker is back");
+			sendUntilItIsRead("the next message", workerId, read);
+		}
+	}
+
 	/// The broker tells a refusal only after the send. Without a wait for it, the heartbeat would be lost without an error.
 	@Test
 	void sendHeartbeatFailsWhenTheBrokerDoesNotTakeIt() {
@@ -253,7 +275,7 @@ class AmqpConnectionTest {
 	void connectReadsThePasswordAtEachTryAndZeroesItAfterUse() {
 		List<byte[]> read = new CopyOnWriteArrayList<>();
 		AmqpConnectionValues values = valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name());
-		try (AmqpConnection refused = new AmqpConnection(values, () -> {
+		try (AmqpConnection refused = workerConnection(values, () -> {
 			read.add(bytesOf("Pw-incorrect"));
 			return read.getLast();
 		})) {
@@ -266,14 +288,27 @@ class AmqpConnectionTest {
 	}
 
 	private AmqpConnection connectionOf(@Nullable String username, String password) {
-		return new AmqpConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), username),
+		return workerConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), username),
 				() -> bytesOf(password));
+	}
+
+	private static AmqpConnection workerConnection(AmqpConnectionValues values, Supplier<byte[]> password) {
+		return AmqpConnection.ofAWorker(values, password, UUID.randomUUID().toString(), _ -> {
+		});
 	}
 
 	private AmqpConnection readingConnectionOf(String coreId, List<String> read) {
 		return new AmqpConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name()),
 				() -> bytesOf(user.password()), coreId,
 				message -> read.add(new String(message, StandardCharsets.UTF_8)));
+	}
+
+	/// The queue of a lost connection can still take a message, so 1 send is not always enough.
+	private static void sendUntilItIsRead(String message, String workerId, List<String> read) {
+		await(message, () -> {
+			broker.publish("opencelium.workers", workerId, bytesOf(message));
+			return read.contains(message);
+		});
 	}
 
 	private static AmqpConnectionValues valuesWithoutTls(String host, int port, String virtualHost,

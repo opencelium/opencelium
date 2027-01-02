@@ -26,6 +26,7 @@ import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.MovedTimer;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fixture.ReceivedHeartbeat;
+import io.opencelium.execution.testsupport.fixture.TestCoreKey;
 
 import static io.opencelium.execution.testsupport.assertion.SignatureAssertions.isSignatureOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,6 +89,41 @@ class HeartbeatSenderTest {
 		assertThat(sent.stream().map(message -> ReceivedHeartbeat.of(message).heartbeat().number()).toList())
 			.isSorted()
 			.doesNotHaveDuplicates();
+	}
+
+	/// The worker list shows the worker as `online` only after this heartbeat, so it must not wait for the next 10 seconds.
+	@Test
+	void senderNamesTheCoreAndSendsImmediatelyWhenTheWorkerGetsThePublicKeyOfACore(@TempDir Path dataDirectory) {
+		KeptCoreKey coreKey = startWithACoreKey(dataDirectory);
+		assertThat(sent).as("the heartbeats at the start").hasSize(1);
+		assertThat(ReceivedHeartbeat.of(sent.getFirst()).heartbeat().coreId()).as("the core ID at the start").isNull();
+
+		coreKey.read(TestCoreKey.FIRST.message());
+		timer.moveBy(Duration.ZERO);
+
+		assertThat(sent).as("the heartbeats after the public key of the core").hasSize(2);
+		ReceivedHeartbeat received = ReceivedHeartbeat.of(sent.getLast());
+		assertThat(received.heartbeat().coreId()).isEqualTo(TestCoreKey.FIRST.id());
+		assertThat(isSignatureOf(keys.publicKeys().signatureKey(), received.signedBytes(), received.signature()))
+			.as("the signature of the heartbeat with the core ID")
+			.isTrue();
+	}
+
+	/// A core answers each heartbeat without its core ID with its public key, so a heartbeat as the answer would never end.
+	@Test
+	void senderSendsNoHeartbeatImmediatelyWhenTheWorkerGetsThePublicKeyOfAnotherCore(@TempDir Path dataDirectory) {
+		KeptCoreKey coreKey = startWithACoreKey(dataDirectory);
+		coreKey.read(TestCoreKey.FIRST.message());
+		timer.moveBy(Duration.ZERO);
+		int before = sent.size();
+
+		coreKey.read(TestCoreKey.OTHER.message());
+		timer.moveBy(Duration.ZERO);
+
+		assertThat(sent).as("the heartbeats after the public key of another core").hasSize(before);
+		timer.moveBy(INTERVAL);
+		assertThat(sent).as("the heartbeats 10 seconds later").hasSizeGreaterThan(before);
+		assertThat(ReceivedHeartbeat.of(sent.getLast()).heartbeat().coreId()).isEqualTo(TestCoreKey.FIRST.id());
 	}
 
 	static Stream<Named<Runnable>> failures() {
@@ -165,10 +201,21 @@ class HeartbeatSenderTest {
 		assertThat(sent).as("the heartbeats after the stop").hasSize(beforeTheStop);
 	}
 
+	private KeptCoreKey startWithACoreKey(Path dataDirectory) {
+		WorkerStateFile state = new WorkerStateFile(dataDirectory);
+		KeptCoreKey coreKey = new KeptCoreKey(state);
+		HeartbeatNumber number = new HeartbeatNumber(state, new MovedClock(Instant.parse("2027-01-02T10:00:00Z")));
+		new HeartbeatSender("worker-1", "1.2.0", keys, number, coreKey, sent::add, () -> timer).start();
+		timer.moveBy(Duration.ZERO);
+		return coreKey;
+	}
+
 	private static HeartbeatSender senderWith(WorkerKeys keys, Path dataDirectory, Consumer<byte[]> broker,
 			MovedTimer timer) {
 		MovedClock clock = new MovedClock(Instant.parse("2027-01-02T10:00:00Z"));
-		return new HeartbeatSender("worker-1", "1.2.0", keys, new HeartbeatNumber(dataDirectory, clock), broker, () -> timer);
+		WorkerStateFile state = new WorkerStateFile(dataDirectory);
+		return new HeartbeatSender("worker-1", "1.2.0", keys, new HeartbeatNumber(state, clock), new KeptCoreKey(state),
+				broker, () -> timer);
 	}
 
 }

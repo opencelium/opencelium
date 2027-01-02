@@ -31,7 +31,7 @@ class HeartbeatMessageTest {
 
 	@Test
 	void writeGivesTheFormatNumberEachFieldAndTheSignatureAsJson() throws IOException {
-		Heartbeat heartbeat = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS, NUMBER);
+		Heartbeat heartbeat = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS, NUMBER, null);
 
 		byte[] message = HeartbeatMessage.write(heartbeat, _ -> new byte[] { 1, 2, 3 });
 
@@ -54,7 +54,7 @@ class HeartbeatMessageTest {
 	void writeGivesTheSignerTheLabelTheFormatNumberAndEachField() {
 		AtomicReference<byte[]> signed = new AtomicReference<>();
 
-		HeartbeatMessage.write(new Heartbeat("Größe-1", "1.2.0", KEYS, NUMBER), bytes -> {
+		HeartbeatMessage.write(new Heartbeat("Größe-1", "1.2.0", KEYS, NUMBER, null), bytes -> {
 			signed.set(bytes.clone());
 			return new byte[64];
 		});
@@ -71,10 +71,45 @@ class HeartbeatMessageTest {
 				HexFormat.of().formatHex(signed.get()));
 	}
 
+	/// Without the core ID in the signed bytes, another sender could make a worker look like one that keeps the key of core.
+	@Test
+	void writeAddsTheCoreIdToTheFieldsAndToTheSignedBytesWhenTheWorkerKeepsAPublicKeyOfACore() throws IOException {
+		AtomicReference<byte[]> signed = new AtomicReference<>();
+
+		byte[] message = HeartbeatMessage.write(new Heartbeat("Größe-1", "1.2.0", KEYS, NUMBER, "c0de"), bytes -> {
+			signed.set(bytes.clone());
+			return new byte[] { 1, 2, 3 };
+		});
+
+		assertEquals(JSON.readTree("""
+				{
+				  "format": 1,
+				  "name": "Größe-1",
+				  "version": "1.2.0",
+				  "encryptionKey": "%s",
+				  "signatureKey": "%s",
+				  "number": 1798884000000,
+				  "coreId": "c0de",
+				  "signature": "AQID"
+				}
+				""".formatted(ENCRYPTION_KEY, SIGNATURE_KEY)), JSON.readTree(message));
+		assertEquals("6f70656e63656c69756d2d686561727462656174" // opencelium-heartbeat
+				+ "00000001" // the format number
+				+ "00000009" + "4772c3b6c39f652d31" // the name
+				+ "00000005" + "312e322e30" // the version
+				+ "0000002c" + "302a300506032b656e032100" // the encryption key
+				+ "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+				+ "0000002c" + "302a300506032b6570032100" // the signature key
+				+ "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40"
+				+ "00000004" + "63306465" // the core ID
+				+ "000001a2d5d78100", // the number
+				HexFormat.of().formatHex(signed.get()));
+	}
+
 	/// Core ignores a larger heartbeat, so a worker with a permitted name would never show in the list.
 	@Test
 	void writeGives8KbOrLessWhenTheNameHas255CharactersThatNeedTheMostBytes() {
-		Heartbeat heartbeat = new Heartbeat("🚀".repeat(255), "10.20.30-SNAPSHOT", KEYS, Long.MAX_VALUE);
+		Heartbeat heartbeat = new Heartbeat("🚀".repeat(255), "10.20.30-SNAPSHOT", KEYS, Long.MAX_VALUE, null);
 
 		byte[] message = HeartbeatMessage.write(heartbeat, _ -> new byte[64]);
 

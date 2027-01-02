@@ -25,7 +25,7 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 - **Add.** The admin adds a worker 1 time. The worker stays in the list after a restart of the worker or of core.
 - **Remove.** The admin can remove each worker. If a removed worker still sends its heartbeat, it shows `new` again.
 - The keys identify a worker. Thus 2 workers with the same name are 2 entries.
-- Core refuses the add of a worker while another entry has the same name, also with other upper-case letters. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
+- Core refuses the add of a worker while another entry has the same name. Upper-case letters, the Unicode form of a character (NFKC) and the number of spaces in a row make no difference. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
 - Core writes each add and each remove to its application log, with the username of the admin and the worker name.
 - A worker name has 1 to 255 characters without a control character or an invisible character, and no space at its start or end. The normal space is the only space that it can have. Thus a false worker cannot hide such a character in the name of a real one. Core ignores a heartbeat with an incorrect value, and a heartbeat above 8 KB.
 - A `new` worker without a heartbeat for 24 hours leaves the list.
@@ -71,6 +71,7 @@ A start without a `spring.config.*` location looks for the yml file in `./config
 **Accepted risks.**
 
 - A person with the broker login can show a false worker in the list. If an admin adds it, it can later get runs with the secrets of each tenant. The admin must add only workers that they know.
+- A false worker can have a name that looks the same as the name of a real one. For example, it has a Cyrillic letter or another hyphen. Core then does not refuse the add. Only the worker ID shows the difference. A worker writes its worker ID to its application log at each start.
 - A person with the broker login can act as core for a worker that no core added. That worker shows `not-reachable` after the add, and it can later execute false runs in its network.
 - A person with the broker login can fill the 100 places for `new` workers. Then a real new worker does not show. The person can also use the name of a real worker, and core then refuses the add. A new broker password repairs the 2 cases.
 - A person with the broker login can hold back heartbeats and send them later. A stopped worker then shows `online` for longer.

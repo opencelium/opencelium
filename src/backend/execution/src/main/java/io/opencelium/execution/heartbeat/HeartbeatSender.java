@@ -34,6 +34,8 @@ public final class HeartbeatSender implements SmartLifecycle {
 
 	private final HeartbeatNumber number;
 
+	private final KeptCoreKey coreKey;
+
 	private final Consumer<byte[]> broker;
 
 	private final Supplier<ScheduledExecutorService> timers;
@@ -42,14 +44,17 @@ public final class HeartbeatSender implements SmartLifecycle {
 
 	private boolean failing;
 
-	public HeartbeatSender(String name, String version, WorkerKeys keys, HeartbeatNumber number,
+	public HeartbeatSender(String name, String version, WorkerKeys keys, HeartbeatNumber number, KeptCoreKey coreKey,
 			Consumer<byte[]> broker, Supplier<ScheduledExecutorService> timers) {
 		this.name = name;
 		this.version = version;
 		this.keys = keys;
 		this.number = number;
+		this.coreKey = coreKey;
 		this.broker = broker;
 		this.timers = timers;
+		// Core shows the worker as online only after a heartbeat with its ID, so that one does not wait.
+		coreKey.whenKept(this::sendNow);
 	}
 
 	public static ScheduledExecutorService newThread() {
@@ -85,10 +90,17 @@ public final class HeartbeatSender implements SmartLifecycle {
 		return timer != null;
 	}
 
+	/// On the timer thread, so 2 heartbeats are never made at the same time.
+	private synchronized void sendNow() {
+		if (timer != null) {
+			timer.execute(this::send);
+		}
+	}
+
 	/// Catches each failure, because the timer starts no send after a send with an exception.
 	private void send() {
 		try {
-			var heartbeat = new Heartbeat(name, version, keys.publicKeys(), number.next());
+			var heartbeat = new Heartbeat(name, version, keys.publicKeys(), number.next(), coreKey.coreId());
 			broker.accept(HeartbeatMessage.write(heartbeat, keys::sign));
 			failing = false;
 		}

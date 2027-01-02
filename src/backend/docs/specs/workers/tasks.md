@@ -21,16 +21,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WKR-01 without the add, WKR-09. **Status:** done
 
 ## Task 6: feat(core): add and remove a worker
-- **Criteria:** WKR-01.2 for the add, WKR-02, WKR-03, WKR-04, WKR-05 for the add and the remove, WKR-08
-- **Read:** plan: Approach, Interfaces and contracts (the names on the broker, the messages, the public key of core, the endpoints), Test strategy, decisions 3, 8; engine document: 2, 14; architecture: 3.3, 3.4, 6.9, decisions 9, 22, 36, 66, 77
-- **Function:** An admin adds a worker, sees if it is `online` or `not-reachable`, and removes it. A worker accepts only its first core.
-- **Tests:** `KeptCoreKeyTest`, `WorkerStateTest` (unit); `WorkerAddIntegrationTest`, `WorkerStateIntegrationTest`, `WorkerRemoveIntegrationTest`, `WorkerOfAnotherCoreTest`, `WorkersEndpointTest` (full application)
-- **Hand test:**
-  1. Add the worker, wait 20 seconds, and read the list.
-  2. Stop the worker, wait 30 seconds, and read the list. Start it again.
-  3. Connect a second core with its own database to the same RabbitMQ. Add the worker there.
-  4. Remove the worker in the first core.
-  5. The states are `online`, `not-reachable` and `online`. Core 2 shows `not-reachable`. After step 4, the worker is `new`.
-- **Size:** approximately 400 lines
-- **Depends on:** task 5
-- **Status:** open
+- **Criteria:** WKR-01.2 for the add, WKR-02, WKR-03, WKR-04, WKR-05 for the add and the remove, WKR-08. **Status:** done

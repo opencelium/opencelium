@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -166,6 +167,60 @@ class NewWorkerLimitTest {
 			.plusSeconds(index.get("expireAfterSeconds", Number.class).longValue());
 
 		assertThat(Duration.between(NOW, deleted)).as("the time after the last heartbeat").isEqualTo(TIME_IN_THE_LIST);
+	}
+
+	@Test
+	void listTakesAnotherNewWorkerWhenAnAdminAddsOneOfThe100() {
+		TestWorker added = aListWith100Workers().getFirst();
+		assertThat(WorkerRequests.add(mvc, admin, added.id())).as("the add").hasStatus2xxSuccessful();
+		CLOCK.advance(Duration.ofMinutes(1));
+
+		TestWorker next = aWorker("worker-101");
+		send(next, 1);
+		awaitTheLastHeartbeatAt(CLOCK.instant(), next);
+
+		CLOCK.advance(Duration.ofMinutes(1));
+		send(added, 2);
+		awaitTheLastHeartbeatAt(CLOCK.instant(), added);
+		assertThat(ids()).as("the workers in the list").hasSize(101);
+	}
+
+	/// The heartbeat after the add must not bring the end time of a new worker back.
+	@Test
+	void listAndDatabaseKeepAnAddedWorkerWhenItSendsNoHeartbeatForMoreThan24Hours() {
+		TestWorker worker = aWorker("worker-1");
+		send(worker, 1);
+		awaitTheLastHeartbeatAt(NOW, worker);
+		assertThat(WorkerRequests.add(mvc, admin, worker.id())).as("the add").hasStatus2xxSuccessful();
+		CLOCK.advance(A_SECOND);
+		send(worker, 2);
+		awaitTheLastHeartbeatAt(NOW.plus(A_SECOND), worker);
+
+		moveTheClockTo(NOW.plus(TIME_IN_THE_LIST).plus(Duration.ofHours(1)));
+
+		assertThat(WorkerRequests.stateOf(mvc, admin, worker.id())).as("the state 25 hours later")
+			.isEqualTo(WorkerRequests.NOT_REACHABLE);
+		String endTime = theOnlyIndexWithAnEndTime().get("key", Document.class).keySet().iterator().next();
+		Document stored = mongo.getCollection(COLLECTION).find(new Document("_id", worker.id())).first();
+		assertThat(stored).as("the document with the worker ID").isNotNull();
+		assertThat(stored.get(endTime)).as("the time at which the database deletes the worker").isNull();
+	}
+
+	/// The database deletes the document only some time later, so it still has the name of the worker.
+	@Test
+	void addAndRemoveIgnoreANewWorkerThatLeftTheListAfter24Hours() {
+		TestWorker gone = aWorker("worker-1");
+		send(gone, 1);
+		awaitTheLastHeartbeatAt(NOW, gone);
+		moveTheClockTo(NOW.plus(TIME_IN_THE_LIST).plus(A_SECOND));
+		TestWorker withTheSameName = TestWorker.in(tmp.resolve("other"), "worker-1", "1.2.0");
+		send(withTheSameName, 1);
+		awaitTheLastHeartbeatAt(CLOCK.instant(), withTheSameName);
+
+		LoginRequests.assertProblem(WorkerRequests.add(mvc, admin, gone.id()), HttpStatus.NOT_FOUND, "worker-not-found");
+		LoginRequests.assertProblem(WorkerRequests.remove(mvc, admin, gone.id()), HttpStatus.NOT_FOUND, "worker-not-found");
+		assertThat(WorkerRequests.add(mvc, admin, withTheSameName.id())).as("the add of the worker with the same name")
+			.hasStatus2xxSuccessful();
 	}
 
 	private List<TestWorker> aListWith100Workers() {

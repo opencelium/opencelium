@@ -50,13 +50,13 @@ class HeartbeatReaderTest {
 		reader.read(worker.heartbeat(7));
 
 		assertThat(taken).usingRecursiveFieldByFieldElementComparator()
-			.containsExactly(new Heartbeat("worker-1", "1.2.0", worker.keys().publicKeys(), 7));
+			.containsExactly(new Heartbeat("worker-1", "1.2.0", worker.keys().publicKeys(), 7, null));
 	}
 
 	@Test
 	void readGivesOnlyTheNextCorrectHeartbeatToTheListWhenTheMessagesBeforeItAreFalse() {
 		TestWorker otherSender = TestWorker.in(tmp.resolve("other"), "worker-1", "1.2.0");
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", worker.keys().publicKeys(), 7);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", worker.keys().publicKeys(), 7, null);
 
 		reader.read(HeartbeatMessage.write(heartbeat, otherSender.keys()::sign));
 		reader.read("no heartbeat".getBytes(UTF_8));
