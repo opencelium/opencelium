@@ -53,7 +53,7 @@ The names are assumptions (assumption). A report has **facts** and can have **da
 | A test run, or a run with `fullLog.enabled` (workflows-settings spec) | Each node |
 | Each other run | Only each failed node, with each request that failed after its last try |
 
-**The test run.** The body `{"test": true}` starts a test run.
+**The test run.** The body `{"test": true}` starts a test run. It gets the same checks at its turn, also for a stop script (workflows-templates-legacy-repair spec).
 
 - It needs `edit` on the workflow, because its log shows the data.
 - It executes the saved workflow and sends real requests.
@@ -128,6 +128,7 @@ The names are assumptions (assumption). A report has **facts** and can have **da
 - **WLG-03** Given `edit` on a workflow, when an OpenCelium user starts a test run, then its log must hold the data.
   1. `fullLog.enabled` with `false` gives the same result.
   2. With only `execute`, the status code is 403.
+  3. A workflow with a stop script gives a `failed` test run.
 
 ### The protection
 
