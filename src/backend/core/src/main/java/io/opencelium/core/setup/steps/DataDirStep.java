@@ -3,7 +3,6 @@ package io.opencelium.core.setup.steps;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 import io.opencelium.startup.DataDirDefaults;
 import io.opencelium.startup.setup.prompt.Prompter;
@@ -48,10 +47,6 @@ public final class DataDirStep implements SetupStep<SetupContext> {
 	@Override
 	public void run(SetupContext context, Prompter prompter) {
 		context.setDataDir(context.ask(dataDir(), prompter));
-	}
-
-	Optional<String> check(String value) {
-		return dataDir().check().apply(value);
 	}
 
 }
