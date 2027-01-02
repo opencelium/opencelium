@@ -30,7 +30,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The list has 2 entries with the state `new`, the version and the time. The false name does not show.
 - **Size:** approximately 400 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): add and remove a worker
 - **Criteria:** WKR-01.2 for the add, WKR-02, WKR-03, WKR-04, WKR-05 for the add and the remove, WKR-08

@@ -5,10 +5,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+
+import io.opencelium.common.transport.WorkerPublicKeys;
 
 /// The keys in the key file of a worker, without a look at the form of the file.
 public final class KeyTexts {
@@ -33,6 +36,12 @@ public final class KeyTexts {
 		catch (IOException ex) {
 			throw new UncheckedIOException(ex);
 		}
+	}
+
+	public static List<String> ofThePrivateKeysIn(Path file, WorkerPublicKeys publicKeys) {
+		String encryptionKey = Base64.getEncoder().encodeToString(publicKeys.encryptionKey());
+		String signatureKey = Base64.getEncoder().encodeToString(publicKeys.signatureKey());
+		return in(file).stream().filter(key -> !encryptionKey.contains(key) && !signatureKey.contains(key)).toList();
 	}
 
 	public static boolean hasAPartOf(String key, String text) {

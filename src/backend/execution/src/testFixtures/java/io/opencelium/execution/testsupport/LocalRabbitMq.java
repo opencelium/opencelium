@@ -9,12 +9,16 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.stream.StreamSupport;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
@@ -33,6 +37,8 @@ public final class LocalRabbitMq implements AutoCloseable {
 
 	private static final String PERMISSIONS_OF_OPENCELIUM = """
 			{"configure": "^opencelium\\\\.", "write": "^opencelium\\\\.", "read": "^opencelium\\\\."}""";
+
+	private static final String NOT_THE_QUEUES_OF_HEARTBEATS = "^opencelium\\\\.(?!heartbeats\\\\.)";
 
 	private static final String EACH_PERMISSION = """
 			{"configure": ".*", "write": ".*", "read": ".*"}""";
@@ -88,8 +94,17 @@ public final class LocalRabbitMq implements AutoCloseable {
 
 	/// Takes 1 permission of OpenCelium away: `configure`, `write` or `read`. The broker closes the connections of the user.
 	public void refuse(BrokerUser user, String permission) {
-		send("PUT", permissionsOf(user),
-				PERMISSIONS_OF_OPENCELIUM.replaceAll("\"" + permission + "\": \"[^\"]*\"", "\"" + permission + "\": \"\""));
+		limit(user, permission, "");
+	}
+
+	/// Takes 1 permission of OpenCelium away only for the queues of the heartbeats, so the user still has it for the exchange.
+	public void refuseForTheQueuesOfHeartbeats(BrokerUser user, String permission) {
+		limit(user, permission, NOT_THE_QUEUES_OF_HEARTBEATS);
+	}
+
+	private void limit(BrokerUser user, String permission, String names) {
+		send("PUT", permissionsOf(user), PERMISSIONS_OF_OPENCELIUM.replaceAll("\"" + permission + "\": \"[^\"]*\"",
+				Matcher.quoteReplacement("\"" + permission + "\": \"" + names + "\"")));
 	}
 
 	public void deleteExchange(String exchange) {
@@ -112,6 +127,16 @@ public final class LocalRabbitMq implements AutoCloseable {
 				{"durable": true, "arguments": {"x-max-length": 0, "x-overflow": "reject-publish"}}""");
 	}
 
+	public Map<String, Map<String, Object>> queues() {
+		Map<String, Map<String, Object>> queues = new HashMap<>();
+		for (JsonNode queue : jsonIn(send("GET", "/queues/" + virtualHost, ""))) {
+			queues.put(queue.required("name").textValue(),
+					JSON.convertValue(queue.required("arguments"), new TypeReference<>() {
+					}));
+		}
+		return queues;
+	}
+
 	private String newQueueOn(String exchange, String properties) {
 		String queue = nameFor("queue");
 		send("PUT", "/queues/" + virtualHost + "/" + queue, properties);
@@ -123,14 +148,17 @@ public final class LocalRabbitMq implements AutoCloseable {
 	public List<byte[]> takeMessages(String queue) {
 		String answer = send("POST", "/queues/" + virtualHost + "/" + queue + "/get",
 				"{\"count\": 1000, \"ackmode\": \"ack_requeue_false\", \"encoding\": \"base64\"}");
+		return StreamSupport.stream(jsonIn(answer).spliterator(), false)
+			.map(message -> Base64.getDecoder().decode(message.required("payload").textValue()))
+			.toList();
+	}
+
+	private JsonNode jsonIn(String answer) {
 		try {
-			JsonNode messages = JSON.readTree(answer.substring(answer.indexOf("\r\n\r\n")));
-			return StreamSupport.stream(messages.spliterator(), false)
-				.map(message -> Base64.getDecoder().decode(message.required("payload").textValue()))
-				.toList();
+			return JSON.readTree(answer.substring(answer.indexOf("\r\n\r\n")));
 		}
 		catch (JsonProcessingException ex) {
-			throw new IllegalStateException("The management API at " + management + " gave no messages.", ex);
+			throw new IllegalStateException("The management API at " + management + " gave no JSON text.", ex);
 		}
 	}
 

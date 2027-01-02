@@ -84,4 +84,11 @@ class WorkersEndpointTest {
 			.doesNotContainValue("without-tls");
 	}
 
+	@Test
+	void getGivesAnEmptyListWhenNoWorkerSentAHeartbeat() {
+		MvcTestResult list = WorkerRequests.list(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(WorkerRequests.workersOf(list)).isEmpty();
+	}
+
 }
