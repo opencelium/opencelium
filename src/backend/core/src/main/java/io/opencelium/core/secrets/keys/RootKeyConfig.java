@@ -74,6 +74,11 @@ public final class RootKeyConfig {
 	}
 
 	@Bean
+	CorePublicKey corePublicKey(JobMessageKeysLoader loader) {
+		return new CorePublicKey(loader);
+	}
+
+	@Bean
 	TokenSignature tokenSignature(SigningKeyLoader loader, Clock clock) {
 		return new TokenSignature(loader::signingKey, clock);
 	}

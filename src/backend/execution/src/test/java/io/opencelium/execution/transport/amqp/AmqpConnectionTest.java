@@ -134,7 +134,8 @@ class AmqpConnectionTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "configure", "write", "read" })
 	void connectGivesLoginRefusedWhenTheUserDoesNotHaveOneOfThe3Permissions(String permission) {
-		BrokerUser withoutIt = broker.newUser();
+		// Not a user with all 3 permissions: after a change, the broker closes the connections of the user a little later.
+		BrokerUser withoutIt = broker.newUserWithoutPermission();
 		broker.refuse(withoutIt, permission);
 		try (AmqpConnection refused = connectionOf(withoutIt.name(), withoutIt.password())) {
 			refused.connect();
@@ -195,6 +196,37 @@ class AmqpConnectionTest {
 		}
 	}
 
+	/// A worker makes the exchange again but not the binding of the queue of core.
+	@Test
+	void connectBindsTheQueueOfCoreAgainWhenSomebodyDeletedTheExchange() {
+		List<String> read = new CopyOnWriteArrayList<>();
+		try (AmqpConnection ofCore = readingConnectionOf(UUID.randomUUID().toString(), read)) {
+			ofCore.connect();
+			broker.deleteExchange(HEARTBEATS);
+
+			ofCore.connect();
+			ofCore.sendHeartbeat(bytesOf("a heartbeat"));
+
+			await("the heartbeat", () -> read.contains("a heartbeat"));
+		}
+	}
+
+	@Test
+	void connectReadsTheHeartbeatsAgainWhenSomebodyDeletedTheQueueOfCore() {
+		List<String> read = new CopyOnWriteArrayList<>();
+		String coreId = UUID.randomUUID().toString();
+		try (AmqpConnection ofCore = readingConnectionOf(coreId, read)) {
+			ofCore.connect();
+			broker.deleteQueue(HEARTBEATS + "." + coreId);
+
+			ofCore.connect();
+			ofCore.sendHeartbeat(bytesOf("a heartbeat"));
+
+			await("the heartbeat", () -> read.contains("a heartbeat"));
+			assertEquals(CONNECTED, ofCore.state());
+		}
+	}
+
 	/// The broker tells a refusal only after the send. Without a wait for it, the heartbeat would be lost without an error.
 	@Test
 	void sendHeartbeatFailsWhenTheBrokerDoesNotTakeIt() {
@@ -236,6 +268,12 @@ class AmqpConnectionTest {
 	private AmqpConnection connectionOf(@Nullable String username, String password) {
 		return new AmqpConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), username),
 				() -> bytesOf(password));
+	}
+
+	private AmqpConnection readingConnectionOf(String coreId, List<String> read) {
+		return new AmqpConnection(valuesWithoutTls(relay.host(), relay.port(), broker.virtualHost(), user.name()),
+				() -> bytesOf(user.password()), coreId,
+				message -> read.add(new String(message, StandardCharsets.UTF_8)));
 	}
 
 	private static AmqpConnectionValues valuesWithoutTls(String host, int port, String virtualHost,

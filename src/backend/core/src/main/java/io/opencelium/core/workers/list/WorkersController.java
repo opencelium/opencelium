@@ -1,5 +1,7 @@
 package io.opencelium.core.workers.list;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -27,25 +29,47 @@ class WorkersController {
 
 	private final BrokerConnectionService broker;
 
-	WorkersController(BrokerConnectionService broker) {
+	private final WorkerService workers;
+
+	WorkersController(BrokerConnectionService broker, WorkerService workers) {
 		this.broker = broker;
+		this.workers = workers;
 	}
 
 	@GetMapping(PATH)
 	@Operation(summary = "Read the worker list",
-			description = "Gives the state of the connection to RabbitMQ of the core instance that gets the request. Core"
-					+ " connects with the broker settings, and tries again until it has a connection. A sender that the"
+			description = "Gives the workers that send a heartbeat, and the state of the connection to RabbitMQ of the core"
+					+ " instance that gets the request. Each core instance gives the same workers. A new worker leaves the"
+					+ " list 24 hours after its last heartbeat, and the list takes 100 new workers or less. Core connects"
+					+ " with the broker settings, and tries again until it has a connection. A sender that the"
 					+ " database does not hold any more, for example because the OpenCelium user was deleted after its"
 					+ " login, gets the answer to a request without a valid token.")
 	@ApiResponse(responseCode = "200", description = "The worker list.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = WorkerList.class)))
 	WorkerList list() {
-		return new WorkerList(Broker.of(broker.status()));
+		return new WorkerList(Broker.of(broker.status()), workers.list().stream().map(Worker::of).toList());
 	}
 
 	@Schema(name = "WorkerList", description = "The worker list of the installation.")
-	record WorkerList(@Schema(description = "The connection to RabbitMQ.") Broker broker) {
+	record WorkerList(@Schema(description = "The connection to RabbitMQ.") Broker broker,
+			@Schema(description = "Each worker of the list.") List<Worker> workers) {
+
+	}
+
+	@Schema(name = "WorkerListEntry", description = "A worker of the list. Its keys identify it, so 2 workers can have"
+			+ " the same name.")
+	record Worker(@Schema(description = "The worker ID.") String id,
+			@Schema(description = "The worker name.") String name,
+			@Schema(description = "The version of the worker.") String version,
+			@Schema(description = "new: the worker sends its heartbeat, and no admin added it.") String state,
+			@Schema(description = "The time of the last heartbeat by the clock of core in ISO 8601 and in UTC, for"
+					+ " example 2030-01-02T02:00:00Z.") String lastHeartbeatAt) {
+
+		static Worker of(ListedWorker worker) {
+			return new Worker(worker.id(), worker.name(), worker.version(), worker.state(),
+					worker.lastHeartbeatAt().toString());
+		}
 
 	}
 

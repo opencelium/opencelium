@@ -6,7 +6,9 @@ import java.security.cert.CertificateException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.rabbitmq.client.AMQP;
@@ -16,7 +18,9 @@ import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import com.rabbitmq.client.DefaultConsumer;
 import com.rabbitmq.client.DnsRecordIpAddressResolver;
+import com.rabbitmq.client.Envelope;
 import com.rabbitmq.client.Method;
 import com.rabbitmq.client.ShutdownSignalException;
 import com.rabbitmq.client.impl.CredentialsProvider;
@@ -46,9 +50,22 @@ public final class AmqpConnection implements AutoCloseable {
 
 	private static final String HEARTBEAT_EXCHANGE = "opencelium.heartbeats";
 
+	private static final Duration LONGEST_STAY_OF_A_HEARTBEAT = Duration.ofSeconds(10);
+
+	private static final int MOST_WAITING_HEARTBEATS = 1_000;
+
+	private static final Duration LONGEST_QUEUE_WITHOUT_READER = Duration.ofHours(1);
+
+	/// The reader takes no more before it is done with these, so a flood of heartbeats waits in the broker.
+	private static final int HEARTBEATS_AT_A_TIME = 10;
+
 	private final AmqpConnectionValues values;
 
 	private final Supplier<byte[]> password;
+
+	private final @Nullable HeartbeatQueue heartbeats;
+
+	private @Nullable HeartbeatConsumer consumer;
 
 	private volatile @Nullable Connection connection;
 
@@ -58,27 +75,42 @@ public final class AmqpConnection implements AutoCloseable {
 	/// The password must be a new array at each call, because the connection zeroes it after use. It is empty without a
 	/// password.
 	public AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password) {
+		this(values, password, null);
+	}
+
+	/// The connection of core: after each new connection, it declares the queue of this core and reads the heartbeats.
+	public AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password, String coreId,
+			Consumer<byte[]> heartbeats) {
+		this(values, password, new HeartbeatQueue(HEARTBEAT_EXCHANGE + "." + coreId, heartbeats));
+	}
+
+	private AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password,
+			@Nullable HeartbeatQueue heartbeats) {
 		this.values = values;
 		this.password = password;
+		this.heartbeats = heartbeats;
 		if (!values.tls()) {
 			log.warn("The broker connection has no TLS: the broker password goes to RabbitMQ as plaintext.");
 		}
 	}
 
-	/// Tries 1 time, and does nothing while the connection is open. A failure is a state and not an exception.
+	/// Tries 1 time, and does nothing while the connection is open and its reader, if it has one, gets the heartbeats. A
+	/// failure is a state and not an exception.
 	public synchronized void connect() {
 		Connection current = connection;
-		if (current != null && current.isOpen()) {
-			return;
+		if (current != null) {
+			if (current.isOpen() && stillReads(current)) {
+				return;
+			}
+			close();
 		}
 		try {
 			Connection opened = open();
-			examinePermissions(opened);
+			prepare(opened);
 			connection = opened;
 		}
 		catch (IOException | TimeoutException | ShutdownSignalException ex) {
 			failure = causeOf(ex);
-			connection = null;
 		}
 	}
 
@@ -149,16 +181,62 @@ public final class AmqpConnection implements AutoCloseable {
 		}
 	}
 
-	/// At a new connection, so that a missing permission is its state and not only a failed send.
+	/// Before the connection counts as connected, so that a missing permission is its state and not only a failed send or
+	/// a reader that gets nothing.
+	private void prepare(Connection opened) throws IOException, TimeoutException {
+		try {
+			examinePermissions(opened);
+			if (heartbeats != null) {
+				consumer = startReading(opened, heartbeats);
+			}
+		}
+		catch (IOException | TimeoutException | ShutdownSignalException ex) {
+			opened.abort((int) LONGEST_CLOSE.toMillis());
+			throw ex;
+		}
+	}
+
 	private void examinePermissions(Connection opened) throws IOException, TimeoutException {
 		try (Channel channel = opened.createChannel()) {
 			declareHeartbeatExchange(channel);
 			// No such binding exists, so nothing changes. But without the write or the read permission, the broker refuses it.
 			channel.exchangeUnbind(HEARTBEAT_EXCHANGE, HEARTBEAT_EXCHANGE, "");
 		}
-		catch (IOException | TimeoutException | ShutdownSignalException ex) {
-			opened.abort((int) LONGEST_CLOSE.toMillis());
-			throw ex;
+	}
+
+	/// The channel of the consumer stays open as long as the connection.
+	private static HeartbeatConsumer startReading(Connection opened, HeartbeatQueue heartbeats) throws IOException {
+		Channel channel = opened.createChannel();
+		// Without x-overflow, a full queue drops its oldest message. With reject-publish, the send of each worker on the
+		// broker would fail. With 1 active reader, only 1 core instance writes each heartbeat.
+		channel.queueDeclare(heartbeats.name(), true, false, false,
+				Map.of("x-message-ttl", (int) LONGEST_STAY_OF_A_HEARTBEAT.toMillis(),
+						"x-max-length", MOST_WAITING_HEARTBEATS, "x-single-active-consumer", true,
+						"x-expires", (int) LONGEST_QUEUE_WITHOUT_READER.toMillis()));
+		channel.queueBind(heartbeats.name(), HEARTBEAT_EXCHANGE, "");
+		channel.basicQos(HEARTBEATS_AT_A_TIME);
+		HeartbeatConsumer started = new HeartbeatConsumer(channel, heartbeats.messages());
+		channel.basicConsume(heartbeats.name(), false, started);
+		return started;
+	}
+
+	/// Binds the queue again at each call: somebody can delete the exchange, and a worker makes the exchange again but not
+	/// the binding. Without it, core would stay connected and get no heartbeat.
+	private boolean stillReads(Connection open) {
+		if (heartbeats == null) {
+			return true;
+		}
+		if (consumer == null || !consumer.isReading()) {
+			return false;
+		}
+		try (Channel channel = open.createChannel()) {
+			declareHeartbeatExchange(channel);
+			channel.queueBind(heartbeats.name(), HEARTBEAT_EXCHANGE, "");
+			return true;
+		}
+		catch (IOException | TimeoutException | ShutdownSignalException _) {
+			// The next try to connect gives the cause.
+			return false;
 		}
 	}
 
@@ -214,6 +292,40 @@ public final class AmqpConnection implements AutoCloseable {
 			case null, default -> 0;
 		};
 		return code == AMQP.ACCESS_REFUSED || code == AMQP.NOT_ALLOWED;
+	}
+
+	private record HeartbeatQueue(String name, Consumer<byte[]> messages) {
+
+	}
+
+	private static final class HeartbeatConsumer extends DefaultConsumer {
+
+		private final Consumer<byte[]> messages;
+
+		private volatile boolean cancelled;
+
+		private HeartbeatConsumer(Channel channel, Consumer<byte[]> messages) {
+			super(channel);
+			this.messages = messages;
+		}
+
+		@Override
+		public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties, byte[] body)
+				throws IOException {
+			messages.accept(body);
+			getChannel().basicAck(envelope.getDeliveryTag(), false);
+		}
+
+		/// The broker ends a consumer without an end of its channel, for example when somebody deletes the queue.
+		@Override
+		public void handleCancel(String consumerTag) {
+			cancelled = true;
+		}
+
+		boolean isReading() {
+			return !cancelled && getChannel().isOpen();
+		}
+
 	}
 
 	/// A provider, because the library would keep a password that it gets as a text as long as the connection lives.
