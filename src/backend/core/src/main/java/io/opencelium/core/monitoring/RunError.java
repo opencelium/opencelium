@@ -14,7 +14,8 @@ import io.opencelium.common.transport.ReportedError;
  */
 public record RunError(String code, String message, String alias, String path, Integer position, Integer line,
 		String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
-		List<Integer> rounds, @Nullable Integer request, @Nullable Integer element) {
+		List<Integer> rounds, @Nullable Integer request, @Nullable Integer element, @Nullable String cause,
+		@Nullable String repair) {
 
 	public RunError {
 		Objects.requireNonNull(code, "code");
@@ -27,7 +28,7 @@ public record RunError(String code, String message, String alias, String path, I
 			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
 			List<Integer> rounds) {
 		this(code, message, alias, path, position, line, error, reason, step, statusCode, errorId, missing, rounds, null,
-				null);
+				null, null, null);
 	}
 
 	public RunError(String code, String message) {
@@ -38,6 +39,11 @@ public record RunError(String code, String message, String alias, String path, I
 		this(code, message, alias, path, null, null, null, null, null, null, null, missing);
 	}
 
+	public RunError(String code, String message, String alias, String path, String cause, String repair) {
+		this(code, message, alias, path, null, null, null, null, null, null, null, List.of(), List.of(), null, null,
+				cause, repair);
+	}
+
 	public RunError(String code, String message, String alias, String path, Integer position, Integer line,
 			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing) {
 		this(code, message, alias, path, position, line, error, reason, step, statusCode, errorId, missing, List.of());
@@ -46,7 +52,7 @@ public record RunError(String code, String message, String alias, String path, I
 	static RunError of(ReportedError error) {
 		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.line(),
 				error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(), List.of(),
-				error.rounds(), error.request(), error.element());
+				error.rounds(), error.request(), error.element(), null, null);
 	}
 
 }

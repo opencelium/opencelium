@@ -45,12 +45,14 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.havingExactly;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOfAFailed;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.singleErrorOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,7 +103,7 @@ class LegacyTemplateRunIntegrationTest {
 
 	/// The old file starts with a webhook step, which has no equal part in a workflow.
 	@Test
-	void runStopsAtTheStopScriptWithoutARequestWhenTheWorkflowComesFromAnOldFile() {
+	void runFailsWithoutARequestAndNamesEachWarningOfTheUploadWhenTheWorkflowComesFromAnOldFile() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		ObjectNode file = OldTemplateFiles.withSteps(OldTemplateFiles.webhook("0", "start.billing"),
 				OldTemplateFiles.method("1", "tickets.read"));
@@ -118,14 +120,45 @@ class LegacyTemplateRunIntegrationTest {
 		assertThat(warnings).extracting(warning -> warning.get("alias")).contains("script_1");
 		assertThat(read).as("the read of the workflow template").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(read)).as("the read").containsEntry("warnings", warnings);
-		assertThat(run).as("the run record").containsEntry("state", "failed");
-		assertThat(singleErrorOf(run)).as("the error of the run").containsEntry("alias", "script_1")
-			.containsEntry("path", "/draft/nodes/script_1")
-			.containsEntry("code", "script-failed")
-			.containsEntry("error", "Error");
-		assertThat(nodesOf(run).get("tickets_read_1")).as("the node after the stop script")
-			.isEqualTo(Map.of("state", "not-started"));
+		assertThat(errorsOfAFailed(run)).as("the errors of the run").containsExactlyInAnyOrderElementsOf(warnings);
 		external.server().verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	/// The stop script in the IF is in place of a number with more digits than the database keeps.
+	@Test
+	void runSendsTheRequestsOnlyAfterTheRepairWhenAnOldFileHas2OpenPlacesAnd1IsInAnIf() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode ticket = OldTemplateFiles.method("1", "tickets.read").put("color", "#FFCFB5");
+		ObjectNode object = withPost(OldTemplateFiles.withFields(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("2_0", "objects.make"), "{url}/objects"),
+				"{ \"title\": \"New\", \"id\": 12345678901234567890123456789012345 }"));
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, owner.sessionJwt(),
+				OldTemplateFiles.withSteps(OldTemplateFiles.webhook("0", "start.billing"), ticket,
+						OldTemplateFiles.condition("2", "{%#FFCFB5.(response).body.$.id%} = 4711"), object)
+					.toString());
+		String workflow = useOf(owner, WorkflowTemplateRequests.keyOf(upload));
+
+		Map<String, Object> before = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), workflow);
+
+		assertThat(errorsOfAFailed(before)).as("the errors before the repair")
+			.allSatisfy(error -> assertThat(error).containsEntry("code", "stop-script"))
+			.extracting(error -> error.get("path"))
+			.containsExactlyInAnyOrder("/draft/nodes/script_1", "/draft/nodes/objects_make_1/request/body/id");
+		external.server().verify(0, anyRequestedFor(anyUrl()));
+
+		assertThat(WorkflowRequests.patch(mvc, owner.sessionJwt(), workflow, "\"1\"", """
+				[ { "op": "remove", "path": "/draft/nodes/script_1" }, { "op": "remove", "path": "/draft/order/0" },
+				  { "op": "replace", "path": "/draft/nodes/objects_make_1/request/body/id", "value": 4711 } ]
+				""")).as("the repair").hasStatusOk();
+		Map<String, Object> after = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), workflow);
+
+		assertThat(after).as("the run after the repair")
+			.containsEntry("state", "completed")
+			.containsEntry("errors", List.of());
+		external.server().verify(2, anyRequestedFor(anyUrl()));
+		external.server().verify(1, getRequestedFor(urlPathEqualTo("/tickets")));
+		external.server().verify(1, postRequestedFor(urlPathEqualTo("/objects"))
+			.withRequestBody(equalToJson("{ \"title\": \"New\", \"id\": 4711 }")));
 	}
 
 	/// The values have each text that gets an escape, so the external system must get the texts of the old file.
@@ -151,7 +184,7 @@ class LegacyTemplateRunIntegrationTest {
 	}
 
 	@Test
-	void runStopsBeforeTheRequestOfTheNodeWhenItsOldHeaderAuthorizationWasTyped() {
+	void runFailsBeforeItsFirstRequestWhenTheOldHeaderAuthorizationOfALaterNodeWasTyped() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		ObjectNode withATypedCredential = OldTemplateFiles.withHeader(
 				withPost(OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1", "objects.make"), "{url}/objects")),
@@ -163,18 +196,13 @@ class LegacyTemplateRunIntegrationTest {
 		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(singleErrorOf(run)).as("the error of the run").containsEntry("alias", "script_1")
 			.containsEntry("path", "/draft/nodes/script_1")
-			.containsEntry("code", "script-failed");
-		assertThat(nodesOf(run).get("tickets_make_1")).as("the node before the stop script")
-			.containsEntry("state", "done");
-		assertThat(nodesOf(run).get("objects_make_1")).as("the node after the stop script")
-			.isEqualTo(Map.of("state", "not-started"));
-		external.server().verify(1, postRequestedFor(urlPathEqualTo("/tickets")));
-		external.server().verify(0, anyRequestedFor(urlPathEqualTo("/objects")));
+			.containsEntry("code", "stop-script");
+		external.server().verify(0, anyRequestedFor(anyUrl()));
 	}
 
 	/// The database keeps 34 digits of a number, so a save refuses the field.
 	@Test
-	void runStopsWithoutTheRequestOfTheNodeWhenAFieldOfItsBodyHasAStopScript() {
+	void runFailsWithoutARequestWhenAFieldOfAnOldBodyHasAStopScript() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		ObjectNode method = withPost(OldTemplateFiles.withFields(OldTemplateFiles.method("0", "tickets.make"),
 				"{ \"title\": \"New\", \"id\": 12345678901234567890123456789012345 }"));
@@ -183,8 +211,8 @@ class LegacyTemplateRunIntegrationTest {
 
 		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(singleErrorOf(run)).as("the error of the run").containsEntry("alias", "tickets_make_1")
-			.containsEntry("path", "/draft/nodes/tickets_make_1/request/body/id/$oc_script")
-			.containsEntry("code", "script-failed");
+			.containsEntry("path", "/draft/nodes/tickets_make_1/request/body/id")
+			.containsEntry("code", "stop-script");
 		external.server().verify(0, anyRequestedFor(anyUrl()));
 	}
 

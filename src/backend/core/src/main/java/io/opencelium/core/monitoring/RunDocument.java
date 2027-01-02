@@ -271,7 +271,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	record StoredError(String code, String message, String alias, String path, Integer position, Integer line,
 			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
-			List<Integer> rounds, @Nullable Integer request, @Nullable Integer element) {
+			List<Integer> rounds, @Nullable Integer request, @Nullable Integer element, @Nullable String cause,
+			@Nullable String repair) {
 
 		StoredError {
 			missing = missing == null ? List.of() : List.copyOf(missing);
@@ -281,12 +282,12 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		static StoredError of(RunError error) {
 			return new StoredError(error.code(), error.message(), error.alias(), error.path(), error.position(),
 					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
-					error.missing(), error.rounds(), error.request(), error.element());
+					error.missing(), error.rounds(), error.request(), error.element(), error.cause(), error.repair());
 		}
 
 		RunError toError() {
 			return new RunError(code, message, alias, path, position, line, error, reason, step, statusCode, errorId,
-					missing, rounds, request, element);
+					missing, rounds, request, element, cause, repair);
 		}
 
 	}
