@@ -32,14 +32,12 @@ import io.opencelium.core.setup.values.SetupFile;
 import io.opencelium.core.setup.values.SetupFileTemplate;
 import io.opencelium.core.setup.values.SetupValues;
 import io.opencelium.core.setup.values.ValueSource;
+import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
 
 import io.opencelium.core.setup.LaunchDecision.Kind;
 
 /** Never logs: before Spring starts, the log system is not configured. The console is the only output. */
 public final class SetupLauncher {
-
-	private static final List<String> CONFIG_LOCATION_PROPERTIES = List.of("spring.config.location",
-			"spring.config.additional-location", "spring.config.import");
 
 	/** Both spellings that Boot's relaxed binding accepts for the additional location. */
 	private static final List<String> CONFIG_LOCATION_VARIABLES = List.of("SPRING_CONFIG_LOCATION",
@@ -259,7 +257,8 @@ public final class SetupLauncher {
 	}
 
 	private Optional<String> configLocationSetting(List<String> springArguments) {
-		return firstSet(springArguments, CONFIG_LOCATION_PROPERTIES::contains, CONFIG_LOCATION_VARIABLES::contains);
+		return firstSet(springArguments, EnvFileEnvironmentPostProcessor.LOCATION_PROPERTIES::contains,
+				CONFIG_LOCATION_VARIABLES::contains);
 	}
 
 	private Optional<String> bootstrapSetting(List<String> springArguments) {

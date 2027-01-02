@@ -13,7 +13,7 @@ public record ProxyAddress(String host, int port) {
 
 	private static final int DEFAULT_PORT = 80;
 
-	private static final int MAX_PORT = 65535;
+	public static final int MAX_PORT = 65535;
 
 	public static final int MAX_HOST_LENGTH = 253;
 

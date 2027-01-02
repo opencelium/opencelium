@@ -11,7 +11,6 @@ dependencies {
 	implementation project(':common')
 	implementation project(':execution')
 
-	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 

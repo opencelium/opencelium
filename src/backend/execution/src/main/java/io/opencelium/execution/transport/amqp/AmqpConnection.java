@@ -18,6 +18,8 @@ import com.rabbitmq.client.DnsRecordIpAddressResolver;
 import com.rabbitmq.client.ShutdownSignalException;
 import com.rabbitmq.client.impl.CredentialsProvider;
 import com.rabbitmq.client.impl.ForgivingExceptionHandler;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.secrets.TlsContext;
@@ -28,6 +30,8 @@ import static io.opencelium.execution.transport.amqp.AmqpConnectionState.LOGIN_R
 import static io.opencelium.execution.transport.amqp.AmqpConnectionState.NOT_REACHABLE;
 
 public final class AmqpConnection implements AutoCloseable {
+
+	private static final Log log = LogFactory.getLog(AmqpConnection.class);
 
 	/// The library waits 60 seconds for a host that does not answer.
 	private static final Duration LONGEST_CONNECT = Duration.ofSeconds(10);
@@ -48,6 +52,9 @@ public final class AmqpConnection implements AutoCloseable {
 	public AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password) {
 		this.values = values;
 		this.password = password;
+		if (!values.tls()) {
+			log.warn("The broker connection has no TLS: the broker password goes to RabbitMQ as plaintext.");
+		}
 	}
 
 	/// Tries 1 time, and does nothing while the connection is open. A failure is a state and not an exception.

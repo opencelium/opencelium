@@ -1,19 +1,33 @@
+# A worker needs spring.rabbitmq.host. Put your values in an application.yml in ./config/, in ./ or in
+# /etc/opencelium-worker/, and the broker password in opencelium.env in the same directory. Only the system user of the
+# worker may read opencelium.env (chmod 600).
+
 spring:
   application:
     name: opencelium-worker
+  # A worker has no web server, so only this keeps the process on while it waits for RabbitMQ.
+  main:
+    keep-alive: true
+#  rabbitmq:
+#    host: rabbit.example.com
+#    port: 5671                      # default; 5672 without TLS
+#    virtual-host: /
+#    username: opencelium
+#    password: ${OC_BROKER_PASSWORD}  # the value is in opencelium.env
+#    ssl:
+#      enabled: true
 
-server:
-  port: 9091
+#opencelium:
+#  data-dir: ./data                 # Linux: /var/lib/opencelium when it exists and is writable
+#  worker:
+#    name: worker-1                  # default: the host name
+#    broker-ca-certificate-file: /etc/opencelium-worker/ca.pem   # default: the CA certificates of Java
 
 # Apache HttpClient writes each request header, also a credential, and each byte of a request to these loggers at
 # DEBUG. INFO keeps them quiet when a parent logger, for example the root logger, is at DEBUG.
 logging:
   level:
     org.apache.hc.client5.http: INFO
-    # Tomcat writes a request line, a header line and a cookie that it refuses to these loggers at INFO. A proxy with an
-    # incorrect address can send the worker a request of core, with its session JWT.
-    org.apache.coyote.http11.Http11Processor: WARN
-    org.apache.tomcat.util.http.parser.Cookie: WARN
     # Jayway JsonPath writes each value of a filter that it reads, for example an email address, at TRACE, and each
     # path that it evaluates at DEBUG.
     com.jayway.jsonpath: INFO

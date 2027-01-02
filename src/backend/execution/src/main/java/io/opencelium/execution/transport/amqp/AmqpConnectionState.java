@@ -2,6 +2,8 @@ package io.opencelium.execution.transport.amqp;
 
 public enum AmqpConnectionState {
 
+	NOT_SET("not-set"),
+
 	CONNECTED("connected"),
 
 	NOT_REACHABLE("not-reachable"),

@@ -1,6 +1,7 @@
 package io.opencelium.worker;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -214,10 +215,11 @@ class WorkerPropertiesTest {
 	}
 
 	@Test
-	void fromAcceptsThePasswordWhenItHasAnEscapedPlaceholder() {
+	void passwordKeepsThePlaceholderAsTextWhenItIsEscaped() {
 		yml.put(PASSWORD, "pa\\${x}ss");
 
 		assertThatCode(this::properties).doesNotThrowAnyException();
+		assertThat(WorkerProperties.password(environment())).asString(StandardCharsets.UTF_8).isEqualTo("pa${x}ss");
 	}
 
 	/// The setting of core takes the PEM text, so an admin can put the text here, also with the private key.
@@ -244,12 +246,16 @@ class WorkerPropertiesTest {
 	}
 
 	private WorkerProperties properties() {
+		return WorkerProperties.from(environment());
+	}
+
+	private MockEnvironment environment() {
 		var environment = new MockEnvironment();
 		yml.forEach(environment::setProperty);
 		environment.getPropertySources()
 			.addFirst(new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
 					environmentVariables));
-		return WorkerProperties.from(environment);
+		return environment;
 	}
 
 }

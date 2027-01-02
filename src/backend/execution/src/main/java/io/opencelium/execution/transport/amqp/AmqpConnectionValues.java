@@ -9,8 +9,16 @@ import org.jspecify.annotations.Nullable;
 public record AmqpConnectionValues(String host, @Nullable Integer port, String virtualHost, @Nullable String username,
 		boolean tls, @Nullable String caCertificates) {
 
+	public static final String DEFAULT_VIRTUAL_HOST = "/";
+
+	public static final boolean DEFAULT_TLS = true;
+
+	public static int defaultPort(boolean tls) {
+		return ConnectionFactory.portOrDefault(ConnectionFactory.USE_DEFAULT_PORT, tls);
+	}
+
 	int portOrDefault() {
-		return ConnectionFactory.portOrDefault(Objects.requireNonNullElse(port, ConnectionFactory.USE_DEFAULT_PORT), tls);
+		return Objects.requireNonNullElseGet(port, () -> defaultPort(tls));
 	}
 
 }
