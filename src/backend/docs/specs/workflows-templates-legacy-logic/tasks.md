@@ -26,4 +26,4 @@ After each task, a part that only a later task converts has a stop script. Thus 
   5. The object gives 2 rounds and the text 3 rounds. Step 4 gives a stop script in `items`.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work

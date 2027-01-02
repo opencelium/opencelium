@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.legacy;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +119,13 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> warnings) 
 			}
 		});
 		return scripts;
+	}
+
+	/// The values of the inputs of the script in the items of a LOOP, without the names, which are free.
+	Collection<Object> inputsOfTheItems(String alias) {
+		Map<String, Object> script = scripts().get("/draft/nodes/" + alias + "/items");
+		assertThat(script).as("the script in the items of %s", alias).containsKey("inputs");
+		return objectOf(script.get("inputs")).values();
 	}
 
 	List<Tuple> warningTuples() {

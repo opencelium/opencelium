@@ -1,0 +1,97 @@
+{
+  "templateId": "sample-5",
+  "name": "Sample 5: fields and tags of a webhook",
+  "description": "Makes a field for each field of an object, and a tag for each part of a text.",
+  "license": null,
+  "version": "4.4",
+  "link": null,
+  "connection": {
+    "nodeId": null,
+    "connectionId": 15,
+    "title": "Sample title 5",
+    "description": "Sample text 5",
+    "fromConnector": {
+      "nodeId": null,
+      "connectorId": 21,
+      "title": "Sample connector",
+      "invoker": { "name": "Service Desk" },
+      "methods": [
+        {
+          "name": "fields.create",
+          "request": {
+            "endpoint": "{url}/fields?name=${fields[i]~:string}",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "name": "${fields[i]~:string}", "value": "${fields['i']}" }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": { "status": "201", "header": null, "body": null },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "0_0",
+          "label": null,
+          "color": "#FFCFB5"
+        },
+        {
+          "name": "tags.create",
+          "request": {
+            "endpoint": "{url}/tags",
+            "body": {
+              "type": "object", "format": "json", "data": "raw",
+              "fields": { "tag": "${tags[i]~:string}", "title": "" }
+            },
+            "method": "POST",
+            "header": { "Content-Type": "application/json" }
+          },
+          "response": {
+            "name": "response",
+            "success": { "status": "201", "header": null, "body": null },
+            "fail": { "status": "500", "header": null, "body": null }
+          },
+          "dataAggregator": null,
+          "index": "1_0",
+          "label": null,
+          "color": "#E6A8D7"
+        }
+      ],
+      "operators": [
+        {
+          "index": "0", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,
+          "expression": "forin ${fields:object}"
+        },
+        {
+          "index": "1", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,
+          "expression": "${tags:string} SplitString ';'"
+        }
+      ]
+    },
+    "toConnector": {
+      "nodeId": null,
+      "connectorId": 22,
+      "title": "Sample connector",
+      "invoker": { "name": "CMDB" },
+      "methods": [],
+      "operators": []
+    },
+    "fieldBinding": [
+      {
+        "nodeId": null,
+        "from": [],
+        "to": [ { "color": "#E6A8D7", "type": "request", "field": "body.$.title" } ],
+        "enhancement": {
+          "enhanceId": null, "name": "Sample 1", "description": "", "language": "js",
+          "expertCode": "var title = VAR_0.trim();\nRESULT_VAR = title.toUpperCase();",
+          "expertVar": "//var RESULT_VAR = #E6A8D7.(request).body.$.title;\n//var VAR_0 = ${tags[i]~:string};",
+          "simpleCode": null
+        }
+      }
+    ],
+    "ui": null
+  },
+  "ops": 0
+}

@@ -111,6 +111,15 @@ public final class OldTemplateFiles {
 		return loop(index).put("iterator", letter).put("expression", "for " + reference);
 	}
 
+	public static ObjectNode loopOverFields(String index, String letter, String reference) {
+		return loop(index).put("iterator", letter).put("expression", "forin " + reference);
+	}
+
+	/// The old engine reads only a reference in braces here.
+	public static ObjectNode loopOverParts(String index, String letter, String reference, String separator) {
+		return loop(index).put("iterator", letter).put("expression", reference + " SplitString '" + separator + "'");
+	}
+
 	/// Changes the step, as each `with` operation with a step does.
 	public static ObjectNode withEndpoint(ObjectNode step, String endpoint) {
 		requestOf(step).put("endpoint", endpoint);
