@@ -29,8 +29,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.context.WebApplicationContext;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.EnvFileException;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.EnvFileException;
 import io.opencelium.worker.testsupport.WithoutABroker;
 import io.opencelium.worker.testsupport.WorkerStartup;
 
@@ -79,6 +79,29 @@ class WorkerStartTest {
 
 		assertStopsAndNames("opencelium.data-dir", output,
 				() -> WorkerStartup.run(Map.of(), file, "--" + WithoutABroker.HOST, "--" + WithoutABroker.PORT).close());
+	}
+
+	@Test
+	void startStopsAndAdvisesAccessOrABackupWhenTheKeyFileIsDamaged(CapturedOutput output) throws IOException {
+		Path keyFile = Files.createFile(Files.createDirectory(dataDir()).resolve("worker.keys"));
+
+		assertStopsAndNames("opencelium.data-dir", output, () -> start(Map.of()).close());
+
+		assertThat(output).contains("The key file " + keyFile + " of the worker is damaged.",
+				"Give the system user of the worker access to the file, or restore the file from a backup. With a new data"
+						+ " directory, the worker makes new keys: it is then a new worker, which an admin must add.");
+	}
+
+	@Test
+	void startStopsAndAdvisesToDeleteTheFileWhenTheHeartbeatNumberIsDamaged(CapturedOutput output) throws IOException {
+		Path numberFile = Files.writeString(Files.createDirectory(dataDir()).resolve("worker.state"), "no number");
+
+		assertStopsAndNames("opencelium.data-dir", output, () -> start(Map.of()).close());
+
+		assertThat(output).contains(
+				"The file " + numberFile + " with the last heartbeat number cannot be read, or it holds no number.",
+				"Give the system user of the worker access to the file. Delete a damaged file: the number then comes from"
+						+ " the clock of this host, which must not be behind, else core ignores the worker.");
 	}
 
 	@Test

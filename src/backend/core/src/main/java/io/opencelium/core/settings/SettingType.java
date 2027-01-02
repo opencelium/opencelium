@@ -2,7 +2,7 @@ package io.opencelium.core.settings;
 
 import java.util.List;
 
-import io.opencelium.core.config.TerminalText;
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.tenant.json.StoredJson;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.secrets.TlsContext;

@@ -9,8 +9,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.authz.StoredTenantAdmin;
-import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.user.OwnedResources;

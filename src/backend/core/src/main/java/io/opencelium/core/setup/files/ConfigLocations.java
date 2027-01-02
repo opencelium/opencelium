@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
+import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
 
 public final class ConfigLocations {
 

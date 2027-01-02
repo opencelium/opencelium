@@ -9,8 +9,6 @@ dependencies {
 
 	implementation 'org.springframework:spring-context'
 	implementation 'org.springframework:spring-web'
-	// The start of core and of the worker before Spring: the env file, the data directory and the start errors.
-	implementation 'org.springframework.boot:spring-boot'
 	// The HTTP client of the request client: it applies a proxy username to 1 client, also in a tunnel.
 	implementation 'org.apache.httpcomponents.client5:httpclient5'
 	implementation 'com.jayway.jsonpath:json-path'

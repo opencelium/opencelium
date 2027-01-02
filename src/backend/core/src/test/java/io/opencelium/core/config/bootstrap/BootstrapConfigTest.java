@@ -11,7 +11,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import io.opencelium.core.testsupport.CoreStartup;
-import io.opencelium.execution.host.DataDirectory;
+import io.opencelium.startup.DataDirectory;
 
 import static io.opencelium.core.config.OpenCeliumProperties.DEPLOYMENT_MODE;
 import static org.assertj.core.api.Assertions.assertThat;

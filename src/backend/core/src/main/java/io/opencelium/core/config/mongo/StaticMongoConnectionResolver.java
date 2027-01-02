@@ -17,12 +17,12 @@ import org.springframework.boot.mongodb.autoconfigure.PropertiesMongoConnectionD
 import org.springframework.core.env.Environment;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
-import io.opencelium.core.config.TerminalText;
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
 
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_ADDITIONAL_HOSTS;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_AUTHENTICATION_DATABASE;

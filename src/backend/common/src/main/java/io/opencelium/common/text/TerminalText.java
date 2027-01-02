@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.common.text;
 
 import java.util.OptionalInt;
 

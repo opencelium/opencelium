@@ -21,11 +21,8 @@ import javax.crypto.KEM;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.jspecify.annotations.Nullable;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.DataDirectory;
-import io.opencelium.execution.host.PrivateFiles;
+import io.opencelium.execution.files.PrivateFiles;
 
 public final class WorkerKeyFile {
 
@@ -47,11 +44,11 @@ public final class WorkerKeyFile {
 			return Files.notExists(file) ? create() : load();
 		}
 		catch (IOException ex) {
-			throw refusal("The key file " + file + " of the worker cannot be read or written: " + ex, ex);
+			throw new WorkerKeyFileException("The key file " + file + " of the worker cannot be read or written: " + ex, ex);
 		}
 		catch (GeneralSecurityException | IllegalArgumentException damaged) {
 			// Without the cause: its text can hold a part of a key.
-			throw refusal("The key file " + file + " of the worker is damaged.", null);
+			throw new WorkerKeyFileException("The key file " + file + " of the worker is damaged.", null);
 		}
 	}
 
@@ -147,13 +144,6 @@ public final class WorkerKeyFile {
 		finally {
 			lines.forEach(line -> Arrays.fill(line, (byte) 0));
 		}
-	}
-
-	private static BootstrapPropertyException refusal(String message, @Nullable Throwable cause) {
-		return new BootstrapPropertyException(DataDirectory.PROPERTY, message,
-				"Give the system user of the worker access to the file, or restore the file from a backup. With a new"
-						+ " data directory, the worker makes new keys: it is then a new worker, which an admin must add.",
-				cause);
 	}
 
 }

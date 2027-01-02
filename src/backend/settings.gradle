@@ -2,5 +2,6 @@ rootProject.name = 'opencelium-backend'
 
 include 'common'
 include 'execution'
+include 'startup'
 include 'core'
 include 'worker'

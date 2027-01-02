@@ -6,7 +6,7 @@ import org.springframework.core.env.Environment;
 
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.ProcessId;
-import io.opencelium.execution.host.DataDirectory;
+import io.opencelium.startup.DataDirectory;
 
 @Configuration(proxyBeanMethods = false)
 public final class BootstrapConfig {

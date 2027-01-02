@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.mongodb.autoconfigure.MongoProperties;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.startup.BootstrapPropertyException;
 
 public final class BootstrapProperties {
 

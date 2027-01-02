@@ -38,8 +38,8 @@ import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
-import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
+import io.opencelium.startup.BootstrapPropertyException;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;

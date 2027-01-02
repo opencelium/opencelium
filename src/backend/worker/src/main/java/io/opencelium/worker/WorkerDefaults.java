@@ -23,10 +23,10 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.MapPropertySource;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.DataDirDefaults;
-import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.transport.amqp.AmqpConnectionValues;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.DataDirDefaults;
+import io.opencelium.startup.DataDirectory;
 
 final class WorkerDefaults implements EnvironmentPostProcessor, Ordered {
 

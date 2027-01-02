@@ -14,7 +14,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.mock.env.MockEnvironment;
 
-import io.opencelium.execution.host.DataDirDefaults;
+import io.opencelium.startup.DataDirDefaults;
 
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_HOST;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_URI;

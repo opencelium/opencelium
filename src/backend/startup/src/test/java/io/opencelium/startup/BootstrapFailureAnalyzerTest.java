@@ -1,4 +1,4 @@
-package io.opencelium.execution.host;
+package io.opencelium.startup;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;

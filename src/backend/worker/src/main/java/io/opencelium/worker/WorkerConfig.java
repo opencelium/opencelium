@@ -8,11 +8,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import io.opencelium.execution.heartbeat.HeartbeatNumber;
+import io.opencelium.execution.heartbeat.HeartbeatNumberException;
 import io.opencelium.execution.heartbeat.HeartbeatSender;
-import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.secrets.WorkerKeyFile;
+import io.opencelium.execution.secrets.WorkerKeyFileException;
+import io.opencelium.execution.secrets.WorkerKeys;
 import io.opencelium.execution.transport.amqp.AmqpConnection;
 import io.opencelium.execution.transport.amqp.AmqpConnectionTimer;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.DataDirectory;
 
 @Configuration(proxyBeanMethods = false)
 class WorkerConfig {
@@ -42,10 +46,32 @@ class WorkerConfig {
 	@Bean
 	HeartbeatSender heartbeatSender(WorkerProperties properties, DataDirectory dataDirectory,
 			AmqpConnection connection) {
-		return new HeartbeatSender(properties.name(), version(),
-				new WorkerKeyFile(dataDirectory.path()).loadOrCreate(),
-				new HeartbeatNumber(dataDirectory.path(), Clock.systemUTC()), connection::sendHeartbeat,
-				HeartbeatSender::newThread);
+		return new HeartbeatSender(properties.name(), version(), keysIn(dataDirectory), numberIn(dataDirectory),
+				connection::sendHeartbeat, HeartbeatSender::newThread);
+	}
+
+	private static WorkerKeys keysIn(DataDirectory dataDirectory) {
+		try {
+			return new WorkerKeyFile(dataDirectory.path()).loadOrCreate();
+		}
+		catch (WorkerKeyFileException failure) {
+			throw new BootstrapPropertyException(DataDirectory.PROPERTY, failure.getMessage(),
+					"Give the system user of the worker access to the file, or restore the file from a backup. With a new"
+							+ " data directory, the worker makes new keys: it is then a new worker, which an admin must add.",
+					failure);
+		}
+	}
+
+	private static HeartbeatNumber numberIn(DataDirectory dataDirectory) {
+		try {
+			return new HeartbeatNumber(dataDirectory.path(), Clock.systemUTC());
+		}
+		catch (HeartbeatNumberException failure) {
+			throw new BootstrapPropertyException(DataDirectory.PROPERTY, failure.getMessage(),
+					"Give the system user of the worker access to the file. Delete a damaged file: the number then comes"
+							+ " from the clock of this host, which must not be behind, else core ignores the worker.",
+					failure);
+		}
 	}
 
 	/// The manifest of the jar has the version. A start without a jar has none.

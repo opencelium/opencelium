@@ -13,8 +13,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.config.OpenCeliumProperties;
-import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.secrets.keys.RootKeyGenerator;
 import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.setup.exit.SetupFailedException;

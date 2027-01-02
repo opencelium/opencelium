@@ -20,7 +20,7 @@ import io.opencelium.core.secrets.keys.StoredDataKeys;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.startup.BootstrapPropertyException;
 
 public final class MasterKeyGuard {
 

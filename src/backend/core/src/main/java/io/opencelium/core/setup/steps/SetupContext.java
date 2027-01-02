@@ -17,7 +17,7 @@ import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.files.FilePlan;
 import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.startup.BootstrapPropertyException;
 
 public final class SetupContext {
 

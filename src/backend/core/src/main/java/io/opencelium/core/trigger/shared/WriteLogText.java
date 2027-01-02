@@ -6,8 +6,8 @@ import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.user.UsernameLookup;
 
 @Component

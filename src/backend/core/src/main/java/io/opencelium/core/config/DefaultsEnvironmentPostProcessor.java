@@ -15,7 +15,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.execution.host.DataDirDefaults;
+import io.opencelium.startup.DataDirDefaults;
 
 public final class DefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 

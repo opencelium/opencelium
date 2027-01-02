@@ -14,12 +14,12 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.core.env.Environment;
 
 import io.opencelium.common.transport.WorkerName;
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.DataDirectory;
-import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.secrets.TlsContext;
 import io.opencelium.execution.transport.amqp.AmqpConnectionValues;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.DataDirectory;
+import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 

@@ -1,4 +1,4 @@
-package io.opencelium.execution.host;
+package io.opencelium.startup;
 
 import java.io.IOException;
 import java.nio.file.Files;

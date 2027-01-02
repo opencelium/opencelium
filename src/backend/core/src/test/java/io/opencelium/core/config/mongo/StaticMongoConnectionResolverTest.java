@@ -13,7 +13,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
-import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.startup.BootstrapPropertyException;
 
 import static io.opencelium.core.config.DeploymentMode.CLOUD;
 import static io.opencelium.core.config.DeploymentMode.SELF_HOST;

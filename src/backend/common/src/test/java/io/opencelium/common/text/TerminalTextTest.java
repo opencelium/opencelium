@@ -1,8 +1,8 @@
-package io.opencelium.core.config;
+package io.opencelium.common.text;
 
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The characters that a printed text shows as {@code ?}: the C0 controls, DEL and the C1 controls, the line feed too,
@@ -13,22 +13,22 @@ class TerminalTextTest {
 
 	@Test
 	void printableReplacesEachControlCharacterWithAQuestionMark() {
-		assertThat(TerminalText.printable("a\u0000b\u001Bc\u001Fd\u007Fe\u0080f\u009Fg\th\ri\nj"))
-				.isEqualTo("a?b?c?d?e?f?g?h?i?j");
+		assertEquals("a?b?c?d?e?f?g?h?i?j",
+				TerminalText.printable("a\u0000b\u001Bc\u001Fd\u007Fe\u0080f\u009Fg\th\ri\nj"));
 	}
 
 	@Test
 	void printableReplacesEachBidiControlWithAQuestionMark() {
-		assertThat(TerminalText.printable("a\u202Ab\u202Bc\u202Cd\u202De\u202Ef\u2066g\u2067h\u2068i\u2069j"))
-				.isEqualTo("a?b?c?d?e?f?g?h?i?j");
+		assertEquals("a?b?c?d?e?f?g?h?i?j",
+				TerminalText.printable("a\u202Ab\u202Bc\u202Cd\u202De\u202Ef\u2066g\u2067h\u2068i\u2069j"));
 	}
 
 	@Test
 	void printableKeepsPlainAndNonAsciiTextUnchanged() {
 		String text = "Gr\u00F6\u00DFe: 10 \u20AC [ok]\u00A0~/oc/data \u2029\u202F\u2065\u206A\u200F";
 
-		assertThat(TerminalText.printable(text)).isEqualTo(text);
-		assertThat(TerminalText.printable("")).isEmpty();
+		assertEquals(text, TerminalText.printable(text));
+		assertEquals("", TerminalText.printable(""));
 	}
 
 }

@@ -33,6 +33,7 @@ def springdocVersion = '3.2.0'
 dependencies {
 	implementation project(':common')
 	implementation project(':execution')
+	implementation project(':startup')
 
 	// Only the annotations of the feature boundaries. Nothing reads them at runtime, so they stay out of the jar.
 	compileOnly "org.springframework.modulith:spring-modulith-api:${springModulithVersion}"

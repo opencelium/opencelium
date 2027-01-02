@@ -7,7 +7,8 @@ The module `startup` holds the part of the setup wizard that core and a worker s
 
 | Package | Change |
 |---|---|
-| `startup` (a new module) | The code of `execution.host`, and the marks of a directory |
+| `startup` (a new module) | The code of `execution.host` without the private files, and the marks of a directory |
+| `execution.files` (new) | The private files, from `execution.host`. The engine uses them, and `startup` does not. |
 | `startup.setup` (new) | The shared part of the wizard: the launcher, the terminal, the description of a value, the environment snapshot, the setup file, the summary, the file plan and its rollback |
 | `common.text` (new) | The replacement of control characters in a text, from `core.config`. Core also uses it for its application log. |
 | `execution.transport.amqp` | The test of a broker login |

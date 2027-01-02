@@ -12,7 +12,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 import io.opencelium.execution.testsupport.fixture.FilePermissions;
@@ -122,7 +121,7 @@ class HeartbeatNumberTest {
 	}
 
 	private void assertStopsTheStart() {
-		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> new HeartbeatNumber(tmp, clock))
+		assertThatExceptionOfType(HeartbeatNumberException.class).isThrownBy(() -> new HeartbeatNumber(tmp, clock))
 			.withMessageContaining(state().toString());
 	}
 
