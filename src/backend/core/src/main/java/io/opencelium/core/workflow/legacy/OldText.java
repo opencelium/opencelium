@@ -12,7 +12,8 @@ record OldText(List<Segment> segments) {
 
 	private static final Pattern LIST_SEPARATOR = Pattern.compile("[,\n]");
 
-	private static final String CHARACTERS_WITH_AN_ESCAPE = "\\.+*?()|[]{}^$";
+	/// The characters with a special meaning in a regular expression.
+	static final String CHARACTERS_WITH_AN_ESCAPE = "\\.+*?()|[]{}^$";
 
 	/// Capital and small letters are equal, and `.` also agrees with a line end.
 	private static final String FLAGS = "(?is)";

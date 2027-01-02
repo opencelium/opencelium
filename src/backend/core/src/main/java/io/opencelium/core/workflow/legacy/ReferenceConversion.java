@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.legacy;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -21,6 +22,12 @@ final class ReferenceConversion {
 	private static final String BODY_START = ".body.$";
 
 	private static final String SUCCESS = ".success";
+
+	private static final String ITEM = ".item";
+
+	private static final String NAME_OF_THE_FIELD = ".$.key";
+
+	private static final String VALUE_OF_THE_FIELD = ".$.value";
 
 	private static final String GLOBAL_START = Alias.GLOBAL + ".";
 
@@ -76,36 +83,45 @@ final class ReferenceConversion {
 		};
 	}
 
-	/// An expression is always the full value. So only a text that is 1 webhook value has one.
-	@Nullable Map<String, Object> webhookExpressionOf(String text) {
+	/// The value of a text of a request or of the input of a script: the expression of a webhook value, or the text
+	/// with its new references. Null when a reference has no rule.
+	@Nullable Object valueOf(String text) {
+		// An expression is always the full value. So only a text that is 1 webhook value has one.
 		String expression = expressionOfAWebhookValue(text, false);
-		return expression == null ? null : Map.of(WorkflowRules.EXPRESSION_KEY, expression);
+		return expression != null ? Map.of(WorkflowRules.EXPRESSION_KEY, expression) : textOf(text, false);
 	}
 
-	/// The items of a `for` LOOP: 1 reference, or the expression of a webhook value. The rules of a save cannot put a
-	/// stop script into a LOOP, so each result that they refuse gives null here.
-	@Nullable String itemsOf(OldStep loop) {
-		String list = loop.listOfAForLoop();
-		if (list == null) {
-			return null;
-		}
-		String expression = expressionOfAWebhookValue(list, true);
+	/// The list of a `for` LOOP or the object of a `forin` LOOP: 1 reference, or the expression of a webhook value.
+	/// Null for each other text.
+	@Nullable String listOrObjectOf(String text) {
+		String expression = expressionOfAWebhookValue(text, true);
 		if (expression != null) {
-			return hasOnlyCorrectReferences(expression) ? expression : null;
+			return expression;
 		}
-		String reference = textOf(list, false);
+		String reference = textOf(text, false);
 		return reference != null && isOneReference(reference) ? reference : null;
 	}
 
-	/// Null when the text is not 1 webhook value. With `asAList`, also for a type with a function: it is no list.
-	private @Nullable String expressionOfAWebhookValue(String text, boolean asAList) {
+	/// The reference to what a LOOP reads, as a reference to its element compares it: without a `?` and without the
+	/// function of a type.
+	@Nullable String comparedOf(OldReference reference) {
+		return switch (reference.form()) {
+			case COLOR, WRAPPED_COLOR -> byColor(reference, true);
+			case VARIABLE -> ofAGlobalVariable(reference.inner());
+			case WEBHOOK -> webhookValueOf(reference, false);
+		};
+	}
+
+	/// Null when the text is not 1 webhook value. With `asACollection`, also for a type with a function: it is no list
+	/// and no object.
+	private @Nullable String expressionOfAWebhookValue(String text, boolean asACollection) {
 		Iterator<OldReference> references = OldReference.readText(text).iterator();
 		if (!references.hasNext()) {
 			return null;
 		}
 		OldReference first = references.next();
 		if (first.form() != OldReference.Form.WEBHOOK || first.start() != 0 || first.end() != text.length()
-				|| asAList && typeFunctionOf(first) != null) {
+				|| asACollection && typeFunctionOf(first) != null) {
 			return null;
 		}
 		return webhookValueOf(first, true);
@@ -114,17 +130,25 @@ final class ReferenceConversion {
 	/// Null when the name has no path.
 	private @Nullable String webhookValueOf(OldReference reference, boolean typed) {
 		String name = reference.name();
-		String path = name.startsWith("[") ? null : OldPath.converted("." + name, this::indexOfTheLetter);
+		String value = name.startsWith("[") ? null : withElements("." + name, true, this::referenceToAWebhookPath);
+		if (value == null) {
+			return null;
+		}
+		String function = typed ? typeFunctionOf(reference) : null;
+		return function == null ? value : function + "(" + value + ")";
+	}
+
+	private @Nullable String referenceToAWebhookPath(String oldPath) {
+		String path = OldPath.converted(oldPath, this::indexOfTheLetter);
 		if (path == null) {
 			return null;
 		}
 		String value = "{#webhook.body.$" + path + "}";
 		// A call sends a single name in its body or in its query.
-		if (name.indexOf('.') < 0 && name.indexOf('[') < 0) {
+		if (oldPath.indexOf('.', 1) < 0 && oldPath.indexOf('[') < 0) {
 			value = value + " orElse {#webhook.query.$" + path + "}";
 		}
-		String function = typed ? typeFunctionOf(reference) : null;
-		return function == null ? value : function + "(" + value + ")";
+		return value;
 	}
 
 	private static @Nullable String typeFunctionOf(OldReference reference) {
@@ -136,27 +160,18 @@ final class ReferenceConversion {
 		};
 	}
 
-	private static boolean hasOnlyCorrectReferences(String expression) {
-		for (WorkflowReference.Part part : WorkflowReference.readText(expression)) {
-			if (part instanceof WorkflowReference.Incorrect) {
-				return false;
-			}
-		}
-		return true;
-	}
-
 	private static boolean isOneReference(String text) {
 		Iterator<WorkflowReference.Part> parts = WorkflowReference.readText(text).iterator();
 		return parts.hasNext() && parts.next() instanceof WorkflowReference.Found && !parts.hasNext();
 	}
 
-	private @Nullable String byColor(OldReference reference, boolean inThePathOfTheUrl) {
+	private @Nullable String byColor(OldReference reference, boolean mustExist) {
 		OldReference.Color color = reference.byColor();
 		StepScopes.Source source = color == null ? null : scopes.sourceOf(color.color());
 		if (source == null) {
 			return null;
 		}
-		String data = dataOf(source, color);
+		PartAndPath data = dataOf(source, color);
 		String rounds = roundsOf(source);
 		if (data == null || rounds == null) {
 			return null;
@@ -164,18 +179,21 @@ final class ReferenceConversion {
 		// The old engine gives an empty value for a method that did not execute. In the path of a URL, an empty value
 		// would name another object, so a run must stop there.
 		boolean always = source.around().isEmpty() || around.contains(source.around().getLast());
-		String missing = inThePathOfTheUrl || always ? "" : "?";
-		return WorkflowRules.REFERENCE_START + source.alias() + rounds + "." + data + missing + "}";
+		// A LOOP compares what it reads without a `?`, and each of its elements exists.
+		boolean element = OldPath.nextElementSelector(data.oldPath(), 0) != null;
+		String end = mustExist || always || element ? "}" : "?}";
+		String start = WorkflowRules.REFERENCE_START + source.alias() + rounds + "." + data.part();
+		return withElements(data.oldPath(), false, oldPath -> referenceOf(start, oldPath, end));
 	}
 
-	private @Nullable String dataOf(StepScopes.Source source, OldReference.Color color) {
+	private @Nullable PartAndPath dataOf(StepScopes.Source source, OldReference.Color color) {
 		String side = color.ofResponse() ? "rs" : "rq";
 		String data = color.data();
 		if (color.ofResponse() && STATUS.equals(data)) {
-			return side + STATUS;
+			return new PartAndPath(side + STATUS, "");
 		}
 		if (data.startsWith(HEADER_START)) {
-			return pathOf(side + HEADER_START, data.substring(HEADER_START.length()));
+			return new PartAndPath(side + HEADER_START, data.substring(HEADER_START.length()));
 		}
 		int start;
 		if (data.startsWith(BODY_START)) {
@@ -188,12 +206,55 @@ final class ReferenceConversion {
 			return null;
 		}
 		// A path reads only JSON.
-		return color.ofResponse() && source.answersXml() ? null : pathOf(side + BODY_START, data.substring(start));
+		return color.ofResponse() && source.answersXml() ? null : new PartAndPath(side + BODY_START, data.substring(start));
 	}
 
-	private @Nullable String pathOf(String part, String oldPath) {
+	/// The reference to the value of `oldPath`, in which a selector can read the element of a LOOP. `referenceTo` gives
+	/// the reference to a path without such a selector: the full path, or the part before the first one.
+	private @Nullable String withElements(String oldPath, boolean ofAWebhookValue,
+			Function<String, @Nullable String> referenceTo) {
+		OldPath.ElementSelector selector = OldPath.nextElementSelector(oldPath, 0);
+		String reference = referenceTo.apply(selector == null ? oldPath : oldPath.substring(0, selector.start()));
+		while (selector != null && reference != null) {
+			int end = selector.end();
+			String element = startOfTheElement(reference, selector, ofAWebhookValue);
+			// A name of a field and a part of a text are texts, so no path can follow.
+			if (element == null || selector.marked() && end < oldPath.length()) {
+				return null;
+			}
+			selector = OldPath.nextElementSelector(oldPath, end);
+			String below = oldPath.substring(end, selector == null ? oldPath.length() : selector.start());
+			reference = referenceOf(element, below, "}");
+		}
+		return reference;
+	}
+
+	/// The reference to the element of the LOOP of the letter, without its `}`. Null when this LOOP does not read what
+	/// `read` reads, or when its elements have no such selector.
+	private @Nullable String startOfTheElement(String read, OldPath.ElementSelector selector,
+			boolean ofAWebhookValue) {
+		StepScopes.Block loop = blockOf(selector.letter());
+		StepScopes.LoopSource source = loop == null ? null : loop.source();
+		if (source == null || !read.equals(source.read())) {
+			return null;
+		}
+		String item = WorkflowRules.REFERENCE_START + loop.alias() + ITEM;
+		return switch (source.kind()) {
+			case FOR -> null;
+			case FORIN -> {
+				if (selector.quoted()) {
+					yield item + (selector.marked() ? NAME_OF_THE_FIELD : VALUE_OF_THE_FIELD);
+				}
+				// Without quotes, only a webhook value names a field in this way.
+				yield ofAWebhookValue ? item + NAME_OF_THE_FIELD : null;
+			}
+			case SPLIT_STRING -> !selector.quoted() && selector.marked() ? item : null;
+		};
+	}
+
+	private @Nullable String referenceOf(String start, String oldPath, String end) {
 		String path = OldPath.converted(oldPath, this::indexOfTheLetter);
-		return path == null ? null : part + path;
+		return path == null ? null : start + path + end;
 	}
 
 	/// A selector for each LOOP around the method that is not around the reader: the round with the same number as that
@@ -214,14 +275,15 @@ final class ReferenceConversion {
 		return rounds.toString();
 	}
 
-	/// The old engine takes the first LOOP with the letter, from the outer LOOP to the inner one.
 	private @Nullable String indexOfTheLetter(String letter) {
-		return around.stream()
-			.filter(block -> letter.equals(block.letter()))
-			.findFirst()
-			.filter(StepScopes.Block::forLoop)
-			.map(ReferenceConversion::indexOf)
-			.orElse(null);
+		StepScopes.Block block = blockOf(letter);
+		StepScopes.LoopSource source = block == null ? null : block.source();
+		return source != null && source.kind() == StepScopes.LoopKind.FOR ? indexOf(block) : null;
+	}
+
+	/// The old engine takes the first LOOP with the letter, from the outer LOOP to the inner one.
+	private StepScopes.@Nullable Block blockOf(String letter) {
+		return around.stream().filter(block -> letter.equals(block.letter())).findFirst().orElse(null);
 	}
 
 	private static String indexOf(StepScopes.Block loop) {
@@ -241,15 +303,23 @@ final class ReferenceConversion {
 			return null;
 		}
 		String variable = WorkflowRules.REFERENCE_START + GLOBAL_START + name;
-		if (end == inner.length()) {
-			return variable + "}";
-		}
-		String path = pathOf(".$", inner.substring(end));
-		return path == null ? null : variable + path + "}";
+		return withElements(inner.substring(end), false,
+				oldPath -> oldPath.isEmpty() ? variable + "}" : referenceOf(variable + ".$", oldPath, "}"));
 	}
 
 	private static String escaped(String text) {
 		return text.replace(WorkflowRules.REFERENCE_START, WorkflowRules.ESCAPED_REFERENCE_START);
+	}
+
+	/// `part` is for example `rs.body.$`, and `oldPath` is the old path below it.
+	private record PartAndPath(String part, String oldPath) {
+
+		/// Without the path, which is a text of the file.
+		@Override
+		public String toString() {
+			return "PartAndPath[]";
+		}
+
 	}
 
 }

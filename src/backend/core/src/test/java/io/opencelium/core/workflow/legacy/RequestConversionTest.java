@@ -430,6 +430,18 @@ class RequestConversionTest {
 		assertThat(converted.eachText()).doesNotContain(MARKER);
 	}
 
+	@Test
+	void convertGivesAStopScriptWithoutTheOtherTextWhenATextFollowsTheMarkOfAPart() {
+		ObjectNode method = withFields(method("1", "tickets.read"),
+				"{ \"title\": \"#FFCFB5.(response).body.$.names[0]~" + MARKER + "\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(TITLE);
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
 	private static String pagingFields(int count) {
 		return IntStream.range(0, count)
 			.mapToObj(i -> "\"f" + i + "\":\"@{}\"")

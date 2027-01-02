@@ -54,10 +54,10 @@ These conditions get a stop script as the full `condition`:
 
 | Old LOOP | `items` |
 |---|---|
-| `forin` with a reference | The expression `entries(...)` with the reference |
-| A reference with `SplitString ';'` | A script that divides the text at each `;`. The old engine ignores empty parts at the end, so the script removes them. An empty text gives 1 empty part. |
+| `forin` with a reference | The expression `entries(...)` with the reference. A webhook value with the type `string`, `number`, `integer` or `boolean` gives a stop script, because it is no object (assumption). |
+| A reference with `SplitString ';'` | A script that divides the text at each `;`. The old engine ignores empty parts at the end, so the script removes them. An empty text and `null` give no round. |
 
-The old engine reads the separator as a regular expression. Thus a separator with a special character, for example `'|'` or `'.'`, gives a stop script (assumption).
+The old engine reads the separator as a regular expression. Thus a separator with a special character, for example `'|'` or `'.'`, gives a stop script (assumption). A reference to the part of such a LOOP is converted, so only `items` needs a repair.
 
 An old reference can read the element of such a LOOP. Its letter is `i` in this table:
 
@@ -107,6 +107,7 @@ These scripts get a stop script:
 - A reference in `'`, and a webhook value or a global variable in a text, get their value. The old engine keeps the text (assumption).
 - A `null` in a text with references or in a `forin` LOOP stops the run, because `concat` and `entries` accept no `null`.
 - A `forin` LOOP over a list stops the run, because `entries` accepts only an object.
+- A webhook value `null` with the type `string` stops the run at a `SplitString` LOOP, because `text` accepts no `null` (assumption).
 - `<`, `<=`, `>` and `>=` compare only numbers. When 2 references give dates, the run stops at that condition.
 - A value of a reference in a pattern can hold `%`, `_`, `*` or a comma. Then `like` can give another result than the old engine.
 - A typed credential in old code stays in the code, as in the old template file. Core does not find it.

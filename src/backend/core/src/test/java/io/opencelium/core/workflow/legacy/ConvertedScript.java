@@ -1,12 +1,21 @@
 package io.opencelium.core.workflow.legacy;
 
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.ScriptLimits;
+import io.opencelium.execution.script.ScriptOutcome;
+import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.script.WaitBudget;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.COPY;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
@@ -28,6 +37,11 @@ final class ConvertedScript {
 	private static final String ID = "#FFCFB5.(response).body.$.id";
 
 	private static final String NAME = "#FFCFB5.(response).body.$.name";
+
+	/// Far above the time and the memory that a code of these tests needs.
+	private static final ScriptLimits LIMITS = new ScriptLimits(30, 64);
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private ConvertedScript() {
 	}
@@ -52,6 +66,23 @@ final class ConvertedScript {
 		assertThat(converted.scripts()).containsOnlyKeys(TITLE);
 		assertThat(converted.warnings()).isEmpty();
 		return converted.scripts().get(TITLE);
+	}
+
+	/// Each input of the script must be a reference, and `valuesByReference` has its JSON value.
+	static JsonNode resultOf(Map<String, Object> script, Map<String, String> valuesByReference, RunScriptEngine engine) {
+		ObjectNode values = JSON.createObjectNode();
+		ConvertedTemplate.objectOf(script.get("inputs")).forEach((name, reference) -> {
+			assertThat(valuesByReference).as("the values of the references").containsKey((String) reference);
+			values.set(name, JSON.readTree(valuesByReference.get(reference)));
+		});
+		List<InputName> names = values.propertyNames().stream().map(InputName::new).toList();
+		ScriptPreparation preparation = engine.prepare((String) script.get("code"), names, LIMITS,
+				WaitBudget.withoutALimit());
+		assertThat(preparation).as("the preparation of the script").isInstanceOf(ScriptPreparation.Prepared.class);
+		ScriptOutcome outcome = engine.run(((ScriptPreparation.Prepared) preparation).script(), ZoneOffset.UTC,
+				_ -> Optional.of(values.toString()), () -> false);
+		assertThat(outcome).as("the run of the script").isInstanceOf(ScriptOutcome.Returned.class);
+		return JSON.readTree(((ScriptOutcome.Returned) outcome).json());
 	}
 
 	static void assertIsAStopScriptWithTheOldCode(ObjectNode binding, Optional<ScriptEngine> scriptEngine) {

@@ -55,9 +55,12 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		return NodeRules.typeOf(node).flatMap(type -> switch (type) {
 			case OPERATION, REQUEST ->
 				Optional.of(inARequestNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()), isStopScript));
-			case IF -> inAnIfNode(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()));
+			case IF -> inTheExpression(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()), NodeRules.CONDITION,
+					isStopScript);
+			case LOOP -> inTheExpression(node, alias, steps.subList(STEPS_OF_A_NODE, steps.size()), NodeRules.ITEMS,
+					isStopScript);
 			// A script node is a stop script already, and a block must keep its steps.
-			case SCRIPT, LOOP, PARALLEL -> Optional.empty();
+			case SCRIPT, PARALLEL -> Optional.empty();
 		});
 	}
 
@@ -67,11 +70,12 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		return "StopScriptPlace[kind=" + kind + "]";
 	}
 
-	/// Only the condition accepts a script. An error in a stop script there has no place.
-	private static Optional<StopScriptPlace> inAnIfNode(JsonPart node, String alias, List<String> below) {
-		boolean accepts = below.equals(List.of(NodeRules.CONDITION))
-				&& !ScriptRules.isScript(node.at(NodeRules.CONDITION));
-		return accepts ? Optional.of(new StopScriptPlace(Kind.VALUE, alias, below)) : Optional.empty();
+	/// In an IF or a LOOP, only `field` accepts a script. An error in a stop script there has no place.
+	private static Optional<StopScriptPlace> inTheExpression(JsonPart node, String alias, List<String> below,
+			String field, Predicate<@Nullable Object> isStopScript) {
+		boolean accepts = !below.isEmpty() && below.getFirst().equals(field)
+				&& !isStopScript.test(node.at(field).value());
+		return accepts ? Optional.of(new StopScriptPlace(Kind.VALUE, alias, List.of(field))) : Optional.empty();
 	}
 
 	private static StopScriptPlace inARequestNode(JsonPart node, String alias, List<String> below,

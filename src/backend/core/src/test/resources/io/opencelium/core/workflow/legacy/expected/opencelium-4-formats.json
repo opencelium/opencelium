@@ -33,14 +33,7 @@
           "body": { "sort": "name" }
         }
       },
-      "loop_1": {
-        "type": "loop",
-        "items": {
-          "$oc_script": {
-            "code": "// forin #E6A8D7.(response).body.$.groups\nthrow new Error('Not converted: the items of a loop. Replace this script.');"
-          }
-        }
-      },
+      "loop_1": { "type": "loop", "items": "entries({#assets_list_1.rs.body.$.groups})" },
       "groups_import_1": {
         "type": "operation",
         "name": "groups.import",
@@ -61,7 +54,8 @@
         "type": "loop",
         "items": {
           "$oc_script": {
-            "code": "// #E6A8D7.(response).body.$.names SplitString ';'\nthrow new Error('Not converted: the items of a loop. Replace this script.');"
+            "inputs": { "text": "{#assets_list_1.rs.body.$.names}" },
+            "code": "const parts = (text ?? '').split(';');\nwhile (parts.at(-1) === '') {\n  parts.pop();\n}\nreturn parts;"
           }
         }
       },

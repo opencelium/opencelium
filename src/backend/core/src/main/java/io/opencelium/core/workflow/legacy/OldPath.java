@@ -13,6 +13,9 @@ final class OldPath {
 	/// Beside letters and digits, a name of an old path can have these characters.
 	static final String NAME_PUNCTUATION = "_-$:@";
 
+	/// After a selector, it reads the name of a field or the part of a text instead of a value.
+	static final char NAME_MARK = '~';
+
 	/// A name with another character of {@link #NAME_PUNCTUATION} has quotes in a path of a workflow.
 	private static final String PLAIN_PUNCTUATION = "_-";
 
@@ -23,6 +26,8 @@ final class OldPath {
 	private static final char CLOSE_BRACKET = ']';
 
 	private static final String EACH_ELEMENT = "*";
+
+	private static final char QUOTE = '\'';
 
 	private OldPath() {
 	}
@@ -68,6 +73,27 @@ final class OldPath {
 		return converted.length() - notCounted <= InvokerPath.MAX_LENGTH ? converted.toString() : null;
 	}
 
+	/// The next selector from `from` on that reads the element of a LOOP with `forin` or `SplitString`: `['k']`,
+	/// `['k']~` or `[k]~`. Null without one.
+	static @Nullable ElementSelector nextElementSelector(String path, int from) {
+		int open = path.indexOf(OPEN_BRACKET, from);
+		while (open >= 0) {
+			int close = path.indexOf(CLOSE_BRACKET, open);
+			if (close < 0) {
+				return null;
+			}
+			boolean quoted = close - open > 2 && path.charAt(open + 1) == QUOTE && path.charAt(close - 1) == QUOTE;
+			boolean marked = close + 1 < path.length() && path.charAt(close + 1) == NAME_MARK;
+			if (quoted || marked) {
+				String letter = quoted ? path.substring(open + 2, close - 1) : path.substring(open + 1, close);
+				return new ElementSelector(open, marked ? close + 2 : close + 1, letter, quoted, marked);
+			}
+			// Not from `open + 1`: many `[` before 1 `]` would take too long.
+			open = path.indexOf(OPEN_BRACKET, close + 1);
+		}
+		return null;
+	}
+
 	static boolean isNumber(String text) {
 		return !text.isEmpty() && text.chars().allMatch(digit -> digit >= '0' && digit <= '9');
 	}
@@ -96,6 +122,17 @@ final class OldPath {
 		boolean plain = name.chars()
 			.allMatch(character -> Character.isLetterOrDigit(character) || PLAIN_PUNCTUATION.indexOf(character) >= 0);
 		path.append(plain ? POINT + name : "['" + name + "']");
+	}
+
+	/// `start` and `end` are the positions of the selector in its path, with its mark.
+	record ElementSelector(int start, int end, String letter, boolean quoted, boolean marked) {
+
+		/// Without the letter, which is a text of the file.
+		@Override
+		public String toString() {
+			return "ElementSelector[quoted=" + quoted + ", marked=" + marked + "]";
+		}
+
 	}
 
 }

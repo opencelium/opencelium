@@ -251,6 +251,41 @@ class LegacyTemplateRunIntegrationTest {
 	}
 
 	@Test
+	void runExecutes1RoundForEachFieldAndForEachPartWhenAnOldFileHasTheOtherLoops() throws Exception {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode field = withPost(OldTemplateFiles.withFields(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("0_0", "fields.make"), "{url}/fields"),
+				"{ \"name\": \"${fields[i]~:string}\", \"value\": \"${fields['i']}\" }"));
+		ObjectNode tag = withPost(OldTemplateFiles.withFields(
+				OldTemplateFiles.withEndpoint(OldTemplateFiles.method("1_0", "tags.make"), "{url}/tags"),
+				"{ \"tag\": \"${tags[i]~:string}\" }"));
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, owner.sessionJwt(),
+				OldTemplateFiles
+					.withSteps(OldTemplateFiles.loopOverFields("0", "i", "${fields:object}"), field,
+							OldTemplateFiles.loopOverParts("1", "i", "${tags:string}", ";"), tag)
+					.toString());
+		Webhook webhook = WebhookCalls.make(mvc, owner.sessionJwt(),
+				useOf(owner, WorkflowTemplateRequests.keyOf(upload)), "link-and-key");
+
+		HttpResponse<String> call = new WebhookCalls(port).send("POST", webhook.callPath(),
+				Map.of(WebhookCalls.ACCESS_KEY_HEADER, webhook.accessKey(), "Content-Type", "application/json"),
+				"{ \"fields\": { \"color\": \"red\", \"size\": 5 }, \"tags\": \"a;;b;;\" }");
+
+		assertThat(WorkflowRequests.fieldsOf(upload)).as("the upload").containsEntry("warnings", List.of());
+		Map<String, Object> run = RunRequests.awaitTheEnd(mvc, WebhookCalls.runOf(call));
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertThat(nodesOf(run).get("loop_1")).as("the LOOP with forin")
+			.containsEntry("rounds", Map.of("total", 2, "ended", 2));
+		assertThat(nodesOf(run).get("loop_2")).as("the LOOP with SplitString")
+			.containsEntry("rounds", Map.of("total", 3, "ended", 3));
+		assertThat(bodiesOf("/fields")).as("the requests in the LOOP with forin")
+			.containsExactlyInAnyOrder(WorkflowRequests.fieldsOf("{ \"name\": \"color\", \"value\": \"red\" }"),
+					WorkflowRequests.fieldsOf("{ \"name\": \"size\", \"value\": 5 }"));
+		assertThat(bodiesOf("/tags")).as("the requests in the LOOP with SplitString")
+			.containsExactlyInAnyOrder(Map.of("tag", "a"), Map.of("tag", ""), Map.of("tag", "b"));
+	}
+
+	@Test
 	void runSendsTheValueOfTheEarlierResponseWhenAnOldFieldBindingOnlyCopiesIt() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		ObjectNode note = withPost(OldTemplateFiles.withFields(
@@ -326,6 +361,14 @@ class LegacyTemplateRunIntegrationTest {
 	private Map<String, Object> runWith(LoggedInUser owner, String workflow, String ticket) {
 		external.server().stubFor(get(urlPathEqualTo("/queue/11")).willReturn(okJson(ticket)));
 		return RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), workflow);
+	}
+
+	private static List<Map<String, Object>> bodiesOf(String path) {
+		return external.server()
+			.findAll(postRequestedFor(urlPathEqualTo(path)))
+			.stream()
+			.map(request -> WorkflowRequests.fieldsOf(request.getBodyAsString()))
+			.toList();
 	}
 
 	private static ObjectNode theListOf2Tickets() {

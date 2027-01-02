@@ -1,7 +1,5 @@
 package io.opencelium.core.workflow.legacy;
 
-import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -17,11 +15,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import io.opencelium.execution.script.InputName;
-import io.opencelium.execution.script.ScriptLimits;
-import io.opencelium.execution.script.ScriptOutcome;
-import io.opencelium.execution.script.ScriptPreparation;
-import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
@@ -35,9 +28,6 @@ class OldScriptRunTest {
 	private static final Map<String, String> VALUES_BY_REFERENCE = Map.of("{#tickets_read_1.rs.body.$.id}", "4096",
 			"{#tickets_read_1.rs.body.$.name}", "\" Anna \"", "{#tickets_read_1.rs.body.$.team}", "\"blue\"",
 			"{#tickets_read_1.rs.body.$.state}", "\"open\"");
-
-	/// Far above the time and the memory that a code of this test needs.
-	private static final ScriptLimits LIMITS = new ScriptLimits(30, 64);
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -101,20 +91,7 @@ class OldScriptRunTest {
 	}
 
 	private static JsonNode resultOf(ObjectNode binding) {
-		Map<String, Object> script = ConvertedScript.of(binding, Optional.of(ENGINE));
-		ObjectNode values = JSON.createObjectNode();
-		ConvertedTemplate.objectOf(script.get("inputs")).forEach((name, reference) -> {
-			assertThat(VALUES_BY_REFERENCE).as("the values of the references").containsKey((String) reference);
-			values.set(name, JSON.readTree(VALUES_BY_REFERENCE.get(reference)));
-		});
-		List<InputName> names = values.propertyNames().stream().map(InputName::new).toList();
-		ScriptPreparation preparation = ENGINE.prepare((String) script.get("code"), names, LIMITS,
-				WaitBudget.withoutALimit());
-		assertThat(preparation).as("the preparation of the script").isInstanceOf(ScriptPreparation.Prepared.class);
-		ScriptOutcome outcome = ENGINE.run(((ScriptPreparation.Prepared) preparation).script(), ZoneOffset.UTC,
-				_ -> Optional.of(values.toString()), () -> false);
-		assertThat(outcome).as("the run of the script").isInstanceOf(ScriptOutcome.Returned.class);
-		return JSON.readTree(((ScriptOutcome.Returned) outcome).json());
+		return ConvertedScript.resultOf(ConvertedScript.of(binding, Optional.of(ENGINE)), VALUES_BY_REFERENCE, ENGINE);
 	}
 
 }

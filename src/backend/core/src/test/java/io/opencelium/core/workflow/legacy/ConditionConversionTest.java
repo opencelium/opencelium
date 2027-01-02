@@ -17,6 +17,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOver;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class ConditionConversionTest {
 
@@ -210,22 +211,52 @@ class ConditionConversionTest {
 		ConvertedCondition.assertIsTheOnlyStopScript(ConvertedTemplate.of(withoutACondition));
 	}
 
+	/// An `exists` or `empty` accepts a missing value, so a webhook value has no function of its type there.
 	@ParameterizedTest(name = "{0}: {1}")
-	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
-			forin #FFCFB5.(response).body.$.fields              ; {%#FFCFB5.(response).body.$.fields['k']%} = 'x'
-			forin #FFCFB5.(response).body.$.fields              ; {%#FFCFB5.(response).body.$.fields['k'].id%} NotNull
-			forin #FFCFB5.(response).body.$.fields              ; {%#FFCFB5.(response).body.$.fields['k']~%} = 'x'
-			#FFCFB5.(response).body.$.names SplitString ';'     ; {%#FFCFB5.(response).body.$.names[k]~%} = 'x'
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.fields['k']~%} = 'x'      | {#loop_1.item.$.key} == 'x'
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.fields['k']~%} Like 'x%'  | {#loop_1.item.$.key} like 'x*'
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.fields['k']%} = 'x'       | {#loop_1.item.$.value} == 'x'
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.fields['k'].id%} NotNull  | {#loop_1.item.$.value.id} exists
+			{%#FFCFB5.(response).body.$.names%} SplitString ';'  | {%#FFCFB5.(response).body.$.names[k]~%} = 'x'         | {#loop_1.item} == 'x'
+			{%#FFCFB5.(response).body.$.names%} SplitString ';'  | {%#FFCFB5.(response).body.$.names[k]~%} NotEmpty      | {#loop_1.item} !empty
+			{%#FFCFB5.(response).body.$.names%} SplitString ';'  | {%#FFCFB5.(response).body.$.names[k]~%} Like "%{%#FFCFB5.(response).body.$.state%}" | {#loop_1.item} like concat('*', {#tickets_read_1.rs.body.$.state})
+			forin ${fields:object}                               | ${fields[k]~:string} = 'x'                            | (text({#loop_1.item.$.key})) == 'x'
+			forin ${fields:object}                               | ${fields['k']:string} IsEmpty                         | ({#loop_1.item.$.value}) empty
+			forin ${fields:object}                               | ${fields['k'].size:number} > 5                        | (number({#loop_1.item.$.value.size})) > 5
+			${names:string} SplitString ';'                      | ${names[k]~:string} = 'x'                             | (text({#loop_1.item})) == 'x'
 			""")
-	void convertGivesAStopScriptWhenTheConditionReadsTheElementOfALoopWithoutFor(String loop, String old) {
-		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(
-				method("0", "tickets.read").put("color", "#FFCFB5"),
-				loop("1").put("iterator", "k").put("expression", loop), condition("1_0", old), condition("1_1")));
+	void convertGivesTheElementOfTheLoopWhenTheConditionReadsIt(String loop, String old, String expression) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withAConditionInTheLoop(loop, old));
 
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/loop_1/items",
-				"/draft/nodes/if_1/condition");
-		assertThat(converted.stopScripts().get("/draft/nodes/if_1/condition")).contains("// " + old);
-		assertThat(converted.node("if_2")).containsEntry("condition", "{#tickets_read_1.rs.body.$.state} == 'open'");
+		assertThat(converted.node("if_1")).containsEntry("condition", expression);
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.others['k']~%} = 'x'
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.others['k'].id%} NotNull
+			forin {%#FFCFB5.(response).body.$.fields%}           | {%#FFCFB5.(response).body.$.fields[k]~%} = 'x'
+			{%#FFCFB5.(response).body.$.names%} SplitString ';'  | {%#FFCFB5.(response).body.$.others[k]~%} = 'x'
+			{%#FFCFB5.(response).body.$.names%} SplitString ';'  | {%#FFCFB5.(response).body.$.names['k']~%} = 'x'
+			{%#FFCFB5.(response).body.$.names%} SplitString ';'  | {%#FFCFB5.(response).body.$.names['k']%} = 'x'
+			forin ${fields:object}                               | ${others[k]~:string} = 'x'
+			${names:string} SplitString ';'                      | ${names['k']} = 'x'
+			""")
+	void convertGivesAStopScriptWithTheOldTextWhenTheReferenceOfTheConditionDoesNotFitTheLoop(String loop,
+			String old) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withAConditionInTheLoop(loop, old));
+
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("if_1", "/draft/nodes/if_1/condition", "stop-script"));
+		assertThat(converted.scripts().get("/draft/nodes/if_1/condition").get("code")).asString()
+			.contains("// " + old + "\n");
+	}
+
+	private static ObjectNode withAConditionInTheLoop(String loop, String old) {
+		return withSteps(method("0", "tickets.read").put("color", "#FFCFB5"),
+				loop("1").put("iterator", "k").put("expression", loop), condition("1_0", old));
 	}
 
 }

@@ -10,8 +10,6 @@ import org.jspecify.annotations.Nullable;
 record OldStep(Kind kind, Map<?, ?> fields, @Nullable Object connectorId, @Nullable Object invoker,
 		List<OldStep> steps) {
 
-	private static final String FOR = "for ";
-
 	enum Kind {
 
 		OPERATION, REQUEST, WEBHOOK, UNKNOWN_METHOD, IF, LOOP, UNKNOWN_OPERATOR
@@ -49,10 +47,9 @@ record OldStep(Kind kind, Map<?, ?> fields, @Nullable Object connectorId, @Nulla
 		return "xml".equals(body.get("format"));
 	}
 
-	/// The text after `for` in the expression of a LOOP, or null when the step is no `for` LOOP.
-	@Nullable String listOfAForLoop() {
-		return kind == Kind.LOOP && fields.get("expression") instanceof String expression
-				&& expression.startsWith(FOR) ? expression.substring(FOR.length()) : null;
+	/// The condition of an IF, or what a LOOP goes through.
+	@Nullable String expression() {
+		return fields.get("expression") instanceof String expression ? expression : null;
 	}
 
 	OldStep holding(List<OldStep> inner) {

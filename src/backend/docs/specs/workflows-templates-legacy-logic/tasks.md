@@ -14,16 +14,4 @@ After each task, a part that only a later task converts has a stop script. Thus 
 - **Criteria:** WTG-06, WTG-07, WTG-08.1. **Status:** done
 
 ## Task 3: feat(core): convert the other loops of an old template file
-- **Criteria:** WTG-04, WTG-05, WTG-08
-- **Read:** plan: Approach, Interfaces and contracts (the place of a stop script), Test strategy (WTG-04, WTG-05, the sample files), Risks (the element of another object), Definition of done; architecture: 3.4, 6.8, decisions 61, 68, 69
-- **Function:** A LOOP with `forin` or `SplitString` goes through its fields or its parts. Each step in it reads its element. The new pair of sample files shows these LOOPs with webhook values.
-- **Tests:** `LoopReferenceTest`, `WebhookReferenceTest`, `ConditionConversionTest`, `RefusedPartsTest`, `SampleTemplateFilesTest` (unit); `LegacyTemplateUseIntegrationTest`, `LegacyTemplateRunIntegrationTest` (full application)
-- **Hand test:**
-  1. Read the new sample file, and look for customer data, a host name or a credential.
-  2. Upload it, make a workflow from it, and make a webhook for that workflow.
-  3. Call the webhook with an object of 2 fields and the text `a;;b;;`.
-  4. Upload the same file with the separator `'|'`.
-  5. The object gives 2 rounds and the text 3 rounds. Step 4 gives a stop script in `items`.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WTG-04, WTG-05, WTG-08. **Status:** done

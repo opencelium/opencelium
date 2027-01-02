@@ -1,22 +1,36 @@
 package io.opencelium.core.workflow.legacy;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
+
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.COPY;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOver;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOverFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOverParts;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -26,9 +40,20 @@ class LoopReferenceTest {
 
 	private static final String LIST = "#FFCFB5.(response).body.$.result[]";
 
+	private static final String OBJECT = "{%#FFCFB5.(response).body.$.fields%}";
+
+	private static final String TEXT = "{%#FFCFB5.(response).body.$.names%}";
+
+	private static final String NEW_NOTE = "{ \"title\": \"New\" }";
+
 	private static final String READER = "notes_make_1";
 
 	private static final String TITLE = "/draft/nodes/" + READER + "/request/body/title";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	@AutoClose
+	private static final QuickJsScriptEngine ENGINE = new QuickJsScriptEngine();
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
@@ -70,7 +95,7 @@ class LoopReferenceTest {
 	}
 
 	/// A path of a workflow has 500 characters or less, with its start `body.$`. So only a save refuses the shorter
-	/// name, and it refuses the full file, because it names no place for a stop script in a LOOP.
+	/// name.
 	@ParameterizedTest(name = "{0} characters")
 	@ValueSource(ints = { 495, 600 })
 	void convertGivesAStopScriptOnlyInTheItemsWithTheLongNameWhenLoopsGoThroughWebhookValues(int length) {
@@ -94,14 +119,14 @@ class LoopReferenceTest {
 		assertThat(converted.node("loop_1")).containsEntry("items", "{#tickets_read_1.rs.body.$.result[*]?}");
 	}
 
-	/// A save refuses some of these references, and no stop script can stand before a LOOP.
+	/// A save refuses some of these references, and no stop script can stand before a LOOP. The old engine reads no text
+	/// with a separator whose reference has no braces.
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "for #00AA11.(response).body.$.result[]", "for #FFCFB5.(response).fail.result[]",
 			"for #7A7A7A.(response).body.$.result[]", "for #9EC798.(response).body.$.result[]",
 			"for #FFCFB5.(response).body.$.result[k].items[]", "for #FFCFB5.(response).body.$.result[] or more",
 			"for 5", "for ${ids:string}", "for ${ids:number}", "for ${ids:integer}", "for ${ids:boolean}",
-			"for ${ids:array} or more", "for ${}", "forin #FFCFB5.(response).body.$.result",
-			"#FFCFB5.(response).body.$.names SplitString ';'" })
+			"for ${ids:array} or more", "for ${}", "#FFCFB5.(response).body.$.names SplitString ';'" })
 	void convertGivesAStopScriptInTheItemsWhenTheListOfTheLoopHasNoRule(String expression) {
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOver("1", "i", LIST), close("1_0"),
 				loop("2").put("iterator", "k").put("expression", expression), notes("2_0", "{ \"title\": \"New\" }"),
@@ -169,7 +194,7 @@ class LoopReferenceTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "forin #FFCFB5.(response).body.$.fields", "#FFCFB5.(response).body.$.names SplitString ';'" })
+	@ValueSource(strings = { "forin " + OBJECT, TEXT + " SplitString ';'" })
 	void convertGivesAStopScriptWhenTheOuterLoopWithTheLetterIsNotOneWithFor(String expression) {
 		ObjectNode reader = notes("1_0_0_0", """
 				{ "title": "#FFCFB5.(response).body.$.result[i].id", "id": "#FFCFB5.(response).body.$.result[m].id" }""");
@@ -178,32 +203,27 @@ class LoopReferenceTest {
 			.of(withSteps(tickets(), loop("1").put("iterator", "i").put("expression", expression),
 					loopOver("1_0", "i", LIST), loopOver("1_0_0", "m", LIST), reader));
 
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/loop_1/items", TITLE);
+		assertThat(converted.warningTuples()).containsExactly(tuple(READER, TITLE, "stop-script"));
 		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("id",
 				"{#tickets_read_1.rs.body.$.result[{#loop_3.index}].id}");
 	}
 
-	/// The last 2 references read the element of a `forin` LOOP. As the name `i`, they would read another field.
 	@ParameterizedTest(name = "{0}: {1}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
 			an unknown letter                     | #FFCFB5.(response).body.$.result[x].id
 			the letter of a finished LOOP         | #FFCFB5.(response).body.$.result[i].id
 			the letter of a LOOP with forin       | #FFCFB5.(response).body.$.result[k].id
 			the letter of a LOOP with SplitString | #FFCFB5.(response).body.$.result[s].id
-			the letter in quotes                  | #FFCFB5.(response).body.$.fields['k']
-			the letter in quotes, for the name    | #FFCFB5.(response).body.$.fields['k']~
 			""")
 	void convertGivesAStopScriptWhenTheLetterIsNotOfALoopWithForAroundTheReader(String rule, String old) {
 		ObjectNode reader = notes("2_0_0_0",
 				"{ \"title\": \"" + old + "\", \"id\": \"#FFCFB5.(response).body.$.result[m].id\" }");
 
 		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOver("1", "i", LIST),
-				loop("2").put("iterator", "k").put("expression", "forin #FFCFB5.(response).body.$.fields"),
-				loop("2_0").put("iterator", "s").put("expression", "#FFCFB5.(response).body.$.names SplitString ';'"),
-				loopOver("2_0_0", "m", LIST), reader));
+				loopOverFields("2", "k", OBJECT), loopOverParts("2_0", "s", TEXT, ";"), loopOver("2_0_0", "m", LIST),
+				reader));
 
-		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/loop_2/items",
-				"/draft/nodes/loop_3/items", TITLE);
+		assertThat(converted.warningTuples()).containsExactly(tuple(READER, TITLE, "stop-script"));
 		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("id",
 				"{#tickets_read_1.rs.body.$.result[{#loop_4.index}].id}");
 	}
@@ -306,6 +326,325 @@ class LoopReferenceTest {
 				arguments("a reader in the outer LOOP, after the inner LOOP",
 						withSteps(tickets(), loopOver("1", "i", LIST), loopOver("1_0", "j", LIST), close("1_0_0"),
 								notes("1_1", fields))));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{#tickets_read_1.rs.body.$.fields}               | #FFCFB5.(response).body.$.fields
+			{#tickets_read_1.rs.body.$.fields}               | {%#FFCFB5.(response).body.$.fields%}
+			{#tickets_read_1.rs.body.$.fields}               | {%#FFCFB5.(response).success.fields%}
+			{#tickets_read_1.rq.body.$.fields}               | {%#FFCFB5.(request).body.$.fields%}
+			{#tickets_read_1.rs.body.$.result[0]['$fields']} | {%#FFCFB5.(response).body.$.result[0].$fields%}
+			{#global.limits}                                 | {{global.limits}}
+			{#global.limits.$.teams}                         | {{global.limits.teams}}
+			""")
+	void convertGivesTheEntriesOfTheObjectInTheItemsWhenTheOldLoopHasForin(String reference, String old) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), loopOverFields("1", "k", old), notes("1_0", NEW_NOTE)));
+
+		assertThat(converted.node("loop_1")).containsEntry("items", "entries(" + reference + ")");
+		assertThat(converted.scripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{%#FFCFB5.(response).body.$.names%}           | {#tickets_read_1.rs.body.$.names}
+			{%#FFCFB5.(response).success.names%}          | {#tickets_read_1.rs.body.$.names}
+			{%#FFCFB5.(response).body.$.result[0].names%} | {#tickets_read_1.rs.body.$.result[0].names}
+			{%#FFCFB5.(response).header.$.X-Names%}       | {#tickets_read_1.rs.header.$.X-Names}
+			{{global.names}}                              | {#global.names}
+			""")
+	void convertGivesAScriptWithTheTextAsItsInputInTheItemsWhenTheOldLoopHasSplitString(String old, String reference) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), loopOverParts("1", "s", old, ";"), notes("1_0", NEW_NOTE)));
+
+		assertThat(converted.warnings()).isEmpty();
+		assertThat(converted.scripts()).containsOnlyKeys("/draft/nodes/loop_1/items");
+		assertThat(converted.inputsOfTheItems("loop_1")).containsExactly(reference);
+	}
+
+	/// The old engine removes the spaces around the separator. It gives no round for an empty text and for `null`.
+	@ParameterizedTest(name = "{0} in {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			;    | "a;;b;;"      | [ "a", "", "b" ]
+			;    | "a;b"         | [ "a", "b" ]
+			;    | ";a"          | [ "", "a" ]
+			;    | " a ; b "     | [ " a ", " b " ]
+			;    | "a,b"         | [ "a,b" ]
+			;    | ""            | []
+			;    | null          | []
+			;    | ";"           | []
+			;    | ";;;"         | []
+			-    | "web-01-"     | [ "web", "01" ]
+			_    | "web_01"      | [ "web", "01" ]
+			::   | "a::b:c::::"  | [ "a", "b:c" ]
+			`, ` | "a, b"        | [ "a", " b" ]
+			""")
+	@Timeout(60)
+	void theConvertedItemsGiveThePartsOfTheTextWhenTheOldLoopHasSplitString(String separator, String text,
+			String parts) {
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withSteps(tickets(), loopOverParts("1", "s", TEXT, separator), notes("1_0", NEW_NOTE)),
+				Optional.of(ENGINE));
+
+		assertThat(converted.warnings()).isEmpty();
+		assertThat(converted.scripts()).containsOnlyKeys("/draft/nodes/loop_1/items");
+		assertThat(ConvertedScript.resultOf(converted.scripts().get("/draft/nodes/loop_1/items"),
+				Map.of("{#tickets_read_1.rs.body.$.names}", text), ENGINE))
+			.isEqualTo(JSON.readTree(parts));
+	}
+
+	/// The old engine reads a separator as a regular expression. It removes the spaces around it, so a space is an empty
+	/// separator.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "|", ".", "\\", "\\s", "*", "+", "?", "(", ")", "[", "{", "^", "$", "||", "a|b", ";.", "", " " })
+	void convertGivesAStopScriptInTheItemsWhenTheSeparatorIsEmptyOrHasASpecialCharacter(String separator) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), loopOverParts("1", "s", TEXT, ";"), notes("1_0", NEW_NOTE),
+					loopOverParts("2", "s", TEXT, separator),
+					notes("2_0", "{ \"title\": \"#FFCFB5.(response).body.$.names[s]~\" }")));
+
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("loop_2", "/draft/nodes/loop_2/items", "stop-script"));
+		assertThat(converted.fieldsOfTheBody("notes_make_2")).containsEntry("title", "{#loop_2.item}");
+		assertThat(codeOf(converted, "/draft/nodes/loop_2/items"))
+			.contains("// " + TEXT + " SplitString '" + separator + "'\n");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "forin {%#00AA11.(response).body.$.fields%}", "forin {%#FFCFB5.(response).fail.fields%}",
+			"forin " + OBJECT + " or more", "forin 5", "forin ", "forin ${}", "forin ${fields:object} or more",
+			"forin ${fields:string}", "forin ${fields:number}", "forin ${fields:integer}", "forin ${fields:boolean}",
+			"{%#00AA11.(response).body.$.names%} SplitString ';'", TEXT + " SplitString", "SplitString ';'",
+			"'a;b' SplitString ';'", "5 " + TEXT + " SplitString ';'", TEXT + " SplitString ';' or more",
+			TEXT + " SplitString ;", TEXT + " SplitString \";\"" })
+	void convertGivesAStopScriptInTheItemsWhenTheOldLoopHasAnotherFormOrAReferenceWithoutARule(String expression) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), loopOverFields("1", "k", OBJECT), notes("1_0", NEW_NOTE),
+					loopOverParts("2", "s", TEXT, ";"), notes("2_0", NEW_NOTE),
+					loop("3").put("iterator", "k").put("expression", expression), notes("3_0", NEW_NOTE)));
+
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("loop_3", "/draft/nodes/loop_3/items", "stop-script"));
+		assertThat(codeOf(converted, "/draft/nodes/loop_3/items")).contains("// " + expression);
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{#loop_1.item.$.key}                                  | #FFCFB5.(response).body.$.fields['k']~
+			{#loop_1.item.$.key}                                  | {%#FFCFB5.(response).body.$.fields['k']~%}
+			{#loop_1.item.$.key}                                  | #FFCFB5.(response).success.fields['k']~
+			{#loop_1.item.$.value}                                | #FFCFB5.(response).body.$.fields['k']
+			{#loop_1.item.$.value}                                | {%#FFCFB5.(response).body.$.fields['k']%}
+			{#loop_1.item.$.value}                                | #FFCFB5.(response).success.fields['k']
+			{#loop_1.item.$.value.name}                           | #FFCFB5.(response).body.$.fields['k'].name
+			{#loop_1.item.$.value.teams[0].id}                    | #FFCFB5.(response).body.$.fields['k'].teams[0].id
+			{#loop_1.item.$.value.teams[*].id}                    | #FFCFB5.(response).body.$.fields['k'].teams[].id
+			{#loop_1.item.$.value['amp:id']}                      | #FFCFB5.(response).body.$.fields['k'].amp:id
+			See {#loop_1.item.$.key}: {#loop_1.item.$.value.name} | See {%#FFCFB5.(response).body.$.fields['k']~%}: {%#FFCFB5.(response).body.$.fields['k'].name%}
+			""")
+	void convertGivesTheNameOrTheValueOfTheFieldWhenTheReferenceReadsTheObjectOfTheLoop(String reference, String old) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOverFields("1", "k", OBJECT),
+				notes("1_0", "{ \"title\": \"" + old + "\" }")));
+
+		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("title", reference);
+		assertThat(converted.scripts()).isEmpty();
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{#loop_1.item}      | #FFCFB5.(response).body.$.names[s]~
+			{#loop_1.item}      | {%#FFCFB5.(response).body.$.names[s]~%}
+			{#loop_1.item}      | #FFCFB5.(response).success.names[s]~
+			See {#loop_1.item}. | See {%#FFCFB5.(response).body.$.names[s]~%}.
+			""")
+	void convertGivesThePartOfTheTextWhenTheReferenceReadsTheTextOfTheLoop(String reference, String old) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOverParts("1", "s", TEXT, ";"),
+				notes("1_0", "{ \"title\": \"" + old + "\" }")));
+
+		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("title", reference);
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@Test
+	void convertGivesTheElementOfTheLoopWhenTheLoopAndTheReferenceReadTheSameGlobalVariable() {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(loopOverFields("0", "k", "{{global.limits}}"), loopOverParts("0_0", "s", "{{global.names}}", ";"),
+					notes("0_0_0", """
+							{ "key": "{{global.limits['k']~}}", "max": "{{global.limits['k'].max}}",
+							  "name": "{{global.names[s]~}}" }""")));
+
+		assertThat(converted.fieldsOfTheBody(READER)).isEqualTo(
+				Map.of("key", "{#loop_1.item.$.key}", "max", "{#loop_1.item.$.value.max}", "name", "{#loop_2.item}"));
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@Test
+	void convertGivesTheElementOfEachLoopWhenALoopGoesThroughTheFieldsOfAnElementOfAnotherLoop() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOver("1", "i", LIST),
+				loopOverFields("1_0", "k", "{%#FFCFB5.(response).body.$.result[i].fields%}"),
+				loopOverFields("1_0_0", "m", "{%#FFCFB5.(response).body.$.result[i].fields['k']%}"),
+				notes("1_0_0_0", """
+						{ "id": "#FFCFB5.(response).body.$.result[i].id",
+						  "outer": "#FFCFB5.(response).body.$.result[i].fields['k']~",
+						  "inner": "#FFCFB5.(response).body.$.result[i].fields['k']['m']~",
+						  "value": "#FFCFB5.(response).body.$.result[i].fields['k']['m'].name" }""")));
+
+		assertThat(converted.node("loop_2")).containsEntry("items",
+				"entries({#tickets_read_1.rs.body.$.result[{#loop_1.index}].fields})");
+		assertThat(converted.node("loop_3")).containsEntry("items", "entries({#loop_2.item.$.value})");
+		assertThat(converted.fieldsOfTheBody(READER))
+			.isEqualTo(Map.of("id", "{#tickets_read_1.rs.body.$.result[{#loop_1.index}].id}", "outer",
+					"{#loop_2.item.$.key}", "inner", "{#loop_3.item.$.key}", "value", "{#loop_3.item.$.value.name}"));
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@Test
+	void convertGivesTheElementOfEachLoopWhenTheListAndTheTextOfTheInnerLoopsAreInTheValueOfAField() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOverFields("1", "k", OBJECT),
+				loopOver("1_0", "j", "{%#FFCFB5.(response).body.$.fields['k'].teams[]%}"),
+				notes("1_0_0", "{ \"id\": \"#FFCFB5.(response).body.$.fields['k'].teams[j].id\" }"),
+				loopOverParts("1_1", "s", "{%#FFCFB5.(response).body.$.fields['k'].names%}", ";"), notes("1_1_0", """
+						{ "key": "#FFCFB5.(response).body.$.fields['k']~",
+						  "name": "#FFCFB5.(response).body.$.fields['k'].names[s]~" }""")));
+
+		assertThat(converted.node("loop_2")).containsEntry("items", "{#loop_1.item.$.value.teams[*]}");
+		assertThat(converted.fieldsOfTheBody("notes_make_1")).containsEntry("id",
+				"{#loop_1.item.$.value.teams[{#loop_2.index}].id}");
+		assertThat(converted.inputsOfTheItems("loop_3")).containsExactly("{#loop_1.item.$.value.names}");
+		assertThat(converted.fieldsOfTheBody("notes_make_2"))
+			.isEqualTo(Map.of("key", "{#loop_1.item.$.key}", "name", "{#loop_3.item}"));
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	/// The old engine takes the first LOOP with the letter, so the second reference reads the name of a field of another
+	/// object.
+	@Test
+	void convertGivesAStopScriptWhenTheOuterLoopWithTheLetterGoesThroughAnotherObject() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOverFields("1", "k", OBJECT),
+				loopOverFields("1_0", "k", "{%#FFCFB5.(response).body.$.others%}"), notes("1_0_0", """
+						{ "id": "#FFCFB5.(response).body.$.fields['k']~",
+						  "title": "#FFCFB5.(response).body.$.others['k']~" }""")));
+
+		assertThat(converted.node("loop_2")).containsEntry("items", "entries({#tickets_read_1.rs.body.$.others})");
+		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("id", "{#loop_1.item.$.key}");
+		assertThat(converted.warningTuples()).containsExactly(tuple(READER, TITLE, "stop-script"));
+	}
+
+	/// `k` is the letter of the LOOP with `forin`, `s` that of the LOOP with `SplitString`, and `i` that of the LOOP with
+	/// `for`.
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			the name in another object       | #FFCFB5.(response).body.$.others['k']~
+			the value in another object      | #FFCFB5.(response).body.$.others['k'].id
+			an object in the object          | #FFCFB5.(response).body.$.fields.team['k']
+			the object of the request        | #FFCFB5.(request).body.$.fields['k']
+			the object of another method     | #7A7A7A.(response).body.$.fields['k']
+			a global variable                | {{global.fields['k']}}
+			a part of another text           | #FFCFB5.(response).body.$.others[s]~
+			a part of the text of a request  | #FFCFB5.(request).body.$.names[s]~
+			the name in a text               | #FFCFB5.(response).body.$.names['s']~
+			the value in a text              | #FFCFB5.(response).body.$.names['s']
+			a part of an object              | #FFCFB5.(response).body.$.fields[k]~
+			an element of an object          | #FFCFB5.(response).body.$.fields[k]
+			an element of a text             | #FFCFB5.(response).body.$.names[s]
+			a part of a list                 | #FFCFB5.(response).body.$.result[i]~
+			the name in a list               | #FFCFB5.(response).body.$.result['i']~
+			the value in a list              | #FFCFB5.(response).body.$.result['i']
+			the name with an unknown letter  | #FFCFB5.(response).body.$.fields['x']~
+			the value with an unknown letter | #FFCFB5.(response).body.$.fields['x']
+			the part with an unknown letter  | #FFCFB5.(response).body.$.names[x]~
+			each name                        | #FFCFB5.(response).body.$.fields['*']~
+			each part                        | #FFCFB5.(response).body.$.names[*]~
+			a part by its number             | #FFCFB5.(response).body.$.names[0]~
+			""")
+	void convertGivesAStopScriptWhenTheReferenceDoesNotFitTheLoopOfItsLetter(String rule, String old) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withAReaderInTheLoops(old));
+
+		assertThatOnlyTheTitleIsAStopScript(converted);
+		assertThat(codeOf(converted, TITLE)).contains("// " + old + "\n");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "#FFCFB5.(response).body.$.fields['k']~.id", "#FFCFB5.(response).body.$.fields['k']~[0]",
+			"#FFCFB5.(response).body.$.names[s]~.id" })
+	void convertGivesAStopScriptWhenAPathFollowsTheNameOrThePart(String old) {
+		assertThatOnlyTheTitleIsAStopScript(ConvertedTemplate.of(withAReaderInTheLoops(old)));
+	}
+
+	@Test
+	void convertGivesAStopScriptWhenTheReaderIsAfterTheLoopOfTheElement() {
+		String fields = """
+				{ "title": "#FFCFB5.(response).body.$.fields['k'].name" }""";
+
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withSteps(tickets(), loopOverFields("1", "k", OBJECT), notes("1_0", fields), notes("2", fields)));
+
+		assertThat(converted.fieldsOfTheBody("notes_make_1")).containsEntry("title", "{#loop_1.item.$.value.name}");
+		assertThat(converted.warningTuples())
+			.containsExactly(tuple("notes_make_2", "/draft/nodes/notes_make_2/request/body/title", "stop-script"));
+	}
+
+	/// The reference in the items permits a missing object, and the one in the path of the URL does not.
+	@Test
+	void convertGivesTheElementAlsoInThePathOfTheUrlWhenTheMethodOfTheObjectIsInAnIfBeforeTheLoop() {
+		ObjectNode reader = withEndpoint(notes("1_0", NEW_NOTE), "{url}/fields/{%#FFCFB5.(response).body.$.fields['k']~%}"
+				+ "?value={%#FFCFB5.(response).body.$.fields['k'].name%}");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(condition("0", "{{global.sync}} = 'on'"),
+				method("0_0", "tickets.read").put("color", "#FFCFB5"), loopOverFields("1", "k", OBJECT), reader));
+
+		assertThat(converted.node("loop_1")).containsEntry("items", "entries({#tickets_read_1.rs.body.$.fields?})");
+		assertThat(converted.node(READER)).containsEntry("url", "{url}/fields/{#loop_1.item.$.key}");
+		assertThat(ConvertedTemplate.objectOf(converted.requestOf(READER).get("query"))).containsEntry("value",
+				"{#loop_1.item.$.value.name}");
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	@Test
+	void convertGivesTheElementOfTheLoopWhenAFieldBindingCopiesItOrHasItAsAVariable() {
+		String color = "#9EC798";
+		String key = "#FFCFB5.(response).body.$.fields['k']~";
+		String value = "#FFCFB5.(response).body.$.fields['k'].name";
+		String part = "#FFCFB5.(response).body.$.names[s]~";
+		ObjectNode file = withSteps(tickets(), loopOverFields("1", "k", OBJECT), loopOverParts("1_0", "s", TEXT, ";"),
+				notes("1_0_0", "{ \"key\": \"a\", \"value\": \"b\", \"part\": \"c\", \"title\": \"d\" }").put("color",
+						color));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
+				fieldBindingFrom(List.of(key), color, "body.$.key", COPY),
+				fieldBindingFrom(List.of(value), color, "body.$.value", COPY),
+				withVariables(fieldBindingFrom(List.of(part), color, "body.$.part", COPY), null),
+				fieldBindingFrom(List.of(key, value, part), color, "body.$.title",
+						"RESULT_VAR = VAR_0 + VAR_1 + VAR_2;")));
+
+		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("key", "{#loop_1.item.$.key}")
+			.containsEntry("value", "{#loop_1.item.$.value.name}")
+			.containsEntry("part", "{#loop_2.item}");
+		assertThat(converted.scripts().get(TITLE)).containsEntry("inputs", Map.of("VAR_0", "{#loop_1.item.$.key}", "VAR_1",
+				"{#loop_1.item.$.value.name}", "VAR_2", "{#loop_2.item}"));
+		assertThat(converted.warnings()).isEmpty();
+	}
+
+	private static ObjectNode withAReaderInTheLoops(String title) {
+		return withSteps(tickets(), method("1", "tickets.find").put("color", "#7A7A7A"), loopOver("2", "i", LIST),
+				loopOverFields("2_0", "k", OBJECT), loopOverParts("2_0_0", "s", TEXT, ";"), notes("2_0_0_0", """
+						{ "title": "%s", "key": "#FFCFB5.(response).body.$.fields['k']~",
+						  "name": "#FFCFB5.(response).body.$.names[s]~" }""".formatted(title)));
+	}
+
+	/// The other 2 fields show that the converter reads the elements of the LOOPs.
+	private static void assertThatOnlyTheTitleIsAStopScript(ConvertedTemplate converted) {
+		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("key", "{#loop_2.item.$.key}")
+			.containsEntry("name", "{#loop_3.item}");
+		assertThat(converted.warningTuples()).containsExactly(tuple(READER, TITLE, "stop-script"));
+	}
+
+	private static String codeOf(ConvertedTemplate converted, String pointer) {
+		assertThat(converted.scripts()).containsKey(pointer);
+		return (String) converted.scripts().get(pointer).get("code");
 	}
 
 	private static ObjectNode tickets() {

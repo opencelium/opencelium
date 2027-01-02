@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "name": "Sample 5: fields and tags of a webhook",
+  "description": "Makes a field for each field of an object, and a tag for each part of a text.",
+  "connectors": {
+    "connector_1": { "invoker": "Service Desk" }
+  },
+  "draft": {
+    "nodes": {
+      "loop_1": { "type": "loop", "items": "entries({#webhook.body.$.fields} orElse {#webhook.query.$.fields})" },
+      "fields_create_1": {
+        "type": "operation",
+        "name": "fields.create",
+        "connector": "connector_1",
+        "operation": "fields_create",
+        "method": "POST",
+        "url": "{url}/fields",
+        "request": {
+          "query": { "name": { "$oc_expr": "text({#loop_1.item.$.key})" } },
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "name": { "$oc_expr": "text({#loop_1.item.$.key})" },
+            "value": { "$oc_expr": "{#loop_1.item.$.value}" }
+          }
+        }
+      },
+      "loop_2": {
+        "type": "loop",
+        "items": {
+          "$oc_script": {
+            "inputs": { "text": { "$oc_expr": "text({#webhook.body.$.tags} orElse {#webhook.query.$.tags})" } },
+            "code": "const parts = (text ?? '').split(';');\nwhile (parts.at(-1) === '') {\n  parts.pop();\n}\nreturn parts;"
+          }
+        }
+      },
+      "tags_create_1": {
+        "type": "operation",
+        "name": "tags.create",
+        "connector": "connector_1",
+        "operation": "tags_create",
+        "method": "POST",
+        "url": "{url}/tags",
+        "request": {
+          "header": { "Content-Type": "application/json" },
+          "body": {
+            "tag": { "$oc_expr": "text({#loop_2.item})" },
+            "title": {
+              "$oc_script": {
+                "inputs": { "VAR_0": { "$oc_expr": "text({#loop_2.item})" } },
+                "code": "var RESULT_VAR = null;\nvar title = VAR_0.trim();\nRESULT_VAR = title.toUpperCase();\nreturn RESULT_VAR;"
+              }
+            }
+          }
+        }
+      }
+    },
+    "order": [
+      { "alias": "loop_1", "body": [ { "alias": "fields_create_1" } ] },
+      { "alias": "loop_2", "body": [ { "alias": "tags_create_1" } ] }
+    ]
+  }
+}

@@ -29,6 +29,9 @@ import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOverFields;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loopOverParts;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
@@ -54,6 +57,10 @@ class RefusedPartsTest {
 	private static final String BODY = NODE + "/request/body";
 
 	private static final String STOP_SCRIPT = "stop-script";
+
+	private static final String OBJECT = "{%#FFCFB5.(response).body.$.fields%}";
+
+	private static final String TEXT = "{%#FFCFB5.(response).body.$.names%}";
 
 	/// More digits than the database keeps.
 	private static final String NUMBER_OF_35_DIGITS = "12345678901234567890123456789012345";
@@ -350,6 +357,47 @@ class RefusedPartsTest {
 				"var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;");
 	}
 
+	/// A path of a workflow has 500 characters or less, with its start `body.$`. So only a save refuses the shorter
+	/// name.
+	@ParameterizedTest(name = "{0}, {1} characters")
+	@MethodSource("loopsWithALongName")
+	void convertGivesAStopScriptWithTheOldTextInTheItemsWhenThePathOfTheLoopIsTooLong(String rule, int length,
+			String expression) {
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), loopOverFields("1", "k", OBJECT),
+						method("1_0", "tickets.find"), loopOverParts("2", "s", TEXT, ";"), method("2_0", "tickets.find"),
+						loop("3").put("expression", expression), method("3_0", "tickets.find")));
+
+		assertIsTheOnlyStopScriptInItems(converted, "loop_3", expression);
+	}
+
+	static Stream<Arguments> loopsWithALongName() {
+		return Stream.of(495, 600).flatMap(length -> {
+			String name = "a".repeat(length);
+			return Stream.of(
+					arguments("the fields of an object", length, "forin {%#FFCFB5.(response).body.$." + name + "%}"),
+					arguments("the parts of a text", length,
+							"{%#FFCFB5.(response).body.$." + name + "%} SplitString ';'"),
+					arguments("the fields of a webhook value", length, "forin ${" + name + ":object}"),
+					arguments("the parts of a webhook value", length, "${" + name + ":string} SplitString ';'"));
+		});
+	}
+
+	/// The expression of a LOOP with `forin` is no script, so the script engine does not examine it.
+	@Test
+	void convertGivesAStopScriptWithTheOldTextInTheItemsWhenTheScriptEngineRefusesTheirScript() {
+		Optional<ScriptEngine> busy = Optional.of(FakeScriptEngine.thatGives(
+				code -> code.contains("Not converted: ") ? new ScriptCheck.Correct() : new ScriptCheck.AboveLimit()));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), loopOverFields("1", "k", OBJECT),
+						method("1_0", "tickets.find"), loopOverParts("2", "s", TEXT, ";"), method("2_0", "tickets.find")),
+				busy);
+
+		assertThat(converted.node("loop_1")).containsEntry("items", "entries({#tickets_make_1.rs.body.$.fields})");
+		assertIsTheOnlyStopScriptInItems(converted, "loop_2", TEXT + " SplitString ';'");
+	}
+
 	@Test
 	void convertGivesAStopScriptForEachPartWhenASaveRefusesMoreThan100Parts() {
 		ConvertedTemplate converted = ConvertedTemplate
@@ -380,6 +428,12 @@ class RefusedPartsTest {
 	@Test
 	void convertLeavesTheErrorToTheRulesOfAnUploadWhen10ExaminationsAreNotSufficient() {
 		assertThat(errorsOf(withRefusedNumbersBelowLongKeys(11)).size()).as("the number of the errors").isPositive();
+	}
+
+	private static void assertIsTheOnlyStopScriptInItems(ConvertedTemplate converted, String alias, String old) {
+		String pointer = "/draft/nodes/" + alias + "/items";
+		assertThat(converted.warningTuples()).containsExactly(tuple(alias, pointer, STOP_SCRIPT));
+		assertThat(converted.scripts().get(pointer).get("code")).asString().contains("// " + old + "\n");
 	}
 
 	private static List<String> references(int count) {

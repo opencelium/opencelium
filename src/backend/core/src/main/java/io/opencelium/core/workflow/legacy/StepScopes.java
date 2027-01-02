@@ -11,8 +11,26 @@ import org.jspecify.annotations.Nullable;
 /// method that a color names. 1 object is for 1 old template file.
 final class StepScopes {
 
-	/// 1 IF or LOOP around a step. Only the rounds of a `for` LOOP have an index.
-	record Block(String alias, boolean loop, @Nullable String letter, boolean forLoop) {
+	enum LoopKind {
+
+		FOR, FORIN, SPLIT_STRING
+
+	}
+
+	/// What the letter of a LOOP selects. `read` is the reference to the object of `forin` or to the text of
+	/// `SplitString`, as a reference to an element compares it, and null without one.
+	record LoopSource(LoopKind kind, @Nullable String read) {
+
+		/// Without the reference, which repeats texts of the file.
+		@Override
+		public String toString() {
+			return "LoopSource[kind=" + kind + "]";
+		}
+
+	}
+
+	/// 1 IF or LOOP around a step. An IF and a LOOP without a rule have no source.
+	record Block(String alias, boolean loop, @Nullable String letter, @Nullable LoopSource source) {
 
 		/// The alias identifies a block. A comparison of the letters, which have no limit, takes too long.
 		@Override
@@ -54,9 +72,9 @@ final class StepScopes {
 		methodsByColor = OldSteps.methodsByColor(steps);
 	}
 
-	void enter(OldStep block, String alias) {
+	void enter(OldStep block, String alias, @Nullable LoopSource source) {
 		boolean loop = block.kind() == OldStep.Kind.LOOP;
-		around.add(new Block(alias, loop, block.iterator(), block.listOfAForLoop() != null));
+		around.add(new Block(alias, loop, block.iterator(), source));
 	}
 
 	void leave() {

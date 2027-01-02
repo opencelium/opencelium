@@ -173,7 +173,7 @@
         },
         {
           "index": "1", "type": "loop", "condition": null, "iterator": "s", "uiId": null, "dataAggregator": null,
-          "expression": "#E6A8D7.(response).body.$.names SplitString ';'"
+          "expression": "{%#E6A8D7.(response).body.$.names%} SplitString ';'"
         },
         {
           "index": "2", "type": "loop", "condition": null, "iterator": "i", "uiId": null, "dataAggregator": null,

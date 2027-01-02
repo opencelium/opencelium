@@ -87,14 +87,8 @@ final class ValueConversion {
 	/// Each reference is a text of its own for each target: the LOOPs around the reader change it.
 	private @Nullable Object boundValueOf(FieldBindings.Target target) {
 		OldFieldBinding binding = target.binding();
-		Object value = binding == null ? null : binding.valueFor(this::expressionOrTextOf);
+		Object value = binding == null ? null : binding.valueFor(references::valueOf);
 		return value != null ? value : target.stopScript();
-	}
-
-	/// Null when a reference has no rule.
-	private @Nullable Object expressionOrTextOf(String text) {
-		Map<String, Object> expression = references.webhookExpressionOf(text);
-		return expression != null ? expression : references.textOf(text, false);
 	}
 
 	private Object objectOf(Map<?, ?> object, FieldBindings.@Nullable Target target) {
@@ -141,7 +135,7 @@ final class ValueConversion {
 		if (isPaging(text)) {
 			return PAGING;
 		}
-		Object converted = expressionOrTextOf(text);
+		Object converted = references.valueOf(text);
 		return size.add(converted != null ? converted : StopScript.ofAReference(text));
 	}
 
