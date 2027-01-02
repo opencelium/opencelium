@@ -1,7 +1,7 @@
 # Workflows: the run log: the plan
 
 ## Approach
-The engine makes each report next to its step, before a secret gets into the request. It writes the report into the working file in the same write as the step. 1 virtual thread for each run gives the reports from this file to core in blocks. Core writes each block as tenant documents and then confirms it through the transport. Only then the engine deletes these reports. Thus a crash or a database that does not answer loses no report, and no step waits for the database. Core encrypts the data with the key of the run log. Each hour, an examination of each tenant deletes the old runs and the old data.
+The engine makes each report before a secret gets into the request, and writes it together with its step into the working file. 1 virtual thread for each run gives the reports from this file to core in blocks. Core writes each block as tenant documents and confirms it through the transport, and only then the engine deletes these reports. Thus a crash or a database that does not answer loses no report, and no step waits for the database. Core encrypts the data with the key of the run log. Each hour, an examination of each tenant deletes the old runs and the old data.
 
 ## Modules and packages
 
@@ -127,7 +127,7 @@ No new fake is necessary. More tests:
 | Risk | How the plan handles it |
 |---|---|
 | The full bodies of a test run fill the memory. | The report loses its data. The memory budget does not count it, so another run can fail at the same moment (accepted risk). |
-| 1 thread writes the working file for all runs, so the full body of a test run holds each other run. | A write of 10 MB takes approximately 50 ms (accepted risk). |
+| 1 thread writes the working file for all runs, so the full body of a test run holds each other run. | A write of 10 MB takes approximately 50 ms (assumption, accepted risk). |
 | Many fields of 1 node read 1 large value. | The engine counts the size while it makes the report, and stops at the limit. |
 | A node with `retry` or `split` reads no value again after a crash. | The working file keeps the fields of the report with the calculated values. |
 | Core starts again, and blocks of an ended run wait. | The engine opens the saved job message again, sends these blocks and then deletes the saved data. |
