@@ -57,6 +57,11 @@ public record StopScriptPlace(Kind kind, String alias, List<String> steps) {
 		});
 	}
 
+	/// The names and the numbers below a node in the form of the path of a warning.
+	public static String pathBelowTheNode(List<String> steps) {
+		return Findings.pointer(steps);
+	}
+
 	/// Without the alias and the steps, which repeat texts of the file.
 	@Override
 	public String toString() {

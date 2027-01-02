@@ -46,16 +46,25 @@ final class ReferenceConversion {
 
 	private final ResultSize size;
 
+	private final NodeLines nodeLines;
+
 	private final Map<OldFieldBinding, Map<String, Object>> stopScriptsOfBindings = new IdentityHashMap<>();
 
-	ReferenceConversion(StepScopes scopes, ResultSize size) {
+	private final Map<OldFieldBinding, OpenPlaceCause> causesOfBindings = new IdentityHashMap<>();
+
+	ReferenceConversion(StepScopes scopes, ResultSize size, NodeLines nodeLines) {
 		this.scopes = scopes;
 		this.around = scopes.around();
 		this.size = size;
+		this.nodeLines = nodeLines;
 	}
 
 	ResultSize size() {
 		return size;
+	}
+
+	NodeLines nodeLines() {
+		return nodeLines;
 	}
 
 	/// The text with its new references and the escape of each other start of a reference.
@@ -152,9 +161,22 @@ final class ReferenceConversion {
 		return converted != null ? found : OpenPlaceCause.UNKNOWN_SOURCE;
 	}
 
-	/// 1 object for all targets of a field binding in this step: each one repeats its old text.
-	Map<String, Object> stopScriptOf(OldFieldBinding binding) {
-		return stopScriptsOfBindings.computeIfAbsent(binding, bound -> bound.stopScript(this));
+	/// The stop script of the last binding of `target`, with the nodes of its other bindings and of `replaced`.
+	Map<String, Object> stopScriptOf(FieldBindings.Target target, @Nullable Object replaced) {
+		List<OldFieldBinding> bindings = target.bindings();
+		OldFieldBinding last = bindings.getLast();
+		if (bindings.size() == 1 && replaced == null) {
+			// 1 object for all targets of a field binding in this step: each one repeats its old text.
+			return stopScriptsOfBindings.computeIfAbsent(last, bound -> scriptOfTheBinding(bound, bound));
+		}
+		return scriptOfTheBinding(last, replaced == null ? bindings : List.of(bindings, replaced));
+	}
+
+	/// The cause is found 1 time for each binding: it can have very many references, and targets in very many values.
+	private Map<String, Object> scriptOfTheBinding(OldFieldBinding binding, Object oldPart) {
+		OpenPlaceCause cause = causesOfBindings.computeIfAbsent(binding,
+				read -> firstCause(read.cause(), read.oldReferences()));
+		return binding.stopScript(cause, nodeLines, oldPart);
 	}
 
 	private String newFormOf(OldReference reference, boolean mustExist) {

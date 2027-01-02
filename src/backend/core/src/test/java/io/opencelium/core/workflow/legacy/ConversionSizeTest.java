@@ -199,6 +199,120 @@ class ConversionSizeTest {
 		});
 	}
 
+	/// A stop script shows no variable here, so it is short, and the size limit does not stop the file.
+	@Test
+	@Timeout(10)
+	void convertGivesEachStopScriptInTimeWhenTheFirstVariableIsTooLongAndVeryManyFieldsHave2Bindings() {
+		ObjectNode file = withASecondBindingForEachTarget("#FFCFB5.(response).body.$.id",
+				OldTemplateFiles.withManyTargets(10_000, withATooLongFirstVariable()));
+
+		assertEachStopScriptHasTheComment(10_001, file, "// RESULT_VAR = VAR_0 + 1;", "// #FFCFB5: tickets_read_1");
+	}
+
+	@Test
+	@Timeout(10)
+	void convertGivesEachStopScriptInTimeWhenTheFirstVariableIsTooLongAndTheTargetsAreInVeryManySteps() {
+		ObjectNode binding = withATooLongFirstVariable();
+		ArrayNode targets = (ArrayNode) binding.get("to");
+		targets.removeAll();
+		List<ObjectNode> steps = new ArrayList<>();
+		IntStream.range(0, 10_000).forEach(i -> {
+			steps.add(method(String.valueOf(i), "objects.make").put("color", colorOf(i)));
+			targets.addObject().put("color", colorOf(i)).put("type", "request").put("field", "body.$.limit");
+		});
+		ObjectNode file = OldTemplateFiles.withFieldBindings(withSteps(steps.toArray(ObjectNode[]::new)), binding);
+
+		assertEachStopScriptHasTheComment(10_000, file, "// RESULT_VAR = VAR_0 + 1;");
+	}
+
+	/// The line of a color with 49,880 characters fits into a code alone, but not below the line of the variable. The
+	/// lines of the short colors must fill each stop script, so that the size limit stops the file.
+	@ParameterizedTest(name = "{0} characters")
+	@ValueSource(ints = { 49_880, 60_000 })
+	@Timeout(10)
+	void convertRefusesTheFileInTimeWhenAColorIsTooLongAndVeryManyFieldsHaveABindingWithVeryManyColors(int characters) {
+		String longColor = "#" + "F".repeat(characters);
+		ObjectNode file = withASecondBindingForEachTarget(longColor + ".(response).body.$.id",
+				OldTemplateFiles.withManyTargets(30_000, withTheVariables(linesInAnotherForm(3_000))));
+		((ObjectNode) file.at("/connection/fromConnector/methods/0")).put("color", longColor);
+		addMethodsWithAColor(3_000, file);
+
+		assertThat(convert(ConvertedTemplate.bodyOf(file)).result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+	}
+
+	/// The stop script of the outer list takes the place of all elements, so the size of the file does not count them.
+	@Test
+	@Timeout(10)
+	void convertMakesNoStopScriptForAnElementWhenListsWithAPagingValueHaveVeryManyElementsWith2Bindings() {
+		ObjectNode file = withASecondBindingForEachTarget("#FFCFB5.(response).body.$.id",
+				OldTemplateFiles.withManyTargets(0, withTheVariables(linesInAnotherForm(3_000))));
+		ArrayNode groups = ((ObjectNode) file.at("/connection/fromConnector/methods/1/request/body/fields"))
+			.putArray("groups");
+		ArrayNode targets = (ArrayNode) file.at("/connection/fieldBinding/0/to");
+		for (int i = 0; i < 10; i++) {
+			ArrayNode group = groups.addArray();
+			for (int j = 0; j < 50; j++) {
+				ArrayNode list = group.addArray();
+				for (int k = 0; k < 20; k++) {
+					list.add(5);
+					targets.addObject()
+						.put("color", "#9EC798")
+						.put("type", "request")
+						.put("field", "body.$.groups[" + i + "][" + j + "][" + k + "]");
+				}
+				list.add("@{page}");
+			}
+			group.add("@{page}");
+		}
+		groups.add("@{page}");
+		addMethodsWithAColor(3_000, file);
+
+		Measured conversion = convert(ConvertedTemplate.bodyOf(file));
+
+		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				result -> assertThat(new ConvertedTemplate(result.body(), result.warnings()).stopScripts())
+					.containsOnlyKeys("/draft/nodes/objects_make_1/request/body/limit",
+							"/draft/nodes/objects_make_1/request/body/groups"));
+		assertThat(conversion.allocatedBytes()).as("the bytes that the conversion allocates").isLessThan(30L * LIMIT);
+	}
+
+	@Test
+	@Timeout(10)
+	void convertReadsTheElements1TimeWhenVeryManyListsInEachOtherHaveAPagingValue() {
+		String marker = "the lists";
+		int levels = 450;
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.id"), "#9EC798",
+				"body.$.ids" + "[0]".repeat(levels), OldTemplateFiles.COPY);
+		ObjectNode reader = withFields(method("1", "objects.make").put("color", "#9EC798"),
+				"{ \"ids\": \"" + marker + "\" }");
+		String file = OldTemplateFiles
+			.withFieldBindings(withSteps(method("0", "tickets.read").put("color", "#FFCFB5"), reader), binding)
+			.toString()
+			.replace("\"" + marker + "\"",
+					"[".repeat(levels) + "5" + ",\"#\"".repeat(1_500_000) + ",\"@{page}\"]".repeat(levels));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/objects_make_1/request/body/ids");
+	}
+
+	/// Only the first lines fit into the code, and the other ones would fill the memory.
+	@Test
+	void convertKeepsNoLineThatDoesNotFitWhenTheQueryHasMoreThan1MillionNamesWithAPlaceholder() {
+		String query = IntStream.range(1_000_000, 2_200_000)
+			.mapToObj(i -> "{" + Integer.toString(i, 36) + "}")
+			.collect(Collectors.joining("&"));
+		String name = "n".repeat(100);
+
+		Measured conversion = convert(
+				ConvertedTemplate.bodyOf(withSteps(withEndpoint(method("0", name), "{url}/tickets?" + query))));
+
+		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				result -> assertThat(new ConvertedTemplate(result.body(), result.warnings()).stopScripts())
+					.containsOnlyKeys("/draft/nodes/script_1"));
+		assertThat(conversion.allocatedBytes()).as("the bytes that the conversion allocates").isLessThan(60L * LIMIT);
+	}
+
 	/// No stop script can stand in a name, so 1 stop script before the node is for all these parameters.
 	@Test
 	void convertNamesTheFirstMissingParametersInTimeWhenTheQueryHasVeryManyNamesWithAReference() {
@@ -336,11 +450,56 @@ class ConversionSizeTest {
 	}
 
 	private static ObjectNode withVeryManyVariables() {
-		String variables = IntStream.range(0, 60_000)
+		return withTheVariables(IntStream.range(0, 60_000)
 			.mapToObj(i -> "//var VAR_" + i + " = #00AA11.(response).body.$.a" + i + ";")
-			.collect(Collectors.joining("\n"));
+			.collect(Collectors.joining("\n")));
+	}
+
+	/// The first variable is longer than a code, and the other ones are short.
+	private static ObjectNode withATooLongFirstVariable() {
+		return withTheVariables("//var VAR_0 = {{" + "a".repeat(60_000) + "}};\n" + IntStream.range(1, 40_000)
+			.mapToObj(i -> "//var VAR_" + i + " = #00AA11.(response).body.$.a" + i + ";")
+			.collect(Collectors.joining("\n")));
+	}
+
+	private static ObjectNode withTheVariables(String variables) {
 		return withVariables(fieldBindingFrom(List.of("#00AA11.(response).body.$.a"), "#9EC798", "body.$.limit",
 				"RESULT_VAR = VAR_0 + 1;"), variables);
+	}
+
+	/// With 2 bindings for a field, each field gets a stop script of its own.
+	private static ObjectNode withASecondBindingForEachTarget(String reference, ObjectNode file) {
+		ArrayNode bindings = (ArrayNode) file.at("/connection/fieldBinding");
+		ObjectNode second = fieldBindingFrom(List.of(reference), "#9EC798", "body.$.limit", OldTemplateFiles.COPY);
+		second.set("to", bindings.get(0).get("to"));
+		bindings.insert(0, second);
+		return file;
+	}
+
+	/// A short line of a variable, and a line with the color of each of very many methods.
+	private static String linesInAnotherForm(int colors) {
+		return "//var VAR_0 = {{" + "a".repeat(100) + "}};\n" + IntStream.range(2, colors)
+			.mapToObj(i -> "//var total = " + colorOf(i) + ".(response).body.$.a;")
+			.collect(Collectors.joining("\n"));
+	}
+
+	private static void addMethodsWithAColor(int colors, ObjectNode file) {
+		ArrayNode methods = (ArrayNode) file.at("/connection/fromConnector/methods");
+		IntStream.range(2, colors)
+			.forEach(i -> methods.add(method(String.valueOf(i), "users.read").put("color", colorOf(i))));
+	}
+
+	private static String colorOf(int step) {
+		return "#%06X".formatted(0x100000 + step);
+	}
+
+	/// With so many scripts, a save refuses the draft, so only the converter reads this file.
+	private static void assertEachStopScriptHasTheComment(int scripts, ObjectNode file, String... comment) {
+		assertThat(convert(ConvertedTemplate.bodyOf(file)).result()).isInstanceOfSatisfying(
+				OldTemplateResult.Converted.class,
+				result -> assertThat(new ConvertedTemplate(result.body(), result.warnings()).stopScripts().values())
+					.hasSize(scripts)
+					.allSatisfy(code -> assertThat(StopScripts.commentOf(code)).containsExactly(comment)));
 	}
 
 	private static ObjectNode withAReferenceInALoop(String reference) {

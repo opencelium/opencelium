@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -71,32 +72,36 @@ final class RefusedParts {
 		};
 	}
 
-	/// Changes the order 1 time for all places: an insert into a list for each place would take too long.
+	/// Changes the order 1 time for all places: an insert into a list for each place would take too long. A stop script
+	/// before a node is written 1 time for all its places.
 	private void putStopScripts(Map<StopScriptPlace, OpenPlaceCause> places) {
-		Map<String, String> scriptsBefore = new HashMap<>();
+		Set<String> stoppedBefore = new LinkedHashSet<>();
 		Set<String> removedNodes = new HashSet<>();
 		places.forEach((place, cause) -> {
 			Map<String, Object> node = content.nodes().get(place.alias());
 			switch (place.kind()) {
 				case VALUE -> replace(node, place, cause);
-				case BEFORE_NODE ->
-					stopBefore(place.alias(), firstCauseIn(remove(node, place.steps()), cause), scriptsBefore);
+				case BEFORE_NODE -> {
+					removeBeforeNode(node, place, cause);
+					stoppedBefore.add(place.alias());
+				}
 				case NODE -> {
-					stopBefore(place.alias(), firstCauseIn(node, cause), scriptsBefore);
+					content.standBefore(place.alias(), firstCauseIn(node, cause), null,
+							content.nodeLines().oldPartsIn(node));
+					stoppedBefore.add(place.alias());
 					removedNodes.add(place.alias());
 				}
 			}
 		});
+		Map<String, String> scriptsBefore = new HashMap<>();
+		stoppedBefore.forEach(alias -> content.addStopScriptBefore(alias)
+			.ifPresent(script -> scriptsBefore.put(alias, script)));
 		removedNodes.forEach(alias -> {
 			content.size().remove(alias);
 			content.size().remove(content.nodes().remove(alias));
 		});
 		draft.put(WorkflowRules.ORDER,
 				orderWith((List<?>) draft.get(WorkflowRules.ORDER), scriptsBefore, removedNodes));
-	}
-
-	private void stopBefore(String alias, OpenPlaceCause cause, Map<String, String> scriptsBefore) {
-		content.addStopScriptBefore(alias, cause).ifPresent(script -> scriptsBefore.put(alias, script));
 	}
 
 	private static OpenPlaceCause firstCauseIn(@Nullable Object value, OpenPlaceCause known) {
@@ -155,21 +160,30 @@ final class RefusedParts {
 	}
 
 	private Object stopScriptFor(String alias, @Nullable Object refused, OpenPlaceCause cause) {
+		OldFieldBinding binding = content.bindingOfTheCode(refused);
 		// A converted code that a save refuses has its own cause, also for a name or a path in an input of it.
-		OpenPlaceCause named = content.isConvertedCode(refused) ? OpenPlaceCause.CODE : firstCauseIn(refused, cause);
-		return StopScript.field(named, content.oldTextOf(alias, refused));
+		if (binding != null) {
+			return binding.stopScript(OpenPlaceCause.CODE, content.nodeLines(), binding);
+		}
+		String old = content.oldExpressionOf(alias);
+		Object oldPart = old != null ? old : content.nodeLines().oldPartsIn(refused);
+		return content.nodeLines().stopScript(firstCauseIn(refused, cause), old, oldPart);
 	}
 
-	/// The removed value, or `null` when another place of the same examination removed it already.
-	private @Nullable Object remove(Map<String, Object> node, List<String> steps) {
-		String last = steps.getLast();
-		if (parentOf(node, steps) instanceof Map<?, ?> object && object.containsKey(last)) {
+	/// Nothing goes when another place of the same examination removed or replaced a value on the path already.
+	private void removeBeforeNode(Map<String, Object> node, StopScriptPlace place, OpenPlaceCause cause) {
+		String last = place.steps().getLast();
+		if (parentOf(node, place.steps()) instanceof Map<?, ?> object && object.containsKey(last)) {
 			content.size().remove(last);
 			Object removed = object.remove(last);
 			content.size().remove(removed);
-			return removed;
+			// The name of a header can be an old text too.
+			content.standBefore(place.alias(), firstCauseIn(removed, cause), place.steps(),
+					List.of(last, content.nodeLines().oldPartsIn(removed)));
 		}
-		return null;
+		else {
+			content.standBefore(place.alias(), cause, null, null);
+		}
 	}
 
 	/// `null` when another place of the same examination replaced or removed a value on the path.

@@ -6,6 +6,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -32,7 +34,7 @@ record OldReference(Form form, int start, int end, String inner) {
 	private static final String PATH_PUNCTUATION = ".*" + OldPath.NAME_PUNCTUATION;
 
 	/// No path of a workflow needs a longer old reference, and its conversion for each target would need much time.
-	private static final int MAX_CHARACTERS_OF_A_SHORT_REFERENCE = 2 * InvokerPath.MAX_LENGTH;
+	static final int MAX_CHARACTERS_OF_A_SHORT_REFERENCE = 2 * InvokerPath.MAX_LENGTH;
 
 	/// In a condition, the old engine reads no reference without braces.
 	private static final Form[] IN_BRACES = { Form.WRAPPED_COLOR, Form.VARIABLE, Form.WEBHOOK };
@@ -107,6 +109,14 @@ record OldReference(Form form, int start, int end, String inner) {
 
 	static boolean isOneShortReference(String text) {
 		return text.length() <= MAX_CHARACTERS_OF_A_SHORT_REFERENCE && foundIn(text) == Found.ALONE;
+	}
+
+	/// The color of each reference by a color, also of one that a reference before it has in it.
+	static Stream<String> colorsIn(String text) {
+		return IntStream
+			.iterate(text.indexOf(COLOR_START), start -> start >= 0, start -> text.indexOf(COLOR_START, start + 1))
+			.filter(start -> endOfTheColor(text, start) >= 0)
+			.mapToObj(start -> text.substring(start, endOfTheColor(text, start)));
 	}
 
 	static List<String> textsIn(String text) {

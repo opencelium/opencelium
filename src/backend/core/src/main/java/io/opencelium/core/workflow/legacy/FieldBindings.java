@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -26,7 +25,7 @@ final class FieldBindings {
 
 	/// By identity: the code of a converted script is 1 object for each binding, and 2 old codes can give equal new
 	/// codes.
-	private final Map<Object, String> oldCodesByCode = new IdentityHashMap<>();
+	private final Map<Object, OldFieldBinding> bindingsByCode = new IdentityHashMap<>();
 
 	private FieldBindings() {
 	}
@@ -41,7 +40,7 @@ final class FieldBindings {
 		if (!(entries instanceof List<?> list)) {
 			throw new InvalidOldTemplateException(null);
 		}
-		Map<String, List<OldStep>> methods = OldSteps.methodsByColor(steps);
+		Map<String, OldStep> methods = OldSteps.methodsByColor(steps);
 		list.forEach(entry -> bindings.add(entry, methods));
 		return bindings;
 	}
@@ -51,13 +50,18 @@ final class FieldBindings {
 		return targetsByMethod.get(method.fields());
 	}
 
-	/// The old code of a converted script, or `null` for each other value.
-	@Nullable String oldCodeOf(@Nullable Object value) {
+	/// The binding of a converted script, or `null` for each other value.
+	@Nullable OldFieldBinding ofTheCode(@Nullable Object value) {
 		return value instanceof Map<?, ?> field && field.get(ScriptForm.KEY) instanceof Map<?, ?> script
-				? oldCodesByCode.get(script.get(StopScript.CODE)) : null;
+				? bindingsByCode.get(script.get(StopScript.CODE)) : null;
 	}
 
-	private void add(Object entry, Map<String, List<OldStep>> methods) {
+	/// An old part of a method with the bindings that fill its body, for the nodes that a stop script names.
+	static Object withBindings(Object oldPart, @Nullable Target target) {
+		return target == null ? oldPart : List.of(oldPart, target.bindings);
+	}
+
+	private void add(Object entry, Map<String, OldStep> methods) {
 		if (!(entry instanceof Map<?, ?> fields && fields.get("to") instanceof List<?> targets) || targets.isEmpty()) {
 			throw new InvalidOldTemplateException(null);
 		}
@@ -65,18 +69,17 @@ final class FieldBindings {
 		OldFieldBinding binding = OldFieldBinding.of(fields);
 		OldScript script = binding.script();
 		if (script != null) {
-			oldCodesByCode.put(script.code(), script.oldCode());
+			bindingsByCode.put(script.code(), binding);
 		}
 		for (Object target : targets) {
 			if (!(target instanceof Map<?, ?> to && to.get("color") instanceof String color)) {
 				throw new InvalidOldTemplateException(null);
 			}
-			// A color of 2 methods names neither of them.
-			List<OldStep> named = methods.getOrDefault(color, List.of());
-			if (named.size() != 1) {
+			OldStep named = methods.get(color);
+			if (named == null) {
 				throw new InvalidOldTemplateException(null);
 			}
-			bind(named.getFirst(), to, binding);
+			bind(named, to, binding);
 		}
 	}
 
@@ -199,7 +202,8 @@ final class FieldBindings {
 
 		private final Map<Object, Target> below = new HashMap<>();
 
-		private @Nullable OldFieldBinding lastBinding;
+		/// The bindings that fill this value or a value in it, in the order of the file.
+		private final List<OldFieldBinding> bindings = new ArrayList<>(1);
 
 		private @Nullable OldFieldBinding binding;
 
@@ -220,20 +224,27 @@ final class FieldBindings {
 			return below.isEmpty() ? binding : null;
 		}
 
-		/// The last binding that fills this value or a value in it, whose stop script this value gets.
-		OldFieldBinding lastBinding() {
-			return Objects.requireNonNull(lastBinding);
+		/// The stop script of this value has the form of the one of the last binding.
+		List<OldFieldBinding> bindings() {
+			return bindings;
 		}
 
 		private void bind(Place place, OldFieldBinding binding) {
 			Target target = this;
 			for (Object step : place.path()) {
-				target.lastBinding = binding;
+				target.add(binding);
 				target = target.below.computeIfAbsent(step, _ -> new Target());
 			}
-			target.lastBinding = binding;
+			target.add(binding);
 			target.binding = place.takesAValue() && !target.bound ? binding : null;
 			target.bound = true;
+		}
+
+		/// The targets of 1 binding come one after the other, so a look at the last one keeps each binding 1 time.
+		private void add(OldFieldBinding filling) {
+			if (bindings.isEmpty() || bindings.getLast() != filling) {
+				bindings.add(filling);
+			}
 		}
 
 	}

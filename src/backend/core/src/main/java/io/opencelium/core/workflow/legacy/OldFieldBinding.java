@@ -2,9 +2,11 @@ package io.opencelium.core.workflow.legacy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,9 +19,11 @@ import io.opencelium.core.workflow.rules.OpenPlaceCause;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 
 /// What 1 old field binding gives its targets: the old reference that it only copies, or the script of its code, or
-/// else a stop script. `cause` and `oldReferences` give the cause of that stop script, and `oldText` its comment.
+/// else a stop script. `cause` and `oldReferences` give the cause of that stop script, `oldText` and `variableLines`
+/// its comment, and `nodeParts` are the old parts of the binding whose nodes the comment names, also unshown ones.
 record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, OpenPlaceCause cause,
-		List<OldReference> oldReferences, @Nullable String oldText) {
+		List<OldReference> oldReferences, @Nullable String oldText, List<String> variableLines,
+		List<Object> nodeParts) {
 
 	private static final String JAVASCRIPT = "js";
 
@@ -33,18 +37,21 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 
 	OldFieldBinding {
 		oldReferences = List.copyOf(oldReferences);
+		variableLines = List.copyOf(variableLines);
+		nodeParts = List.copyOf(nodeParts);
 	}
 
 	static OldFieldBinding of(Map<?, ?> binding) {
 		Object enhancement = binding.get("enhancement");
+		Object from = binding.get("from");
 		// Another form than an object can hide a script.
 		if (enhancement != null && !(enhancement instanceof Map)) {
-			return new OldFieldBinding(null, null, OpenPlaceCause.OTHER, List.of(), null);
+			return new OldFieldBinding(null, null, OpenPlaceCause.OTHER, List.of(), null, List.of(),
+					Stream.of(referencesOf(from), enhancement).filter(Objects::nonNull).toList());
 		}
 		Map<?, ?> parts = enhancement instanceof Map<?, ?> object ? object : Map.of();
 		Object code = parts.get("expertCode");
 		boolean none = code == null || code instanceof String text && text.isBlank();
-		Object from = binding.get("from");
 		if (!none && !(code instanceof String text && COPY_SCRIPT.equals(text.strip()))) {
 			return ofCode(parts, code, from);
 		}
@@ -54,12 +61,13 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 		Map<String, @Nullable String> variables = variablesOf(list, from);
 		String copied = unclear ? null : copiedBy(variables);
 		if (copied != null) {
-			return withReferences(copied, null, OpenPlaceCause.OTHER, Stream.of(copied), copied);
+			return withReferences(copied, null, OpenPlaceCause.OTHER, Stream.of(copied), copied, List.of(), parts);
 		}
 		// A line in another form is a fault of the code. Without `from`, the comment has no reference to correct.
 		boolean anotherLine = !unclear && variables == null && list != null && from instanceof List<?>;
 		OpenPlaceCause cause = anotherLine ? OpenPlaceCause.CODE : OpenPlaceCause.UNKNOWN_SOURCE;
-		return withReferences(null, null, cause, textsToExamine(variables, list, from), referencesOf(from));
+		return withReferences(null, null, cause, textsToExamine(variables, list, from), referencesOf(from), List.of(),
+				parts);
 	}
 
 	/// The value for 1 target, or null when it gets the stop script. `valueOf` gives the new form of an old reference.
@@ -70,9 +78,12 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 		return copied == null ? null : valueOf.apply(copied);
 	}
 
-	/// The stop script of a target, with the references as the step of the target reads them.
-	Map<String, Object> stopScript(ReferenceConversion references) {
-		return StopScript.field(references.firstCause(cause, oldReferences), oldText);
+	/// The stop script with the cause `named` and the nodes of `oldPart`, which holds this binding. A save can still
+	/// remove the script, so the old part is kept.
+	Map<String, Object> stopScript(OpenPlaceCause named, NodeLines nodeLines, Object oldPart) {
+		Set<String> lines = new LinkedHashSet<>(variableLines);
+		lines.addAll(nodeLines.of(oldPart));
+		return nodeLines.keep(StopScript.field(named, oldText, lines), oldPart);
 	}
 
 	/// Without the reference and the code, which repeat texts of the file.
@@ -100,7 +111,9 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 		}
 		Stream<String> references = Stream.concat(textsToExamine(variables, list, from),
 				text == null ? Stream.empty() : OldScript.textsOfRef(text));
-		return withReferences(null, script, cause, references, text);
+		// With a line in another form, the comment still gives the variables of the other lines.
+		Map<String, @Nullable String> shown = variables != null ? variables : variablesOfTheLines(list);
+		return withReferences(null, script, cause, references, text, linesOfTheVariables(shown), parts);
 	}
 
 	/// A line in another form must not hide the references of the other lines and of `from` from the cause.
@@ -118,10 +131,12 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 	/// A text that is no short reference gives its cause here. Each step of a target reads the other ones again, so
 	/// there are no more of them than a save accepts as inputs.
 	private static OldFieldBinding withReferences(@Nullable String copied, @Nullable OldScript script,
-			OpenPlaceCause cause, Stream<@Nullable String> texts, @Nullable String oldText) {
+			OpenPlaceCause cause, Stream<@Nullable String> texts, @Nullable String oldText,
+			List<String> variableLines, Map<?, ?> enhancement) {
 		OpenPlaceCause first = cause;
 		List<OldReference> references = new ArrayList<>();
-		for (String text : texts.distinct().limit(WorkflowRules.SCRIPT_MAX_INPUTS).toList()) {
+		List<@Nullable String> all = texts.toList();
+		for (String text : all.stream().distinct().limit(WorkflowRules.SCRIPT_MAX_INPUTS).toList()) {
 			if (text != null && OldReference.isOneShortReference(text)) {
 				references.add(OldReference.readText(text).iterator().next());
 			}
@@ -129,7 +144,33 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 				first = OpenPlaceCause.first(first, OpenPlaceCause.UNKNOWN_SOURCE);
 			}
 		}
-		return new OldFieldBinding(copied, script, first, references, oldText);
+		Stream<@Nullable String> read = Stream.concat(Stream.ofNullable(oldText), all.stream());
+		List<Object> nodeParts = Stream.<Object>concat(read, partsInAnotherForm(enhancement))
+			.filter(Objects::nonNull)
+			.toList();
+		return new OldFieldBinding(copied, script, first, references, oldText, variableLines, nodeParts);
+	}
+
+	/// A code that is no text and each line of the variables in another form. No comment shows them, because they can
+	/// hold a credential.
+	private static Stream<Object> partsInAnotherForm(Map<?, ?> enhancement) {
+		Object code = enhancement.get("expertCode");
+		Object list = enhancement.get("expertVar");
+		Stream<Object> lines = list instanceof String
+				? textLinesOf(list).filter(line -> !VARIABLE_LINE.matcher(line).matches()).map(Object.class::cast)
+				: Stream.ofNullable(list);
+		return Stream.concat(code instanceof String ? Stream.empty() : Stream.ofNullable(code), lines);
+	}
+
+	/// 1 line for each variable. A text that is no reference alone can be a credential.
+	private static List<String> linesOfTheVariables(Map<String, @Nullable String> variables) {
+		List<String> lines = new ArrayList<>();
+		variables.forEach((name, reference) -> {
+			if (reference != null && OldReference.foundIn(reference) == OldReference.Found.ALONE) {
+				lines.add(name + " = " + reference);
+			}
+		});
+		return StopScript.linesThatFit(lines);
 	}
 
 	/// The old engine reads the line of `VAR_0`. Only 1 reference without a text around it: another text would go to
@@ -142,19 +183,11 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 	/// The reference of each variable by its name, from the lines of the list of the variables. Only a list without
 	/// them leaves the choice to `from`. Null when a line or `from` has another form.
 	private static @Nullable Map<String, @Nullable String> variablesOf(@Nullable Object list, @Nullable Object from) {
-		if (list != null && !(list instanceof String)) {
+		// A line in another form can name another reference than `from`.
+		if (list != null && !(list instanceof String) || !linesOf(list).allMatch(Matcher::matches)) {
 			return null;
 		}
-		Map<String, @Nullable String> variables = new LinkedHashMap<>();
-		for (Matcher variable : linesOf(list).toList()) {
-			// Such a line can name another reference than `from`.
-			if (!variable.matches()) {
-				return null;
-			}
-			// The old engine also takes the last line of a variable.
-			variables.put(variable.group(1), variable.group(2));
-		}
-		variables.remove(RESULT);
+		Map<String, @Nullable String> variables = variablesOfTheLines(list);
 		if (variables.isEmpty()) {
 			if (!(from instanceof List<?> entries)) {
 				return null;
@@ -166,9 +199,21 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Open
 		return variables;
 	}
 
+	/// Of each line in the form of a variable. The old engine takes the last line of a variable.
+	private static Map<String, @Nullable String> variablesOfTheLines(@Nullable Object list) {
+		Map<String, @Nullable String> variables = new LinkedHashMap<>();
+		linesOf(list).filter(Matcher::matches).forEach(line -> variables.put(line.group(1), line.group(2)));
+		variables.remove(RESULT);
+		return variables;
+	}
+
 	private static Stream<Matcher> linesOf(@Nullable Object list) {
+		return textLinesOf(list).map(VARIABLE_LINE::matcher);
+	}
+
+	private static Stream<String> textLinesOf(@Nullable Object list) {
 		String lines = list instanceof String text ? text : "";
-		return lines.lines().map(String::strip).filter(line -> !line.isEmpty()).map(VARIABLE_LINE::matcher);
+		return lines.lines().map(String::strip).filter(line -> !line.isEmpty());
 	}
 
 	/// The references of `from`, 1 on each line, or null without one.

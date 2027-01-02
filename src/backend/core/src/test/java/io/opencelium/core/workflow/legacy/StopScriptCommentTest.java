@@ -15,18 +15,23 @@ import tools.jackson.databind.node.ObjectNode;
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
 import io.opencelium.core.testsupport.fixture.StopScripts;
 
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.COPY;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.container;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.methodOfOpenCelium4;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldBindings;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFromAndTo;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withLanguage;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlBody;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static io.opencelium.core.workflow.legacy.ConvertedTemplate.EACH_CODE_CORRECT;
@@ -148,6 +153,109 @@ class StopScriptCommentTest {
 						script));
 	}
 
+	/// These parts have another form than their field, and each of them can hold a credential.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("partsInAnotherForm")
+	void convertNamesTheNodesAndShowsNoOtherTextWhenAPartHasAnotherForm(String part, ObjectNode file, String pointer,
+			List<String> comment) {
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(pointer);
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(pointer))).containsExactlyElementsOf(comment);
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	static Stream<Arguments> partsInAnotherForm() {
+		String otherNode = "// #E6A8D7: users_read_1";
+		String variableLine = "// VAR_0 = #FFCFB5.(response).body.$.result[0].id";
+		String reference = "#E6A8D7.(response).body.$." + MARKER;
+		String script = "RESULT_VAR = VAR_0.trim();";
+
+		ObjectNode condition = condition("1");
+		condition.putArray("expression").add("#FFCFB5.(response).body.$.id").add(MARKER);
+		ObjectNode loop = loop("1");
+		loop.putObject("expression").put("list", "#FFCFB5.(response).body.$.ids").put("note", MARKER);
+
+		ObjectNode otherLine = fieldBinding("#9EC798", "body.$.title", script);
+		withVariables(otherLine,
+				otherLine.at("/enhancement/expertVar").stringValue() + "\n//var total = " + reference + ";");
+		ObjectNode noObject = fieldBinding("#9EC798", "body.$.title").put("enhancement", reference);
+		ObjectNode noCode = fieldBinding("#9EC798", "body.$.title");
+		((ObjectNode) noCode.get("enhancement")).putArray("expertCode").add(reference);
+		ObjectNode noList = fieldBinding("#9EC798", "body.$.title", script);
+		((ObjectNode) noList.get("enhancement")).putArray("expertVar").add("//var VAR_0 = " + reference + ";");
+
+		return Stream.of(
+				arguments("the expression of an IF that is no text", withSteps(tickets(), condition), CONDITION,
+						List.of(NODE_LINE)),
+				arguments("the expression of a LOOP that is no text", withSteps(tickets(), loop), ITEMS,
+						List.of(NODE_LINE)),
+				arguments("a variable line in another form", withTheBinding(otherLine), TITLE,
+						List.of("// " + script, variableLine, NODE_LINE, otherNode)),
+				arguments("an enhancement that is no object", withTheBinding(noObject), TITLE,
+						List.of(NODE_LINE, otherNode)),
+				arguments("a code that is no text", withTheBinding(noCode), TITLE,
+						List.of(variableLine, NODE_LINE, otherNode)),
+				arguments("a list of variables that is no text", withTheBinding(noList), TITLE,
+						List.of("// " + script, NODE_LINE, otherNode)));
+	}
+
+	/// The body itself has no reference: only the field binding reads the other step.
+	@Test
+	void convertNamesTheNodeOfAFieldBindingWhenTheStopScriptStandsForTheFullBody() {
+		ObjectNode reader = withXmlBody(withFields(reader("1").put("color", "#9EC798"), "{ \"title\": \"a\" }"));
+		ObjectNode file = withFieldBindings(withSteps(tickets(), reader),
+				fieldBindingFrom(List.of("#FFCFB5.(response).body.$.id"), "#9EC798", "body.$.title", COPY));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(READER + "/request/body");
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(READER + "/request/body")))
+			.containsExactly(NODE_LINE);
+	}
+
+	@Test
+	void convertNamesTheNodeOfEachFieldBindingWhen2OfThemFillTheSameField() {
+		ObjectNode reader = withFields(reader("2").put("color", "#9EC798"), "{ \"title\": \"New\" }");
+		ObjectNode file = withFieldBindings(withSteps(tickets(), theOtherStep("1", "users.read"), reader),
+				fieldBindingFrom(List.of("#FFCFB5.(response).body.$.id"), "#9EC798", "body.$.title", COPY),
+				fieldBindingFrom(List.of(COLOR + ".(response).body.$.id"), "#9EC798", "body.$.title", COPY));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(TITLE);
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(TITLE))).contains(NODE_LINE,
+				"// " + COLOR + ": users_read_1");
+	}
+
+	/// The stop script takes the place of the list, also of the element that no field binding fills.
+	@Test
+	void convertNamesTheNodeOfEachElementWhenAStopScriptTakesThePlaceOfAListWithAPagingValue() {
+		ObjectNode reader = withFields(reader("2").put("color", "#9EC798"),
+				"{ \"ids\": [ \"a\", \"" + COLOR + ".(response).body.$.id\", \"@{page}\" ] }");
+		ObjectNode file = withFieldBindings(withSteps(tickets(), theOtherStep("1", "users.read"), reader),
+				fieldBindingFrom(List.of("#FFCFB5.(response).body.$.id"), "#9EC798", "body.$.ids[0]", COPY));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(READER + "/request/body/ids");
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(READER + "/request/body/ids")))
+			.contains(NODE_LINE, "// " + COLOR + ": users_read_1");
+	}
+
+	/// The converter removes the header with the paging value, so the node that it makes has no reference.
+	@Test
+	void convertNamesTheNodeOfARemovedPagingValueWhenAStopScriptTakesThePlaceOfTheStep() {
+		ObjectNode step = withHeader(reader("1"), "{ \"X-Page\": \"{%#FFCFB5.(response).body.$.id%}@{page}\" }");
+		((ObjectNode) step.get("request")).remove("method");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), step));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1");
+		assertThat(StopScripts.commentOf(converted.stopScripts().get("/draft/nodes/script_1")))
+			.containsExactly(NODE_LINE);
+	}
+
 	@Test
 	void convertNamesTheNodeOfItsOwnEntryInEachStopScriptWhenAStepChanges2GlobalVariables() {
 		ObjectNode step = method("1", "users.read").put("color", "#E6A8D7");
@@ -193,6 +301,19 @@ class StopScriptCommentTest {
 		assertThat(StopScripts.commentOf(converted.stopScripts().get(CONDITION)))
 			.containsExactlyInAnyOrder("// " + old, NODE_LINE, "// #E6A8D7: users_read_1")
 			.startsWith("// " + old);
+	}
+
+	@Test
+	void convertGivesALineOnlyForTheOtherColorWhenAColorHasMoreCharactersThanAReadableReference() {
+		String longColor = "#" + "F".repeat(2_000);
+		String old = "{%" + longColor + ".(response).body.$.due%} > current_date()"
+				+ " || {%#FFCFB5.(response).body.$.due%} = 'a'";
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), method("1", "users.read").put("color", longColor), condition("2", old)));
+
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(CONDITION))).containsExactly("// " + old,
+				NODE_LINE);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -333,6 +454,13 @@ class StopScriptCommentTest {
 
 	private static ObjectNode withTheReference(ObjectNode reader) {
 		return withFields(reader, "{ \"title\": \"" + COLOR + ".(response).body.$.result[x].id\" }");
+	}
+
+	/// `binding` fills the field `title` of the reader, and `users_read_1` has the color `#E6A8D7`.
+	private static ObjectNode withTheBinding(ObjectNode binding) {
+		ObjectNode reader = withFields(reader("2").put("color", "#9EC798"), "{ \"title\": \"New\" }");
+		return withFieldBindings(withSteps(tickets(), method("1", "users.read").put("color", "#E6A8D7"), reader),
+				binding);
 	}
 
 	private static ObjectNode theOtherStep(String index, String name) {
