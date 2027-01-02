@@ -16,7 +16,7 @@ A workflow has the field `settings` beside `name`, `description` and `draft` (wo
     "timeZone": "Europe/Berlin",
     "maxDurationSeconds": 600,
     "secondStart": "skip",
-    "fullLog": { "enabled": true, "keepSuccessful": 2, "keepFailed": 3 }
+    "keepLogDataDays": 14
   },
   "draft": {}
 }
@@ -29,12 +29,10 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 | `timeZone` | The time zone of the schedules and of the date functions | A zone name | The time zone of the tenant |
 | `maxDurationSeconds` | The longest run time. A longer run fails. | A whole number from 1 to the admin limit | The admin limit |
 | `secondStart` | The result of a second start | `parallel`, `wait`, `skip` | `parallel` |
-| `fullLog.enabled` | The run log keeps the requests and the responses | `true`, `false` | `false` |
-| `fullLog.keepSuccessful` | The number of successful runs that keep the data of their run log (workflows-run-log spec) | A whole number from 0 to the admin limit | `2` |
-| `fullLog.keepFailed` | The same number for failed runs | A whole number from 0 to the admin limit | `3` |
+| `keepLogDataDays` | The number of days that a run keeps the data of its run log after its end (workflows-run-log spec) | A whole number from 0 to the admin limit | `7` |
 
 - A **zone name** is a name of the IANA time zone database, for example `Europe/Berlin` or `UTC`. An offset, for example `+02:00`, is incorrect, because it does not know the summer time. Core accepts the zone names of its installed Java, because the schedules calculate with the same data. Thus some old names, for example `EST`, are incorrect. A name that starts with `SystemV/` is also incorrect, because the database does not have it.
-- A setting is not a part of `draft`. Thus a changed setting applies from the next run, without a release.
+- A setting is not a part of `draft`. Thus a changed setting applies from the next run, without a release. `keepLogDataDays` also applies to the ended runs.
 
 **The second start.** A second start is a start of a workflow that has an open run.
 
@@ -50,18 +48,18 @@ A choice applies to each start that is not a test run: from a schedule, from a w
 |---|---|---|---|
 | `workflows.time-zone` | The time zone of the tenant | No value: the time zone of the host of core | A zone name |
 | `runs.max-duration-hours` | The longest run time of each workflow | `24` | 1 or more, without an upper limit |
-| `runs.max-full-logs` | The largest `keepSuccessful`, and the largest `keepFailed` | `10` | 1 or more, without an upper limit |
+| `runs.keep-days` | The life of a run after its end, in days (workflows-run-log spec). It is also the largest `keepLogDataDays`. | `30` | 1 or more, without an upper limit |
 
-The names, the default `10` and the smallest values are assumptions (assumption). The 2 installation settings are the **admin limits**. They exist because a long run holds a place of the engine, and a full log uses the database. A choice is above an admin limit when its number is larger than the limit. For the longest run time, 1 hour of the limit is 3,600 seconds.
+The names and the smallest values are assumptions (assumption). The 2 installation settings are the **admin limits**. They exist because a long run holds a place of the engine, and the run logs use the database. A choice is above an admin limit when its number is larger than the limit. For the longest run time, 1 hour of the limit is 3,600 seconds.
 
-No admin setting forbids the full log. The reason: each OpenCelium user is responsible for the run logs of their own workflows.
+No admin setting turns off the data of a run log. The reason: each OpenCelium user is responsible for the run logs of their own workflows.
 
 **A host without a zone name.** The time zone of a host can be only an offset, for example `GMT+01:00`. The default is then this offset, because with `UTC` a schedule is wrong by the full offset. A read shows it in `appliedSettings`.
 
 **A choice above an admin limit.**
 
 - Core refuses a save with such a choice if the choice is new or changed.
-- An installation admin can lower a limit later. Core then keeps the stored choice, and the limit applies to the next run. A read, and a save without a change of that choice, give a warning (assumption: the save).
+- An installation admin can lower a limit later. Core then keeps the stored choice, and the limit applies to the next run. A lower `runs.keep-days` also applies to the ended runs (workflows-run-log spec). A read, and a save without a change of that choice, give a warning (assumption: the save).
 - When the limit permits the choice again, the choice applies again.
 - The `message` of the error and of the warning has the setting key and the number of the limit, for example "24 hours". The reason: only an installation admin can read the limit in the settings API.
 - If a default is above an admin limit, the limit applies, without a warning.
@@ -87,7 +85,7 @@ A read of a workflow with 1 choice:
     "timeZone": "Europe/Berlin",
     "maxDurationSeconds": 600,
     "secondStart": "parallel",
-    "fullLog": { "enabled": false, "keepSuccessful": 2, "keepFailed": 3 }
+    "keepLogDataDays": 7
   }
 }
 ```
@@ -96,7 +94,7 @@ A read of a workflow with 1 choice:
 
 **Accepted risks.**
 
-- An OpenCelium user with `edit` and without `execute` on a connector can change each setting, and thus turn on the full log. That OpenCelium user then sees the requests and the responses of the next runs. The run log shows no secret, but a response can hold a credential that the external system shows. An admin has no setting that prevents this.
+- An OpenCelium user with `edit` and without `execute` on a connector can change each setting, and thus keep the data of the run logs longer. That OpenCelium user sees the requests and the responses of these runs. The run log shows no secret, but a response can hold a credential that the external system shows. An admin has no setting that prevents this.
 - An OpenCelium user with `view` can see the admin limits and the time zone of the tenant, through `appliedSettings` and the warnings. Without a time zone of the tenant, it is the time zone of the host, also in the cloud mode. These values give no access.
 - 2 hosts of core can have different time zones. A read can then show another time zone than the next run uses, until an admin sets `workflows.time-zone`.
 - On a host with only an offset, a schedule can be wrong by 1 hour in the summer, until an admin sets `workflows.time-zone`.
@@ -123,7 +121,7 @@ A read of a workflow with 1 choice:
 
 - **WFS-03** Given a longest run time above the admin limit, when the owner saves it, then core must refuse the workflow.
   1. The `message` has the limit.
-  2. A `keepSuccessful` or a `keepFailed` above its limit gives the same result.
+  2. A `keepLogDataDays` above `runs.keep-days` gives the same result.
   3. The check endpoint gives the same error with 200.
 - **WFS-04** Given a stored choice above a lowered limit, when the owner reads the workflow, then core must give a warning.
   1. The stored choice stays the same.
@@ -149,13 +147,12 @@ A read of a workflow with 1 choice:
 ## Out of scope
 - The effect of a setting on a run. The specs of the schedules, the webhooks, the execution engine and the run log give it.
 - The masking rules of a workflow.
-- The settings of a test run, for example its second start and its full log.
-- The request and the response that the run log keeps for a failed node without a full log.
+- The settings of a test run, for example its second start.
+- The rules that delete a run, its run log and the data of a run log (workflows-run-log spec).
 - The largest number of starts that wait, and the time that a start waits.
 - The night of the change to or from the summer time.
 - A proxy of a workflow, and a workflow that starts after a failed run.
 - The person who changes an admin setting in the cloud mode. 2 open decisions of the architecture document have this question.
-- The life of the facts in a run log.
 - The screens of the frontend.
 
 ## Decisions that apply

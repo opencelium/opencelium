@@ -372,12 +372,12 @@ The settings API gives the settings of the 2 owners. The rule "installation admi
 | Proxy password of the global proxy | 2 | Secret of the tenant (a secret reference in the proxy setting, decision 51) |
 | Time zone of the workflows of a tenant | 3 | Runtime setting (tenant setting `workflows.time-zone`, [workflows-settings spec](specs/workflows-settings/spec.md)) |
 | Pause of all schedules of a tenant | 3 | Runtime setting (tenant setting `workflows.schedules-paused`, [workflows-schedules-pause spec](specs/workflows-schedules-pause/spec.md)) |
-| Admin limits of a workflow: the longest run time and the number of runs that keep their data | 3 | Runtime setting (installation setting, [workflows-settings spec](specs/workflows-settings/spec.md)) |
+| Admin limits of a workflow: the longest run time and the life of a run | 3 | Runtime setting (installation setting, [workflows-settings spec](specs/workflows-settings/spec.md)) |
 | Connector credentials | 2 | Secret |
 | Value of a secret global variable | 2 | Secret of the tenant (decision 64) |
 | Limits of the start of a run: the longest wait and the size of 1 job message | 3 | Runtime setting (installation setting, [workflows-run-start spec](specs/workflows-run-start/spec.md)) |
 | Limits of the runs: the open runs of 1 engine process and of 1 tenant, and the waiting runs of 1 tenant and of 1 workflow | 3 | Runtime setting (installation setting, [workflows-run-limits spec](specs/workflows-run-limits/spec.md)) |
-| Limits of the run logs, and the life of a run | 3 | Runtime setting (installation setting, [workflows-run-log spec](specs/workflows-run-log/spec.md)) |
+| Limits of the run logs | 3 | Runtime setting (installation setting, [workflows-run-log spec](specs/workflows-run-log/spec.md)) |
 | Limits of the continuation of a run: the longest downtime and the number of crashes | 3 | Runtime setting (installation setting, [workflows-run-restart spec](specs/workflows-run-restart/spec.md)) |
 | Limits of the execution data: the size of a body, and the time and the memory of the evaluation of a path | 3 | Runtime setting (installation setting, decision 69) |
 | Limits of the calculation of an expression: the memory of the values and the time of 1 calculation | 3 | Runtime setting (installation setting, decision 71) |

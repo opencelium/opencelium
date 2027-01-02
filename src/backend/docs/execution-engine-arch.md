@@ -114,7 +114,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
 | The start data: for each name of the query and of the headers a list of texts, and the body as a text. The engine reads the body as JSON if its media type is JSON. Without a webhook, the start data is `null`. | The call of the webhook, without the headers that hold a credential ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)) |
 | The limits of the run | The installation settings |
-| The settings of the workflow, for example the time zone, the longest run time and the full log | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
+| The settings of the workflow, for example the time zone and the longest run time | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
 | The masking rules | The workflow |
 | The format number, the latest start time, the key of the run and the signature of core | Core |
 
@@ -136,7 +136,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
     "headers": { "Content-Type": ["application/json"] },
     "body": "{ \"id\": 4711 }"
   },
-  "settings": { "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400, "fullLog": false },
+  "settings": { "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400 },
   "limits": { "max-response-size-mb": 20 },
   "maskingRules": []
 }
@@ -517,9 +517,7 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 | Part | Content | When |
 |---|---|---|
 | The facts | The steps, with the state, the time, the status code and the error code | For each run |
-| The data | The requests and the responses, and for each field its text, the values that it read and its result. Also the start data and the values of the global variables | For each test run. For each other run, only when the workflow turns it on ([workflows-settings spec](specs/workflows-settings/spec.md)). A failed node keeps its request and its response in each case. |
-
-A run log with the data of each node is a **full log**.
+| The data | The requests and the responses, and for each field its text, the values that it read and its result. Also the start data and the values of the global variables | For each run, because the cause of an incorrect value can be in each step |
 
 **The masking.**
 
@@ -559,8 +557,8 @@ node ends ─► report ─► mask ─► working file of the engine
 - The facts hold the reports of each step without a value of the run. They stay readable in the database, because the run history filters them.
 - Core encrypts the blocks with the data with the key of the run log, and the DEK of the tenant encrypts this key (decision 14).
 - Each block records its compression method.
-- The [workflows-run-log spec](specs/workflows-run-log/spec.md) gives the life of a run and its log, and the number of runs that keep their data. Test runs count apart from the other runs.
-- In the run log of a test run, a body keeps its full size. In each other run log, the engine cuts a large body and adds a note. The data of each run log have a size limit.
+- The [workflows-run-log spec](specs/workflows-run-log/spec.md) gives the life of a run and its log, and the time that a run keeps its data.
+- In the run log of a test run, a body keeps its full size. In each other run log, the engine cuts a large body and adds a note. The data of each run log have a size limit, and so do the data of all run logs of 1 workflow.
 - The run log never stops a run. A report above a limit has only its facts.
 - An OpenCelium user can download a run log as 1 file with 1 JSON line for each report.
 - The storage is behind 1 contract in core. Thus another storage, or an external log tool, stays possible.
