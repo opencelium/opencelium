@@ -356,7 +356,7 @@ class JobMessageFormTest {
 				]
 				"""), json.at("/workflow/order"));
 		assertEquals(JSON.readTree("""
-				{ "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400, "fullLog": false }
+				{ "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400 }
 				"""), json.path("settings"));
 		assertEquals(JSON.readTree("""
 				{
@@ -401,8 +401,7 @@ class JobMessageFormTest {
 	@ParameterizedTest(name = "without {0}")
 	@ValueSource(strings = { "/run", "/tenant", "/startedBy", "/startBefore", "/workflow", "/workflow/nodes",
 			"/workflow/order", "/workflow/order/0/alias", "/connectors", "/operations", "/globalVariables", "/globalProxy",
-			"/startData", "/settings", "/settings/timeZone", "/settings/maxDurationSeconds", "/settings/fullLog",
-			"/limits",
+			"/startData", "/settings", "/settings/timeZone", "/settings/maxDurationSeconds", "/limits",
 			"/limits/max-response-size-mb", "/limits/max-path-seconds", "/limits/max-path-memory-mb",
 			"/limits/max-expression-memory-mb", "/limits/max-expression-seconds", "/limits/max-pages",
 			"/limits/max-script-seconds", "/limits/max-script-memory-mb", "/limits/max-downtime-hours",
@@ -643,14 +642,14 @@ class JobMessageFormTest {
 			Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunLimits limits) {
 		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), nodes, order,
-				connectors, operations, globalVariables, globalProxy, new RunSettings("Europe/Berlin", 86_400, false),
+				connectors, operations, globalVariables, globalProxy, new RunSettings("Europe/Berlin", 86_400),
 				limits, null);
 	}
 
 	/** The body is a text for the form, also when it is JSON. */
 	private static JobMessage aJobMessageWithStartData() {
 		return new JobMessage(RUN, TenantId.of("acme"), "webhook", Instant.parse("2030-01-02T03:00:00Z"), nodes(NODES),
-				ORDER, Map.of(), Map.of(), Map.of(), null, new RunSettings("Europe/Berlin", 86_400, false),
+				ORDER, Map.of(), Map.of(), Map.of(), null, new RunSettings("Europe/Berlin", 86_400),
 				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24, 3),
 				new RunStartData(Map.of("host", List.of("srv1"), "tag", List.of("a", "b"), "empty", List.of("")),
 						Map.of("X-Event", List.of("ticket-created"), "Accept",

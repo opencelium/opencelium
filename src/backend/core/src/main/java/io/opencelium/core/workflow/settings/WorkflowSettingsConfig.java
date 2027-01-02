@@ -36,8 +36,8 @@ class WorkflowSettingsConfig {
 	}
 
 	@Bean
-	SettingDefinition runMaxFullLogsSetting() {
-		return new SettingDefinition(AdminSettings.MAX_FULL_LOGS, SettingType.INTEGER, 10, 1, Integer.MAX_VALUE);
+	SettingDefinition runKeepDaysSetting() {
+		return new SettingDefinition(AdminSettings.KEEP_DAYS, SettingType.INTEGER, 10, 1, Integer.MAX_VALUE);
 	}
 
 	@Bean

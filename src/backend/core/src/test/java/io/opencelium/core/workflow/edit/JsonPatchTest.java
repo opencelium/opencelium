@@ -211,20 +211,20 @@ class JsonPatchTest {
 						"{ 'timeZone': 'Asia/Tashkent' }"),
 				arguments("a remove of a choice", "{ 'timeZone': 'Europe/Berlin', 'secondStart': 'skip' }",
 						"[ { 'op': 'remove', 'path': '/settings/secondStart' } ]", "{ 'timeZone': 'Europe/Berlin' }"),
-				arguments("a test and a replace in the full log", "{ 'fullLog': { 'enabled': false, 'keepFailed': 3 } }",
-						"[ { 'op': 'test', 'path': '/settings/fullLog/enabled', 'value': false },"
-								+ " { 'op': 'replace', 'path': '/settings/fullLog/enabled', 'value': true } ]",
-						"{ 'fullLog': { 'enabled': true, 'keepFailed': 3 } }"),
-				arguments("a move in the settings", "{ 'fullLog': { 'enabled': true, 'keepFailed': 3 } }",
-						"[ { 'op': 'move', 'from': '/settings/fullLog/keepFailed',"
-								+ " 'path': '/settings/fullLog/keepSuccessful' } ]",
-						"{ 'fullLog': { 'enabled': true, 'keepSuccessful': 3 } }"),
+				arguments("a test and a replace of a choice", "{ 'secondStart': 'skip', 'keepLogDataDays': 3 }",
+						"[ { 'op': 'test', 'path': '/settings/keepLogDataDays', 'value': 3 },"
+								+ " { 'op': 'replace', 'path': '/settings/keepLogDataDays', 'value': 14 } ]",
+						"{ 'secondStart': 'skip', 'keepLogDataDays': 14 }"),
+				arguments("a move in the settings", "{ 'secondStart': 'skip', 'maxDurationSeconds': 3 }",
+						"[ { 'op': 'move', 'from': '/settings/maxDurationSeconds',"
+								+ " 'path': '/settings/keepLogDataDays' } ]",
+						"{ 'secondStart': 'skip', 'keepLogDataDays': 3 }"),
 				arguments("a replace of all settings", "{ 'timeZone': 'Europe/Berlin', 'secondStart': 'skip' }",
 						"[ { 'op': 'replace', 'path': '/settings', 'value': { 'maxDurationSeconds': 600 } } ]",
 						"{ 'maxDurationSeconds': 600 }"));
 	}
 
-	/** A workflow without a choice for the full log has no object for the add. */
+	/** The settings of the workflow have no object for the add. */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("failedOperationsOnTheSettings")
 	void applyGivesTheFailedOperationWhenTheOperationDoesNotAgreeWithTheSettings(String form, String operation) {
@@ -236,8 +236,8 @@ class JsonPatchTest {
 
 	static Stream<Arguments> failedOperationsOnTheSettings() {
 		return Stream.of(
-				arguments("an add below a full log that is not there",
-						"{ 'op': 'add', 'path': '/settings/fullLog/enabled', 'value': true }"),
+				arguments("an add below an object that is not there",
+						"{ 'op': 'add', 'path': '/settings/colour/red', 'value': true }"),
 				arguments("a replace of an unknown choice",
 						"{ 'op': 'replace', 'path': '/settings/secondStart', 'value': 'wait' }"),
 				arguments("a remove of an unknown choice", "{ 'op': 'remove', 'path': '/settings/secondStart' }"),

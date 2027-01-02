@@ -155,7 +155,7 @@ class JobMessageExampleTest {
 											List.of(List.of(new OrderEntry.Step("updateTicket_1")),
 													List.of(new OrderEntry.Step("request_1"))))),
 							List.of()))));
-		assertThat(message.settings()).as("the settings").isEqualTo(new RunSettings("Europe/Berlin", 600, true));
+		assertThat(message.settings()).as("the settings").isEqualTo(new RunSettings("Europe/Berlin", 600));
 		assertThat(message.limits()).as("the limits").isEqualTo(DEFAULT_LIMITS);
 	}
 
@@ -280,16 +280,16 @@ class JobMessageExampleTest {
 
 	/** The longest run time of the workflow is 7,200 seconds. An installation admin permits 1 hour. */
 	@Test
-	void startGivesTheEngineTheFullLogAndTheAdminLimitWhenTheLongestRunTimeOfTheWorkflowIsAboveIt() {
+	void startGivesTheEngineTheAdminLimitWhenTheLongestRunTimeOfTheWorkflowIsAboveIt() {
 		LoggedInUser owner = aMember();
 		String key = make(owner, WorkflowFixture.withSettings("""
-				{ "timeZone": "Asia/Tokyo", "maxDurationSeconds": 7200, "fullLog": { "enabled": true } }
+				{ "timeZone": "Asia/Tokyo", "maxDurationSeconds": 7200 }
 				"""));
 		SettingsRequests.set(mvc, "runs.max-duration-hours", "1");
 
 		start(owner, key);
 
-		assertThat(open(jobMessages.single()).message().settings()).isEqualTo(new RunSettings("Asia/Tokyo", 3600, true));
+		assertThat(open(jobMessages.single()).message().settings()).isEqualTo(new RunSettings("Asia/Tokyo", 3600));
 	}
 
 	@Test
@@ -302,7 +302,7 @@ class JobMessageExampleTest {
 		start(owner, key);
 
 		assertThat(open(jobMessages.single()).message().settings())
-			.isEqualTo(new RunSettings("Asia/Tokyo", 86_400, false));
+			.isEqualTo(new RunSettings("Asia/Tokyo", 86_400));
 	}
 
 	@Test

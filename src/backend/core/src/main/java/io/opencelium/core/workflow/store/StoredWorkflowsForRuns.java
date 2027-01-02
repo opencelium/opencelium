@@ -66,7 +66,7 @@ final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 	private RunSettings settingsOf(WorkflowDocument stored) {
 		AppliedSettings applied = appliedSettings.applied(stored.settings().toSettings(),
 				appliedSettings.adminSettings());
-		return new RunSettings(applied.timeZone(), applied.maxDurationSeconds(), applied.fullLog().enabled());
+		return new RunSettings(applied.timeZone(), applied.maxDurationSeconds());
 	}
 
 }

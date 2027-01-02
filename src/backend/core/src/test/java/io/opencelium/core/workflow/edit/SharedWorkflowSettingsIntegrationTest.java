@@ -59,13 +59,11 @@ class SharedWorkflowSettingsIntegrationTest {
 
 	/** The settings of {@link WorkflowFixture#withEachSetting()}. */
 	private static final Map<String, Object> EACH_SETTING = Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds",
-			600, "secondStart", "parallel", "fullLog",
-			Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
+			600, "secondStart", "parallel", "keepLogDataDays", 14);
 
 	/** The settings of {@link WorkflowFixture#withEachSetting()} after the change of each test. */
 	private static final Map<String, Object> WITH_THE_NEW_TIME_ZONE = Map.of("timeZone", "Asia/Tashkent",
-			"maxDurationSeconds", 600, "secondStart", "parallel", "fullLog",
-			Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
+			"maxDurationSeconds", 600, "secondStart", "parallel", "keepLogDataDays", 14);
 
 	@TempDir
 	static Path dataDir;

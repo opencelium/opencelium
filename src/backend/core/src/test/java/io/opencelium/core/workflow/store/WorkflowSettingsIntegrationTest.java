@@ -42,7 +42,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * The owner of a workflow saves the field {@code settings} together with the workflow, and each read form gives the same
  * settings again. The settings have only the choices of the owner: core adds no default, and a workflow without a choice
- * has an empty object. An empty {@code fullLog} holds no choice. The list has no settings.
+ * has an empty object. The list has no settings.
  * <p>
  * A {@code PUT} replaces all choices, so a {@code PUT} without {@code settings} removes each one. A {@code PATCH} on
  * {@code /settings} or on a path below it changes only that part. Each of the 2 gives the next revision number.
@@ -62,8 +62,7 @@ class WorkflowSettingsIntegrationTest {
 
 	/** The settings of {@link WorkflowFixture#withEachSetting()}. */
 	private static final Map<String, Object> EACH_SETTING = Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds",
-			600, "secondStart", "parallel", "fullLog",
-			Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
+			600, "secondStart", "parallel", "keepLogDataDays", 14);
 
 	@TempDir
 	static Path dataDir;
@@ -105,12 +104,11 @@ class WorkflowSettingsIntegrationTest {
 			.containsOnlyKeys("key", "name", "description", "owner", "access");
 	}
 
-	/** Core adds no default to the choices, also not in the object of the full log. */
+	/** Core adds no default to the choices. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{ \"timeZone\": \"UTC\" }", "{ \"maxDurationSeconds\": 86400 }",
-			"{ \"secondStart\": \"wait\" }", "{ \"fullLog\": { \"enabled\": false } }",
-			"{ \"fullLog\": { \"keepSuccessful\": 0 } }",
-			"{ \"secondStart\": \"skip\", \"fullLog\": { \"keepFailed\": 3 } }" })
+			"{ \"secondStart\": \"wait\" }", "{ \"keepLogDataDays\": 0 }",
+			"{ \"secondStart\": \"skip\", \"keepLogDataDays\": 7 }" })
 	void readGivesOnlyTheChoicesWhenTheWorkflowHasSomeSettings(String settings) {
 		LoggedInUser owner = aMember();
 
@@ -146,8 +144,7 @@ class WorkflowSettingsIntegrationTest {
 
 	static Stream<Arguments> workflowsWithoutAChoice() {
 		return Stream.of(arguments("no field settings", withoutSettings()),
-				arguments("empty settings", WorkflowFixture.withSettings("{}")),
-				arguments("an empty full log", WorkflowFixture.withSettings("{ \"fullLog\": {} }")));
+				arguments("empty settings", WorkflowFixture.withSettings("{}")));
 	}
 
 	/** A workflow that core stored before it had settings has no such field. A patch can add the first choice to it. */
@@ -183,10 +180,10 @@ class WorkflowSettingsIntegrationTest {
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withEachSetting()));
 
 		MvcTestResult change = change(owner, key, WorkflowFixture.withSettings("""
-				{ "secondStart": "wait", "fullLog": { "keepFailed": 7 } }
+				{ "secondStart": "wait", "keepLogDataDays": 21 }
 				"""));
 
-		assertChanged(change, owner, key, Map.of("secondStart", "wait", "fullLog", Map.of("keepFailed", 7)));
+		assertChanged(change, owner, key, Map.of("secondStart", "wait", "keepLogDataDays", 21));
 	}
 
 	/** The read form after the patch differs from the one before it only in the time zone, which the next run uses. */
@@ -201,9 +198,9 @@ class WorkflowSettingsIntegrationTest {
 				""");
 
 		readForm.put(SETTINGS, Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 600, "secondStart", "parallel",
-				"fullLog", Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
+				"keepLogDataDays", 14));
 		readForm.put("appliedSettings", Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 600, "secondStart",
-				"parallel", "fullLog", Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
+				"parallel", "keepLogDataDays", 14));
 		assertThat(patch).as("the patch").hasStatusOk();
 		assertThat(etagsOf(patch)).as("the header ETag").containsExactly(SECOND_ETAG);
 		assertThat(WorkflowRequests.fieldsOf(patch)).as("the read form of the patch").isEqualTo(readForm);
@@ -227,17 +224,13 @@ class WorkflowSettingsIntegrationTest {
 						Map.of("maxDurationSeconds", 60)),
 				arguments("a remove of all settings", "{ \"timeZone\": \"UTC\", \"secondStart\": \"skip\" }",
 						"[ { \"op\": \"remove\", \"path\": \"/settings\" } ]", Map.of()),
-				arguments("a remove of the last choice of the full log", "{ \"fullLog\": { \"enabled\": true } }",
-						"[ { \"op\": \"remove\", \"path\": \"/settings/fullLog/enabled\" } ]", Map.of()),
-				arguments("a move in the settings", "{ \"fullLog\": { \"enabled\": true, \"keepFailed\": 6 } }",
-						"[ { \"op\": \"move\", \"from\": \"/settings/fullLog/keepFailed\","
-								+ " \"path\": \"/settings/fullLog/keepSuccessful\" } ]",
-						Map.of("fullLog", Map.of("enabled", true, "keepSuccessful", 6))),
+				arguments("a remove of the last choice", "{ \"keepLogDataDays\": 14 }",
+						"[ { \"op\": \"remove\", \"path\": \"/settings/keepLogDataDays\" } ]", Map.of()),
 				arguments("a move of a 64-bit number to a 32-bit number",
-						"{ \"maxDurationSeconds\": 5, \"fullLog\": { \"enabled\": true } }",
+						"{ \"maxDurationSeconds\": 5, \"secondStart\": \"skip\" }",
 						"[ { \"op\": \"move\", \"from\": \"/settings/maxDurationSeconds\","
-								+ " \"path\": \"/settings/fullLog/keepFailed\" } ]",
-						Map.of("fullLog", Map.of("enabled", true, "keepFailed", 5))));
+								+ " \"path\": \"/settings/keepLogDataDays\" } ]",
+						Map.of("secondStart", "skip", "keepLogDataDays", 5)));
 	}
 
 	@Test

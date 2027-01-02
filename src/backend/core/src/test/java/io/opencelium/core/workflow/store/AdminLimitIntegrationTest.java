@@ -60,7 +60,7 @@ class AdminLimitIntegrationTest {
 
 	private static final String MAX_DURATION_HOURS = "runs.max-duration-hours";
 
-	private static final String MAX_FULL_LOGS = "runs.max-full-logs";
+	private static final String KEEP_DAYS = "runs.keep-days";
 
 	@TempDir
 	static Path dataDir;
@@ -82,7 +82,7 @@ class AdminLimitIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
-	/** Each test starts with the limits of a new installation: 24 hours and 10 full logs. */
+	/** Each test starts with the limits of a new installation: 24 hours and 30 days. */
 	@BeforeEach
 	void removeTheAdminLimitsOfAnotherTest() {
 		mongo.getCollection("settings").deleteMany(new Document());
@@ -91,9 +91,8 @@ class AdminLimitIntegrationTest {
 	/** 25 hours are 90,000 seconds. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', textBlock = """
-			{ "maxDurationSeconds": 90000 }         | /settings/maxDurationSeconds     | runs.max-duration-hours | 24 hours
-			{ "fullLog": { "keepSuccessful": 11 } } | /settings/fullLog/keepSuccessful | runs.max-full-logs      | 10
-			{ "fullLog": { "keepFailed": 11 } }     | /settings/fullLog/keepFailed     | runs.max-full-logs      | 10
+			{ "maxDurationSeconds": 90000 } | /settings/maxDurationSeconds | runs.max-duration-hours | 24 hours
+			{ "keepLogDataDays": 31 }       | /settings/keepLogDataDays    | runs.keep-days          | 30 days
 			""")
 	void saveGivesTheErrorWithTheLimitAndKeepsNothingWhenANumberIsAboveItsAdminLimit(String settings, String path,
 			String settingKey, String limit) {
@@ -103,9 +102,8 @@ class AdminLimitIntegrationTest {
 	/** An installation admin lowers the limit after the save, and later permits the choice again. */
 	@ParameterizedTest(name = "{0} with {1} {2}")
 	@CsvSource(delimiter = '|', textBlock = """
-			{ "maxDurationSeconds": 7200 }         | runs.max-duration-hours | 1 | 2 | /settings/maxDurationSeconds     | 1 hour
-			{ "fullLog": { "keepSuccessful": 4 } } | runs.max-full-logs      | 3 | 4 | /settings/fullLog/keepSuccessful | 3
-			{ "fullLog": { "keepFailed": 4 } }     | runs.max-full-logs      | 3 | 4 | /settings/fullLog/keepFailed     | 3
+			{ "maxDurationSeconds": 7200 } | runs.max-duration-hours | 1 | 2 | /settings/maxDurationSeconds | 1 hour
+			{ "keepLogDataDays": 4 }       | runs.keep-days          | 3 | 4 | /settings/keepLogDataDays    | 3 days
 			""")
 	void readGivesTheWarningAndTheStoredChoiceUntilTheAdminLimitPermitsTheChoiceAgain(String settings,
 			String settingKey, String lowered, String permitting, String path, String limit) {
@@ -125,17 +123,17 @@ class AdminLimitIntegrationTest {
 			.containsEntry(SETTINGS, WorkflowRequests.fieldsOf(settings));
 	}
 
-	/** Each of the 3 numbers is above its limit after the save. A full log that is turned on has no limit. */
+	/** Each of the 2 numbers is above its limit after the save. */
 	@Test
 	void changeOfOnlyTheNameGivesStatus200WithTheWarningsWhenTheStoredChoicesAreAboveTheLoweredLimits() {
 		LoggedInUser owner = aMember();
 		String settings = """
-				{ "maxDurationSeconds": 7200, "fullLog": { "enabled": true, "keepSuccessful": 4, "keepFailed": 5 } }
+				{ "maxDurationSeconds": 7200, "keepLogDataDays": 4 }
 				""";
 		ObjectNode workflow = WorkflowFixture.withSettings(settings);
 		String key = WorkflowRequests.keyOf(make(owner, workflow));
 		setAdminSetting(MAX_DURATION_HOURS, "1");
-		setAdminSetting(MAX_FULL_LOGS, "3");
+		setAdminSetting(KEEP_DAYS, "3");
 
 		MvcTestResult patch = WorkflowRequests.patch(mvc, owner.sessionJwt(), key, FIRST_ETAG, """
 				[ { "op": "replace", "path": "/name", "value": "Sync orders" } ]
@@ -153,8 +151,7 @@ class AdminLimitIntegrationTest {
 			assertThat(readForm).containsEntry(SETTINGS, WorkflowRequests.fieldsOf(settings));
 			assertThat(findingsOf(readForm, "warnings")).containsExactlyInAnyOrder(
 					tuple(null, "/settings/maxDurationSeconds", CODE),
-					tuple(null, "/settings/fullLog/keepSuccessful", CODE),
-					tuple(null, "/settings/fullLog/keepFailed", CODE));
+					tuple(null, "/settings/keepLogDataDays", CODE));
 		}
 	}
 
@@ -163,18 +160,18 @@ class AdminLimitIntegrationTest {
 	void changeGivesTheErrorOfTheChangedChoiceAndTheWarningOfTheOtherOneWhenBothAreAboveTheLoweredLimits() {
 		LoggedInUser owner = aMember();
 		String key = WorkflowRequests.keyOf(make(owner,
-				WorkflowFixture.withSettings("{ \"maxDurationSeconds\": 7200, \"fullLog\": { \"keepFailed\": 8 } }")));
+				WorkflowFixture.withSettings("{ \"maxDurationSeconds\": 7200, \"keepLogDataDays\": 8 }")));
 		setAdminSetting(MAX_DURATION_HOURS, "1");
-		setAdminSetting(MAX_FULL_LOGS, "5");
+		setAdminSetting(KEEP_DAYS, "5");
 		Document before = StoredWorkflows.workflow(mongo, key);
 
 		MvcTestResult change = WorkflowRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG, WorkflowFixture
-			.withSettings("{ \"maxDurationSeconds\": 7200, \"fullLog\": { \"keepFailed\": 7 } }")
+			.withSettings("{ \"maxDurationSeconds\": 7200, \"keepLogDataDays\": 7 }")
 			.toString());
 
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-workflow");
 		Map<String, Object> problem = WorkflowRequests.fieldsOf(change);
-		assertOnlyFinding(problem, "errors", "/settings/fullLog/keepFailed", MAX_FULL_LOGS, "5");
+		assertOnlyFinding(problem, "errors", "/settings/keepLogDataDays", KEEP_DAYS, "5 days");
 		assertOnlyFinding(problem, "warnings", "/settings/maxDurationSeconds", MAX_DURATION_HOURS, "1 hour");
 		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow after the refused change")
 			.isEqualTo(before);

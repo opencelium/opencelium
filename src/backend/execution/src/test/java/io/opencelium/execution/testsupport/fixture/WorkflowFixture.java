@@ -193,12 +193,12 @@ public final class WorkflowFixture {
 
 	/** Gives the run another time zone than the one of {@link SealedJobMessages#aJobMessage()}. */
 	public WorkflowFixture withTimeZone(String timeZone) {
-		settings = new RunSettings(timeZone, settings.maxDurationSeconds(), settings.fullLog());
+		settings = new RunSettings(timeZone, settings.maxDurationSeconds());
 		return this;
 	}
 
 	public WorkflowFixture withTheLongestRunTime(Duration time) {
-		settings = new RunSettings(settings.timeZone(), time.toSeconds(), settings.fullLog());
+		settings = new RunSettings(settings.timeZone(), time.toSeconds());
 		return this;
 	}
 

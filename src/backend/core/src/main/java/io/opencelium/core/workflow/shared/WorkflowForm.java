@@ -26,7 +26,7 @@ public record WorkflowForm(
 
 	@Schema(name = "WorkflowSettings", description = "The settings of a workflow. Each field is a choice of the OpenCelium"
 			+ " user, and it is optional: without a choice, the default applies. A field with null is an error. An"
-			+ " installation admin sets a limit for the longest run time and for the number of full logs. A new or changed"
+			+ " installation admin sets a limit for the longest run time and for the days of the log data. A new or changed"
 			+ " choice above an admin limit is an error, and a choice without a change gives only a warning.")
 	record SettingsForm(
 			@Schema(description = "The time zone of the schedules and of the date functions: a name of the IANA time zone"
@@ -39,19 +39,10 @@ public record WorkflowForm(
 			@Schema(description = "The result of a start of a workflow that has an open run, for each start that is not a"
 					+ " test run. With parallel, the new run starts immediately. With wait, it starts after the open run."
 					+ " With skip, it does not start.", allowableValues = { "parallel", "wait", "skip" }) String secondStart,
-			@Schema(description = "The choices for the full log. An object without a field has no choice.")
-			FullLogForm fullLog) {
-
-	}
-
-	@Schema(name = "WorkflowFullLog", description = "The choices for the full log, which has the requests and the responses"
-			+ " of a run. Each field is optional, and a field with null is an error.")
-	record FullLogForm(
-			@Schema(description = "With true, the run log keeps the requests and the responses.") Boolean enabled,
-			@Schema(description = "The number of full logs of successful runs that core keeps, a whole number up to the"
-					+ " setting runs.max-full-logs.", minimum = "0") Integer keepSuccessful,
-			@Schema(description = "The number of full logs of failed runs that core keeps, a whole number up to the setting"
-					+ " runs.max-full-logs.", minimum = "0") Integer keepFailed) {
+			@Schema(description = "The number of days that a run keeps the requests, the responses and the values of its run"
+					+ " log after its end, a whole number up to the setting runs.keep-days. With 0, only the newest runs"
+					+ " with an error and the newest test runs keep them. A change also applies to the ended runs.",
+					minimum = "0") Integer keepLogDataDays) {
 
 	}
 

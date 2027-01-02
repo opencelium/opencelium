@@ -134,7 +134,7 @@ class JobMessageSealTest {
 		return new JobMessage(run, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"),
 				Map.of("request_1", Map.of("type", "request", "method", "GET", "url", url)),
 				List.of(new OrderEntry.Step("request_1")), Map.of(), Map.of(), Map.of(), null,
-				new RunSettings("Europe/Berlin", 86_400, false),
+				new RunSettings("Europe/Berlin", 86_400),
 				new RunLimits(20, 5, 1000, 500, 5, 10_000, 5, 128, 24, 3), null);
 	}
 

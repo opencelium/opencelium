@@ -20,7 +20,7 @@ public record WorkflowResponse(@Schema(description = "The workflow key.") String
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access,
 		@Schema(description = "The settings of the workflow, with only the choices of the save. Core adds no default value,"
-				+ " so a workflow without a choice has an empty object. A fullLog without a choice is not in it.",
+				+ " so a workflow without a choice has an empty object.",
 				implementation = WorkflowForm.SettingsForm.class) Map<String, Object> settings,
 		@Schema(description = "The settings that the next run of the workflow uses, when it is not a test run. A make and a"
 				+ " change ignore this field, so a default in it does not become a choice.")
