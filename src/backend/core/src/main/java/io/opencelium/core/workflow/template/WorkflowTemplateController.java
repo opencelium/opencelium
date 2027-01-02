@@ -98,7 +98,8 @@ class WorkflowTemplateController {
 					+ " references"
 					+ " of the nodes. Core examines the draft with the rules of a save that need no connector and no global"
 					+ " variable, also for a stored workflow. The response has a warning for each name of a credential with a"
-					+ " typed value. The workflow stays as it is, and each make gives another workflow"
+					+ " typed value, and then a warning stop-script for each stop script of the conversion of an old template"
+					+ " file. The workflow stays as it is, and each make gives another workflow"
 					+ " template. A sender that was deleted after its login gets the answer to a request without a valid"
 					+ " token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -191,7 +192,8 @@ class WorkflowTemplateController {
 					+ " examines the field format first. Then it examines the other fields, and the draft with the rules of a"
 					+ " save that need no connector and no global variable. A connector of a node must be a place of the field"
 					+ " connectors, and each place needs a node. A refused request keeps nothing. The response has a warning"
-					+ " for each name of a credential with a typed value. Core adds no number to a name in use. The body can"
+					+ " for each name of a credential with a typed value, and then a warning stop-script for each stop script"
+					+ " of the conversion of an old template file. Core adds no number to a name in use. The body can"
 					+ " also be an old template file of OpenCelium 4.4 or later: a JSON object with the field connection and"
 					+ " without the field format. Core makes a template file from it in memory, examines that file with the"
 					+ " rules above, and does not keep the old file. The paths of the errors are paths in that template"
@@ -204,9 +206,10 @@ class WorkflowTemplateController {
 					+ " of a LOOP or of a script has the old text or the old code in a comment."
 					+ " Each part that a save refuses also becomes a stop script, for example a typed credential in the"
 					+ " header Authorization. Where a field accepts no script, a script node with the stop script stands"
-					+ " before the node. The response has the conversion warnings first: stop-script for each stop script,"
-					+ " and part-removed for each part that core removed. Core does not keep them. A sender that was"
-					+ " deleted after its login gets the answer to a request without a valid token.",
+					+ " before the node. Between the warnings of the typed values and the warnings stop-script, the response"
+					+ " has a warning part-removed for each part that core removed. Core does not keep it, and each later read"
+					+ " names each stop script again. A sender that was deleted after its login gets the answer to a request"
+					+ " without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The template file or the old template file, at most " + TemplateFileRules.MAX_BYTES
 							+ " bytes.",
@@ -335,8 +338,9 @@ class WorkflowTemplateController {
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a workflow template",
 			description = "Gives the read form of the workflow template, on which the OpenCelium user needs the access"
-					+ " level view, with the access level of the user in the field access and a warning for each name of a"
-					+ " credential with a typed value. A later change or delete of the workflow does not change it. The header"
+					+ " level view, with the access level of the user in the field access, a warning for each name of a"
+					+ " credential with a typed value, and then a warning stop-script for each stop script of the conversion"
+					+ " of an old template file. A later change or delete of the workflow does not change it. The header"
 					+ " ETag is the revision number of the workflow template, for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow template. The header ETag is its"
 			+ " revision number.",

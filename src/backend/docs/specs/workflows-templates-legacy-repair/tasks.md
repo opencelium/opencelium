@@ -8,19 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 Each task also changes the expected sample files of its parts. Until task 3, a part whose cause the converter does not know has the cause `other`. The text of this cause is correct for each part.
 
 ## Task 1: feat(core): name each part of an old template file to repair
-- **Criteria:** WLR-01, WLR-02, WLR-08
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Test strategy (WLR-01, WLR-02, WLR-08, the last line, 100 warnings), Risks (the large workflow, the rule without its own cause); architecture: 3.4, 6.8, decisions 19, 36, 43, 62, 70
-- **Function:** Each read, save and check of a workflow and of its workflow template lists the open places with their cause and their repair text. A repaired place leaves the list.
-- **Tests:** `OpenPlaceRulesTest`, `StopScriptTest`, `StopScriptPlaceTest`, `RefusedPartsTest`, `SampleTemplateFilesTest` (unit); `OpenPlaceIntegrationTest`, `LegacyTemplateUploadIntegrationTest`, `LegacyTemplateRunIntegrationTest`, `WorkflowTemplateUploadIntegrationTest`, `ApiDocsTest` (full application)
-- **Hand test:**
-  1. Upload each of your own old template files. Read each workflow template again, and compare the 2 lists of warnings.
-  2. Make a workflow from a file with 2 open places or more.
-  3. Repair 1 place with `PATCH`, and read the workflow.
-  4. Download the template file of a workflow template with an open place, and upload it with another name.
-  5. The lists are equal, without the removed parts. The repaired place is not in the list. Step 4 gives the warnings again.
-- **Size:** approximately 400 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WLR-01, WLR-02, WLR-08. **Status:** done
 
 ## Task 2: feat(core): start no run before the repair of each part
 - **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-run-log.

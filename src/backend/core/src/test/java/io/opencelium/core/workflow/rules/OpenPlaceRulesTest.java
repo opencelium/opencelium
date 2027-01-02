@@ -137,7 +137,7 @@ class OpenPlaceRulesTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "\"New\"", "null", "\"{#webhook.body.$.name}\"", "{ \"$oc_expr\": \"1 + 1\" }",
+	@ValueSource(strings = { "\"New\"", "null", "\"{#webhook.body.$.name}\"", "{ \"$oc_expr\": \"1 == 1\" }",
 			"{ \"$oc_script\": { \"code\": \"return 'New';\" } }" })
 	void examineAndWarningsOfNameOnlyTheOtherOpenPlaceWhenAnotherValueIsInPlaceOfAStopScript(String repair) {
 		String title = inAField(lastLine("unknown-source"));

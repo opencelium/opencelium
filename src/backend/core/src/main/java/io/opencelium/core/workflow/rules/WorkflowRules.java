@@ -203,6 +203,7 @@ public final class WorkflowRules {
 		connectors(draft, usableConnectors, findings);
 		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft, scripts, expressions), globalVariables,
 				findings);
+		OpenPlaceRules.examine(scripts, findings);
 		PlaceholderRules.examine(expressions, publicItems, findings);
 		ScriptRules.referencesInCode(scripts, findings);
 		ContentTypeRules.examine(draft, findings);
@@ -272,7 +273,7 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * The order matters: a result that is full before the connectors needs no query. The rules from the placeholders on
+	 * The order matters: a result that is full before the connectors needs no query. The rules from the open places on
 	 * can give many warnings, which must not hide one of a connector or a global variable. The check of the codes needs
 	 * the most time, so it is the last one.
 	 */
@@ -298,6 +299,7 @@ public final class WorkflowRules {
 		if (!errors.isFull()) {
 			GlobalVariableRules.examine(globalVariableTexts, globalVariables, errors);
 		}
+		OpenPlaceRules.examine(scripts, errors);
 		if (!errors.isFull()) {
 			PlaceholderRules.examine(expressions, publicItems, errors);
 		}

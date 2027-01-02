@@ -12,6 +12,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.core.workflow.rules.CheckResult;
+import io.opencelium.core.workflow.rules.OpenPlaceCause;
 import io.opencelium.core.workflow.rules.StopScriptPlace;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
@@ -23,8 +24,6 @@ final class RefusedParts {
 
 	/// The last examination is the one of the upload.
 	private static final int MAX_EXAMINATIONS = 10;
-
-	private static final String CAUSE = "a part that a save refuses";
 
 	private final Map<String, Object> draft;
 
@@ -41,7 +40,7 @@ final class RefusedParts {
 			// 2 errors of 1 script have 1 place, and a second repair of it would lose the old code.
 			List<StopScriptPlace> places = examine(draft, scriptEngine).errors()
 				.stream()
-				.flatMap(error -> StopScriptPlace.of(draft, error.path(), StopScript::isStopScript).stream())
+				.flatMap(error -> StopScriptPlace.of(draft, error.path()).stream())
 				.distinct()
 				.toList();
 			if (places.isEmpty()) {
@@ -84,7 +83,7 @@ final class RefusedParts {
 	}
 
 	private void stopBefore(String alias, Map<String, String> scriptsBefore) {
-		content.addStopScriptBefore(alias, CAUSE).ifPresent(script -> scriptsBefore.put(alias, script));
+		content.addStopScriptBefore(alias).ifPresent(script -> scriptsBefore.put(alias, script));
 	}
 
 	private static List<Object> orderWith(List<?> order, Map<String, String> scriptsBefore, Set<String> removedNodes) {
@@ -125,7 +124,7 @@ final class RefusedParts {
 	}
 
 	private Object stopScriptFor(String alias, @Nullable Object refused) {
-		return StopScript.field(CAUSE, content.oldTextOf(alias, refused));
+		return StopScript.field(OpenPlaceCause.OTHER, content.oldTextOf(alias, refused));
 	}
 
 	private void remove(Map<String, Object> node, List<String> steps) {

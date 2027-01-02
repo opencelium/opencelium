@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
+
 final class Findings {
 
 	static final int MAX_FINDINGS = 100;
@@ -71,7 +73,7 @@ final class Findings {
 		if (isFull()) {
 			return;
 		}
-		Finding error = findingOf(part, code, message, position, line);
+		Finding error = findingOf(part, code, message, position, line, null);
 		errors.add(error);
 		pathCharactersOfTheErrors += error.path().length();
 	}
@@ -89,18 +91,23 @@ final class Findings {
 	}
 
 	void addWarning(JsonPart part, CheckCode code) {
-		addWarning(part, code, code.message(), null);
+		addWarning(part, code, code.message(), null, null);
 	}
 
 	void addWarning(JsonPart part, CheckCode code, String message) {
-		addWarning(part, code, message, null);
+		addWarning(part, code, message, null, null);
 	}
 
-	private void addWarning(JsonPart part, CheckCode code, String message, Integer position) {
+	void addOpenPlace(JsonPart part, OpenPlaceCause cause) {
+		addWarning(part, CheckCode.STOP_SCRIPT, cause.message(), null, cause);
+	}
+
+	private void addWarning(JsonPart part, CheckCode code, String message, @Nullable Integer position,
+			@Nullable OpenPlaceCause cause) {
 		if (isFullOfWarnings()) {
 			return;
 		}
-		Finding warning = findingOf(part, code, message, position, null);
+		Finding warning = findingOf(part, code, message, position, null, cause);
 		warnings.add(warning);
 		pathCharactersOfTheWarnings += warning.path().length();
 	}
@@ -119,7 +126,7 @@ final class Findings {
 
 	private void addErrorOrWarning(JsonPart part, CheckCode code, Integer position) {
 		if (!errorsAtEachNode.contains(code) && isInUnchangedNode(part)) {
-			addWarning(part, code, code.message(), position);
+			addWarning(part, code, code.message(), position, null);
 		}
 		else {
 			addError(part, code, code.message(), position, null);
@@ -148,8 +155,9 @@ final class Findings {
 		return new CheckResult(errors, warningsWithSpace, globalVariables);
 	}
 
-	private static Finding findingOf(JsonPart part, CheckCode code, String message, Integer position, Integer line) {
-		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position, line);
+	private static Finding findingOf(JsonPart part, CheckCode code, String message, @Nullable Integer position,
+			@Nullable Integer line, @Nullable OpenPlaceCause cause) {
+		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position, line, cause);
 	}
 
 	private static String aliasOf(JsonPart part) {
