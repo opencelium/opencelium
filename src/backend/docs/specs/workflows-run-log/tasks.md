@@ -98,8 +98,8 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 7: feat(core): delete old runs and the runs of a deleted workflow
 - **Criteria:** WLG-08, WLG-09
 - **Read:** plan: Modules and packages, Interfaces and contracts (the life of the runs, the triggers that exist, the collections, the run record), Risks, Definition of done, decisions 5, 6, 7; architecture: 3.4, 6.3, 6.4, 6.9, decisions 15, 33, 36, 43, 60
-- **Function:** Each hour, core deletes the old runs of each tenant and the runs of a deleted workflow. The run record shows `logData`. The PR corrects architecture 6.9 and CONTRIBUTING 8 with `run_log_tenants`.
-- **Tests:** `OldRunsTest`, `BuildRulesTest`, `FeatureBoundariesTest` (unit); `OldRunsIntegrationTest`, `OldRunsOfTriggersTest`, `DeletedWorkflowRunsTest`, `RunLifeInstancesTest`, `RunLifeCloudTest`, `RunDataDeleteCrashTest` (full application)
+- **Function:** Each hour, core deletes the old runs of each tenant and the runs of a deleted workflow. The run record shows `logData`. The PR text gives the time of an examination with 100,000 old runs. The PR corrects architecture 6.9 and CONTRIBUTING 8 with `run_log_tenants`.
+- **Tests:** `OldRunsTest`, `BuildRulesTest`, `FeatureBoundariesTest` (unit); `OldRunsIntegrationTest`, `OldRunsOfTriggersTest`, `DeletedWorkflowRunsTest`, `RunLifeInstancesTest`, `RunLifeCloudTest`, `RunDataDeleteCrashTest`, `OldRunsLoadTest` (full application)
 - **Hand test:**
   1. Start workflow A 3 times. In MongoDB, change the end of these runs to 40 days before.
   2. Start workflow B with a long LOOP. Delete workflow B during the run, and read the run.
