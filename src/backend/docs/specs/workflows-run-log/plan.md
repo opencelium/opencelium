@@ -19,11 +19,11 @@ The engine makes each report before a secret gets into the request, and writes i
 | `core.monitoring.life` (new) | The hourly examination |
 | `core.tenant.due` (new) | The timer and the list of the due tenants |
 | `core.secrets.run` | The key of a run log, the encryption of the data |
-| `core.dispatch` | The mark of a test run, the limits, the draft at the turn |
+| `core.dispatch` | The limits, the draft at the turn |
 | `core.workflow`, `core.connector`, `core.variables` | The draft, the names, the revision numbers |
-| `core.trigger` | The body of the start, the schedules and the webhooks that exist |
+| `core.trigger` | The schedules and the webhooks that exist |
 
-The 2 deployment shapes make the reports, so they are in `execution`. The wiring of the host application turns the run log on, without a property or a setting. A worker leaves it off, so the download of its run is empty.
+The 2 deployment shapes make the reports, so they are in `execution`. The wiring of the host application turns the run log on, without a property or a setting. A worker leaves it off until the feature workflows-test-run, so the download of its run is empty.
 
 In `core.monitoring`, `life` uses `log` and `record`, and `log` uses `record`. `record` declares a contract for the first run of a tenant. `life` implements it and keeps `run_log_tenants`.
 
@@ -37,20 +37,20 @@ In `core.monitoring`, `life` uses `log` and `record`, and `log` uses `record`. `
    Held by: test WLG-05.2, and a test of 2 runs with 1 revision number.
 3. **The write of a report** into the working file. Options: (a) in the same write as its step. (b) from a queue in memory, each second. Recommended: (a). After a crash, the run log and the saved steps agree. With (b), the log can miss steps. The price: larger writes.
    Held by: test WLG-01.4 with a killed process.
-4. **A large value.** A document of MongoDB has 16 MB or less, and a body of a test run can have more. Options: (a) core divides the data of a block into parts of 1 MB and encrypts each part in its own document. (b) GridFS, the file storage of MongoDB. Recommended: (a). GridFS does not go through the tenant-document access (decision 15).
-   Held by: build, the rule for the tenant documents, and test WLG-06.1.
+4. **A large value.** A document of MongoDB has 16 MB or less. With a large `runs.max-log-value-kb`, the data of 1 report can have more. Options: (a) core divides the data of a block into parts of 1 MB and encrypts each part in its own document. (b) GridFS, the file storage of MongoDB. Recommended: (a). GridFS does not go through the tenant-document access (decision 15).
+   Held by: build, the rule for the tenant documents, and a test with a body of 20 MB.
 5. **The delete of the data.** Options: (a) the run record holds the encrypted key of the run log. 1 write removes this key and sets `logData` to `deleted`. Then core deletes the blocks. (b) core deletes the blocks first. Recommended: (a). After 1 write, nobody can read the data, also after a crash. With (b), a download can show a part of the data as complete.
    Held by: a test that stops core between the 2 steps.
 6. **The tenants of the examination.** Options to find them: (a) a new list, `run_log_tenants`, with the next time of each tenant. (b) the list `run_queues`. Recommended: (a), with the timer of the schedules. 1 conditional write gives a tenant to 1 core instance. With (b), each look into the run queue asks more databases.
    Held by: a test with 2 tenants and 2 core instances.
-7. **The runs of a deleted workflow.** Options to delete them: (a) the examination: it finds each run without a workflow. (b) the delete of the workflow, at once. Recommended: (a). 1 path then covers each run, also after a crash. With (b), 1 request deletes up to 500 MB, and 1 more contract is necessary. The price: the encrypted data stays until the next examination, but each read gives 404.
+7. **The runs of a deleted workflow.** Options to delete them: (a) the examination. It finds each run whose workflow does not exist, but no test run. (b) the delete of the workflow, at once. Recommended: (a). 1 path then covers each run, also after a crash. With (b), 1 request deletes up to 500 MB, and 1 more contract is necessary. The price: the encrypted data stays until the next examination, but each read gives 404.
    Held by: test WLG-09.
 
 ## Interfaces and contracts
 
 **The job message.** It gets these fields:
 
-- the mark of a test run, and the first 3 limits of the spec
+- the first 3 limits of the spec
 - the key, the name and the revision number of the workflow
 - the name of each connector, and the revision number of each global variable
 
@@ -83,7 +83,7 @@ The format number stays 1, because no released engine knows the form (decision 7
 
 The encryption authenticates the tenant ID, the run ID, the numbers and the part. After the last block, core writes the sum of the parts into the run record. Thus the examination adds up only the open runs.
 
-**The run record.** It gets `test`, `logData`, the encrypted key and the size of the data. No response shows the last 2. Each search for the second start leaves a test run out.
+**The run record.** It gets `logData`, the encrypted key and the size of the data. No response shows the last 2.
 
 **The notes in the data.** A note is never in the value itself, so a response of an external system cannot look like one. The field `cut` of the same object names each cut value with its full size in bytes. `noData` has 1 of these codes:
 
@@ -99,7 +99,6 @@ The encryption authenticates the tenant ID, the run ID, the numbers and the part
 
 | Endpoint | Permission | Contract |
 |---|---|---|
-| `POST /api/workflows/{key}/runs` | `execute`, for a test run `edit` | The body is optional. A body other than `{"test": true}` or `{"test": false}` gets 400 with `invalid-run-body`. |
 | `GET /api/runs/{run}/log` | `view`, for the data `edit` | The media type `application/x-ndjson`, as a file, with `Cache-Control: no-store`. The errors are those of the read of a run record. |
 
 Core holds only 1 block of a download in memory. After an error in the middle, it breaks the HTTP connection.
@@ -111,9 +110,9 @@ Core holds only 1 block of a download in memory. After an error in the middle, i
 | Criteria | Kind of test |
 |---|---|
 | WLG-01 | Unit tests of each report. Full-application tests with a LOOP, pages, `retry`, `split` and a 401. A killed process |
-| WLG-03, WLG-05 | Full-application tests |
+| WLG-05 | Full-application tests |
 | WLG-04 | Full-application tests that read all bytes of the database, the working file and the application log at its lowest level. The test proxy repeats its password. |
-| WLG-06 | Unit tests of each limit. 1 full-application test with a body of 20 MB |
+| WLG-06 | Unit tests of each limit. 1 full-application test with a body of 20 MB and a large `runs.max-log-value-kb` |
 | WLG-07 | Full-application tests with the relay before MongoDB, also with a restart of core |
 | WLG-08, WLG-09, WLG-10 | Unit tests of the rules. Full-application tests with the moved clock |
 
@@ -123,8 +122,8 @@ More tests: a repeated block with more reports, a defect in a report, and an err
 
 | Risk | How the plan handles it |
 |---|---|
-| The full bodies of a test run fill the memory. | The report loses its data. The memory budget does not count it, so another run can fail at the same moment (accepted risk). |
-| 1 thread writes the working file for all runs, so the full body of a test run holds each other run. | A write of 10 MB takes approximately 50 ms (assumption, accepted risk). |
+| A large `runs.max-log-value-kb` fills the memory. | The report loses its data. The memory budget does not count it, so another run can fail at the same moment (accepted risk). |
+| 1 thread writes the working file for all runs, so 1 large value holds each other run. | A write of 10 MB takes approximately 50 ms (assumption, accepted risk). |
 | Many fields of 1 node read 1 large value. | The engine counts the size while it makes the report, and stops at the limit. |
 | A node with `retry` or `split` reads no value again after a crash. | The working file keeps the fields of the report with the calculated values. |
 | Core starts again, and blocks of an ended run wait. | The engine opens the saved job message again, sends these blocks and then deletes the saved data. |
@@ -138,4 +137,4 @@ More tests: a repeated block with more reports, a defect in a report, and an err
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
 - The architecture document and the writing guide are updated when the plan changes them.
-- The OpenAPI texts name the test run and `logData`.
+- The OpenAPI texts name `logData`.

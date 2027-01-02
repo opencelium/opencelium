@@ -65,18 +65,17 @@ When a task is done, its PR replaces the task with its done stub.
 - **Depends on:** task 3
 - **Status:** open
 
-## Task 5: feat(core): start a test run with complete bodies in its log
-- **Criteria:** WLG-03 without 1, WLG-05.2, WLG-06 with 1, WLG-04 for a test run
-- **Read:** plan: Interfaces and contracts (the job message, the run record, the notes in the data, the endpoints, the settings), Test strategy, Definition of done, decisions 2, 4; engine document: 2, 10; architecture: 3.4, 6.4, decisions 7, 19, 20, 21, 78, 82
-- **Function:** An OpenCelium user with `edit` starts a test run, and the run record shows `test`. Its log keeps each body complete, and the log of each other run cuts a large body. Each log shows the `draft` that the run executed.
-- **Tests:** `CutValueTest`, `SecondStartRuleTest`, `RunTurnTest` (unit); `RunStartIntegrationTest`, `TestRunIntegrationTest`, `TestRunSecondStartTest`, `RunLogDraftIntegrationTest`, `RunLogSizeIntegrationTest`, `RunLogSecretsIntegrationTest` (full application)
+## Task 5: feat(core): cut large bodies in the run log and keep the workflow of the run
+- **Criteria:** WLG-06 with 1, WLG-05.2
+- **Read:** plan: Interfaces and contracts (the job message, the notes in the data, the collections, the settings), Test strategy, decisions 2, 4; engine document: 2, 10; architecture: 3.4, 6.4, decisions 19, 20, 21, 78, 82
+- **Function:** The log of a run cuts a large body and gives its full size. Each log shows the `draft` that the run executed, also after a change of the workflow.
+- **Tests:** `CutValueTest`, `RunTurnTest` (unit); `RunLogDraftIntegrationTest`, `RunLogSizeIntegrationTest` (full application)
 - **Hand test:**
   1. Start a workflow with a response of 200 KB. Download its log.
-  2. Start the workflow with the body `{"test": true}`. Read the run record, and download the log.
+  2. Set `runs.max-log-value-kb` to 500. Start the workflow again, and download the log.
   3. Change the workflow. Download the 2 logs again.
-  4. Start a test run with only `execute`.
-  5. Log 1 has a note with the full size, and log 2 has the full body. The 2 logs keep the old `draft`. Step 4 gets 403.
-- **Size:** approximately 600 lines. The start, the limit and the draft change the same turn of a run.
+  4. Log 1 has a note with the full size, and log 2 has the full body. The 2 logs keep the old `draft`.
+- **Size:** approximately 350 lines. The limit and the draft change the same turn of a run.
 - **Depends on:** task 4
 - **Status:** open
 
@@ -111,15 +110,15 @@ When a task is done, its PR replaces the task with its done stub.
 - **Status:** open
 
 ## Task 8: feat(core): delete the old data of the runs of a workflow
-- **Criteria:** WLG-10, WLG-03.1
+- **Criteria:** WLG-10
 - **Read:** plan: Interfaces and contracts (the life of the runs, the run record, the settings), Risks, decision 5; architecture: 3.4, 6.4, 6.5, decisions 14, 19, 20, 33
 - **Function:** Each hour, core also deletes the data of the runs that their workflow does not keep longer. The facts stay.
-- **Tests:** `OldRunDataTest` (unit); `OldRunDataIntegrationTest`, `KeptRunDataIntegrationTest`, `RunDataSizeIntegrationTest`, `TestRunIntegrationTest` (full application)
+- **Tests:** `OldRunDataTest` (unit); `OldRunDataIntegrationTest`, `KeptRunDataIntegrationTest`, `RunDataSizeIntegrationTest` (full application)
 - **Hand test:**
-  1. Set `keepLogDataDays` of a workflow to 0. Start 4 runs that fail, then 1 test run, then 1 run that completes.
-  2. Set the next time in `run_log_tenants` to the past. Read the 6 runs after 1 minute.
+  1. Set `keepLogDataDays` of a workflow to 0. Start 4 runs that fail, then 1 run that completes.
+  2. Set the next time in `run_log_tenants` to the past. Read the 5 runs after 1 minute.
   3. Set `keepLogDataDays` to 7 and `runs.max-workflow-logs-mb` to 1. Start 3 runs with more data, and do step 2 again.
-  4. In step 2, 3 failed runs and the test run show `all`. The other 2 runs show `deleted` and keep their facts.
+  4. In step 2, 3 failed runs show `all`. The other 2 runs show `deleted` and keep their facts.
   5. In step 3, the run with the oldest end loses its data first.
 - **Size:** approximately 350 lines
 - **Depends on:** task 7

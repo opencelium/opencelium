@@ -115,13 +115,14 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 
 After a planned stop or a crash, an open run continues at the next start of core (workflows-run-restart spec). That spec also gives the end state of a run that does not continue. Each node with the state `running` then gets `failed`, with 1 more error `process-ended` that has its alias. For a node in a LOOP, the rules of the workflows-run-loop spec apply. The message tells that the external system possibly got the request. `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
 
-**The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. The numbers of the repeats and of the requests of a node, and the numbers of the rounds and of the executions in a LOOP, are exceptions too. The same applies to the number of the request and of the element in an error. The workflows-run-log spec gives the 1 response that holds values of a run. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
+**The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. The numbers of the repeats and of the requests of a node, and the numbers of the rounds and of the executions in a LOOP, are exceptions too. The same applies to the number of the request and of the element in an error. The workflows-run-log spec and the workflows-test-run spec give the responses that hold values of a run. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
 
 **The access.**
 
 - The read needs `view` on the workflow. The stop needs `execute`, because the sender of a start must be able to stop a mistake.
 - The rules of the workflows-run-start spec for the sender of a start also apply to a stop.
 - The 2 endpoints use only the run records of the current tenant.
+- A test run has its own rules (workflows-test-run spec).
 
 **Accepted risks.**
 

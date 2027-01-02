@@ -11,6 +11,6 @@
 - **The live view.** The browser asks core for the state of a run and for the reports that it shows. Core pushes no data of a run to a browser.
 - **The debugger.** The debugger of the frontend replays the reports of a live run or of a stored run. The engine has no debugger.
 - **The access.** View and Execute on the workflow give the facts. Edit gives the data, also without an access level on a connector or on a global variable.
-- **A test run.** A test run goes the same path as each other run, also to a worker.
+- **A test run.** A test run goes the same path as each other run, also to a worker. Only its tester has access to it.
 
 *(The life of a run log, its limits and the masking rules are in the spec of the feature. An external log tool stays possible behind the contract of the storage.)*

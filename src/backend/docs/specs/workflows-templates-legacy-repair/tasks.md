@@ -11,7 +11,7 @@ Each task also changes the expected sample files of its parts.
 - **Criteria:** WLR-01, WLR-02, WLR-08. **Status:** done
 
 ## Task 2: feat(core): start no run before the repair of each part
-- **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-run-log. **Status:** done
+- **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-test-run. **Status:** done
 
 ## Task 3: feat(core): give each part to repair its exact cause
 - **Criteria:** WLR-03. **Status:** done
