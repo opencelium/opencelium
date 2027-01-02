@@ -27,6 +27,7 @@ import static org.mockito.Mockito.mock;
  * <li>A change of the setting applies to the next run. A larger number gives more places at once. A smaller one takes no
  * place away, so the next run gets a place only when enough open runs ended.</li>
  * <li>A saved run of an earlier process gets a place in each case, because it started before this process.</li>
+ * <li>A run that waits for a place of this process has no reason of the wait.</li>
  * </ul>
  */
 @Timeout(30)
@@ -146,6 +147,15 @@ class RunPlacesTest {
 		assertThat(places.take("saved-1")).as("a second place of the saved run").isFalse();
 		assertThat(places.take("run-1")).as("the other place").isTrue();
 		assertThat(places.take("run-2")).as("a third place").isFalse();
+	}
+
+	@Test
+	void waitReasonIsEmptyWhenThisProcessHasNoFreePlace() {
+		maxParallel = 1;
+		places.take("run-1");
+
+		assertThat(places.isOneFree()).as("a free place").isFalse();
+		assertThat(places.waitReason()).as("the reason of the wait").isEmpty();
 	}
 
 	/** Each thread takes a place for a run of its own, and all of them start together. */

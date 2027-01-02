@@ -245,8 +245,7 @@ class StartDataLifeIntegrationTest {
 
 	enum FailedTurn {
 
-		OWNER_LOCKED("owner-locked"), WORKFLOW_DELETED("workflow-not-found"),
-		NO_ENGINE_IN_REACH("transport-not-available");
+		OWNER_LOCKED("owner-locked"), WORKFLOW_DELETED("workflow-not-found");
 
 		private final String code;
 
@@ -269,7 +268,6 @@ class StartDataLifeIntegrationTest {
 			case WORKFLOW_DELETED -> assertThat(mongo.getCollection(StoredWorkflows.COLLECTION)
 				.deleteOne(new Document("_id", workflow))
 				.getDeletedCount()).as("the deleted workflows").isEqualTo(1L);
-			case NO_ENGINE_IN_REACH -> SettingsRequests.set(mvc, "broker.host", "\"rabbit.internal\"");
 		}
 
 		jobMessages.letGo();

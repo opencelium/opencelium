@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.UnaryOperator;
 
 import org.bson.Document;
-import org.json.JSONException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,7 +68,8 @@ import static org.awaitility.Awaitility.await;
  * latest start time that comes after the turn, a job message that the engine refuses, and an unexpected error, also when the
  * run record does not get this error. A run whose latest start time comes during its wait uses no place.</li>
  * <li>When the database refuses the write of a turn, the run waits and gets its turn later.</li>
- * <li>With a broker host in the settings, core cannot execute a run, so a run fails at once, also without a free place.</li>
+ * <li>With a broker host in the settings, a run gets no place of core: it waits, also when the open run ends. It starts
+ * after an admin removes the broker host.</li>
  * <li>Core holds the data of its open runs only: the engine gets no more job messages than there are places.</li>
  * </ul>
  * Most tests use 1 place. The run in this place has an open request, and the external system answers it when the test
@@ -474,20 +474,20 @@ class RunQueueIntegrationTest {
 
 	/** The run before it keeps its place, because its engine has it already. */
 	@Test
-	void theRunFailsAtOnceWhenTheSettingsHaveABrokerHostAndNoPlaceIsFree() throws JSONException {
+	void theRunGetsNoPlaceOfCoreUntilAnAdminRemovesTheBrokerHost() {
 		setThePlaces(1);
 		String open = startARunWithAnOpenRequestTo(TICKETS);
 		SettingsRequests.set(mvc, "broker.host", "\"rabbit.internal\"");
 
 		String run = start(aRequestTo(ORDERS));
 
-		RunAssertions.assertFailed(RunRequests.awaitTheEnd(mvc, run), """
-				[ { "code": "transport-not-available" } ]
-				""");
-		assertThat(jobMessages.runs()).as("the runs with a job message").containsExactly(open);
+		assertWaits(run);
 		assertThat(read(open)).as("the run in the place").containsEntry("state", "running");
 		external.release();
 		assertCompletes(open);
+		assertWaits(run);
+		SettingsRequests.set(mvc, "broker.host", "null");
+		assertCompletes(run);
 	}
 
 	/**

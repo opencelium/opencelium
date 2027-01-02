@@ -19,9 +19,9 @@ public final class BrokerOfCore {
 
 	public static final String CONNECTED = "connected";
 
-	private static final String NOT_SET = "not-set";
+	public static final String NOT_REACHABLE = "not-reachable";
 
-	private static final String NOT_REACHABLE = "not-reachable";
+	private static final String NOT_SET = "not-set";
 
 	private static final String QUEUES_OF_HEARTBEATS = "opencelium.heartbeats.";
 

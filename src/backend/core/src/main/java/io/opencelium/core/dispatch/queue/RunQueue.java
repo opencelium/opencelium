@@ -95,6 +95,12 @@ final class RunQueue implements SmartLifecycle {
 		this.threads = threads;
 	}
 
+	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places, Places onTheWorkers,
+			BooleanSupplier engineCanWrite, RunTurn turn, QueueSignal signal, TenantRunner tenantRunner,
+			ThreadFactory threads) {
+		this(runQueues, rule, jobs, places, engineCanWrite, turn, signal, tenantRunner, threads);
+	}
+
 	private void lookUntilTheEnd() {
 		try {
 			while (running) {

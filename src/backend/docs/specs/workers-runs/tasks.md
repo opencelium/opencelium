@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The reasons are `broker-not-reachable`, `no-worker` and `no-free-place`. Run 2 shows `start-too-late`, and its message names the reason.
 - **Size:** approximately 500 lines. The reason and the end with this reason use 1 contract for the places.
 - **Depends on:** task 6 of `workers`, task 5 of `workflows-run-restart`
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): send the job message of a run to a worker
 - **Criteria:** WKJ-01.1, WKJ-01.3, WKJ-02 without the end of a run, WKJ-09.2, WKJ-09.3 for a job message

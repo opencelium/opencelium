@@ -41,6 +41,7 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredRuns;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
@@ -239,24 +240,19 @@ class SecondStartSkipIntegrationTest {
 		assertCompletes(start(workflow));
 	}
 
-	/**
-	 * With a broker host, core cannot give a run to an engine, so each run fails at its turn. The first run got its turn
-	 * before the change of the setting.
-	 */
+	/** With a locked owner of the workflow, each run fails at its turn. Another OpenCelium user can still start it. */
 	@Test
 	void startGivesARunWhenTheLastRunOfTheWorkflowFailedAtItsTurn() {
 		String workflow = make(aWorkflowWith("skip"));
-		String open = startARunWithAnOpenRequest(workflow);
-		SettingsRequests.set(mvc, "broker.host", "\"rabbit.internal\"");
-		assertGivesRunSkipped(workflow);
-		external.release();
-		assertCompletes(open);
+		LoggedInUser sender = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		share(workflow, sender, "execute");
+		lockTheOwner();
 
-		String first = start(workflow);
-		assertFailsWith(first, "transport-not-available");
-		String second = start(workflow);
+		String first = RunRequests.runOf(RunRequests.start(mvc, sender.sessionJwt(), workflow));
+		assertFailsWith(first, "owner-locked");
+		String second = RunRequests.runOf(RunRequests.start(mvc, sender.sessionJwt(), workflow));
 
-		assertFailsWith(second, "transport-not-available");
+		assertFailsWith(second, "owner-locked");
 	}
 
 	/** The stop interrupts no open request, so the run is open until its answer. */
@@ -470,6 +466,11 @@ class SecondStartSkipIntegrationTest {
 		assertThat(WorkflowRequests.patch(mvc, owner.sessionJwt(), workflow, "\"1\"", """
 				[ { "op": "replace", "path": "/settings/secondStart", "value": "%s" } ]
 				""".formatted(secondStart))).as("the change of the workflow").hasStatusOk();
+	}
+
+	private void lockTheOwner() {
+		assertThat(UserRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), owner.userId(),
+				"{\"locked\": true}")).as("the lock of the owner").hasStatusOk();
 	}
 
 	private void share(String workflow, LoggedInUser user, String level) {

@@ -1,11 +1,13 @@
 package io.opencelium.core.dispatch.queue;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
 import io.opencelium.core.dispatch.shared.RunLimitSettings;
+import io.opencelium.core.monitoring.WaitReason;
 import io.opencelium.core.settings.SettingReader;
 
 @Component
@@ -45,6 +47,10 @@ public final class RunPlaces {
 
 	public synchronized void giveBack(String run) {
 		open.remove(run);
+	}
+
+	public Optional<WaitReason> waitReason() {
+		throw new UnsupportedOperationException();
 	}
 
 }
