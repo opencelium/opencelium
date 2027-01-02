@@ -16,7 +16,8 @@ record AppliedSettingsForm(
 				+ " skip, it does not start. Without a choice of the workflow, it is parallel.",
 				allowableValues = { "parallel", "wait", "skip" }) String secondStart,
 		@Schema(description = "The number of days that a run keeps the requests, the responses and the values of its run log"
-				+ " after its end. Without a choice of the workflow, it is 7.") int keepLogDataDays) {
+				+ " after its end. The newest runs with an error and the newest test runs keep them longer. Without a choice"
+				+ " of the workflow, it is 7.") int keepLogDataDays) {
 
 	static AppliedSettingsForm of(AppliedSettings settings) {
 		return new AppliedSettingsForm(settings.timeZone(), settings.maxDurationSeconds(),

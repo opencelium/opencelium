@@ -37,7 +37,7 @@ class WorkflowSettingsConfig {
 
 	@Bean
 	SettingDefinition runKeepDaysSetting() {
-		return new SettingDefinition(AdminSettings.KEEP_DAYS, SettingType.INTEGER, 10, 1, Integer.MAX_VALUE);
+		return new SettingDefinition(AdminSettings.KEEP_DAYS, SettingType.INTEGER, 30, 1, Integer.MAX_VALUE);
 	}
 
 	@Bean

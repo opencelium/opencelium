@@ -40,8 +40,9 @@ public record WorkflowForm(
 					+ " test run. With parallel, the new run starts immediately. With wait, it starts after the open run."
 					+ " With skip, it does not start.", allowableValues = { "parallel", "wait", "skip" }) String secondStart,
 			@Schema(description = "The number of days that a run keeps the requests, the responses and the values of its run"
-					+ " log after its end, a whole number up to the setting runs.keep-days. With 0, only the newest runs"
-					+ " with an error and the newest test runs keep them. A change also applies to the ended runs.",
+					+ " log after its end, a whole number up to the setting runs.keep-days. The newest runs with an error"
+					+ " and the newest test runs keep them longer, also with 0. A change also applies to the ended"
+					+ " runs.",
 					minimum = "0") Integer keepLogDataDays) {
 
 	}

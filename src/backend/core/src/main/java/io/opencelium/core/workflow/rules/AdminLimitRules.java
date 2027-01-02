@@ -18,6 +18,11 @@ final class AdminLimitRules {
 					permitsAtMost(AdminSettings.MAX_DURATION_HOURS, withUnit(limits.maxDurationHours(), "hour")),
 					findings);
 		}
+		JsonPart logDataDays = settings.at(WorkflowSettings.KEEP_LOG_DATA_DAYS);
+		if (isAbove(logDataDays, limits.keepDays())) {
+			add(logDataDays, stored.keepLogDataDays(),
+					permitsAtMost(AdminSettings.KEEP_DAYS, withUnit(limits.keepDays(), "day")), findings);
+		}
 	}
 
 	/**

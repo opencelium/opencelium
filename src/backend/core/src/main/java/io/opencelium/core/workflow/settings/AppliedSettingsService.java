@@ -15,6 +15,8 @@ public class AppliedSettingsService {
 
 	private static final SecondStart DEFAULT_SECOND_START = SecondStart.PARALLEL;
 
+	private static final int DEFAULT_KEEP_LOG_DATA_DAYS = 7;
+
 	private final SettingReader settings;
 
 	private final ZoneId hostTimeZone;
@@ -66,7 +68,7 @@ public class AppliedSettingsService {
 	}
 
 	private static int keepLogDataDays(Integer choice, int limit) {
-		return 0;
+		return Math.min(choice == null ? DEFAULT_KEEP_LOG_DATA_DAYS : choice, limit);
 	}
 
 }
