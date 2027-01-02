@@ -25,6 +25,7 @@ import io.opencelium.core.variables.runs.RunGlobalVariable;
 import io.opencelium.core.variables.runs.RunGlobalVariables;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.GlobalVariableReference;
+import io.opencelium.core.workflow.OpenPlace;
 import io.opencelium.core.workflow.WorkflowForStart;
 import io.opencelium.core.workflow.WorkflowRevision;
 
@@ -47,18 +48,26 @@ class RunChecksTest {
 	private static final WorkflowForStart WORKFLOW = new WorkflowForStart(new WorkflowRevision("w1", "Sync", 1), "anna",
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null),
 					new ConnectorUse("other", "createCI_1", "/draft/nodes/createCI_1/connector", null)),
-			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+			List.of(), List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
 
 	private static final WorkflowForStart WORKFLOW_WITH_1_CONNECTOR = new WorkflowForStart(
 			new WorkflowRevision("w4", "Sync", 1), "anna",
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null)), List.of(),
-			Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
 
 	private static final WorkflowForStart WORKFLOW_WITH_A_GLOBAL_VARIABLE = new WorkflowForStart(
 			new WorkflowRevision("w2", "Chat", 1), "anna",
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null)),
 			List.of(new GlobalVariableReference("team", "getTickets_1", "/draft/nodes/getTickets_1/request/header/X-Team")),
-			Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+
+	private static final OpenPlace OPEN_SCRIPT = new OpenPlace("script_1", "/draft/nodes/script_1", "jump",
+			"A workflow has no jump.",
+			"Build the same order with an IF or a LOOP. Then remove this script node.");
+
+	private static final OpenPlace OPEN_NAME = new OpenPlace("createCI_1",
+			"/draft/nodes/createCI_1/request/body/Name", "other", "Core has no rule for this part.",
+			"Enter this part again.");
 
 	private static final int MEGABYTE = 1024 * 1024;
 
@@ -174,13 +183,88 @@ class RunChecksTest {
 		assertThat(errors.get(4).missing()).as("the item names above the limit").isEmpty();
 	}
 
+	@Test
+	void checkNamesEachOpenPlaceWithItsCauseAndItsRepairWhenTheWorkflowHas2() {
+		theConnectorHas(1);
+
+		List<RunError> errors = checks.check(withOpenPlaces(WORKFLOW_WITH_1_CONNECTOR, OPEN_SCRIPT, OPEN_NAME))
+			.errors();
+
+		assertThat(errors)
+			.extracting(RunError::code, RunError::alias, RunError::path, RunError::cause, RunError::message,
+					RunError::repair)
+			.containsExactlyInAnyOrder(
+					tuple("stop-script", "script_1", "/draft/nodes/script_1", "jump", "A workflow has no jump.",
+							"Build the same order with an IF or a LOOP. Then remove this script node."),
+					tuple("stop-script", "createCI_1", "/draft/nodes/createCI_1/request/body/Name", "other",
+							"Core has no rule for this part.", "Enter this part again."));
+	}
+
+	@Test
+	void checkGivesTheOpenPlacesAfterTheErrorsOfTheOtherChecksWhenTheRunHasBoth() {
+		given(owner.locked()).willReturn(true);
+		given(connectors.findForRun(any(), anyCollection(), anyInt()))
+			.willReturn(Map.of("large", new RunConnector.NotUsable()));
+		given(globalVariables.findForRun(any(), any(), anyCollection(), anyLong()))
+			.willReturn(Map.of("team", new RunGlobalVariable.NotUsable()));
+
+		List<RunError> errors = checks.check(withOpenPlaces(WORKFLOW_WITH_A_GLOBAL_VARIABLE, OPEN_SCRIPT, OPEN_NAME))
+			.errors();
+
+		assertThat(errors).extracting(RunError::code)
+			.containsExactly("owner-locked", "connector-not-usable", "global-variable-not-usable", "stop-script",
+					"stop-script");
+	}
+
+	@Test
+	void checkGivesOnlyTheOpenPlaceWhenTheDataIsAboveTheLimitToo() {
+		given(connectors.findForRun(any(), anyCollection(), anyInt()))
+			.willReturn(Map.of("large", new RunConnector.AboveLimit()));
+
+		assertThat(checks.check(withOpenPlaces(WORKFLOW_WITH_1_CONNECTOR, OPEN_SCRIPT)).errors())
+			.extracting(RunError::code)
+			.containsExactly("stop-script");
+	}
+
+	@Test
+	void checkGives100ErrorsWithTheOpenPlacesLastWhenTheOtherErrorsAndTheOpenPlacesAreMoreThan100() {
+		given(connectors.findForRun(any(), anyCollection(), anyInt()))
+			.willReturn(Map.of("large", new RunConnector.NotUsable()));
+
+		List<RunError> with99Others = checks.check(withOpenPlaces(workflowWithOneConnectorIn(99), OPEN_SCRIPT, OPEN_NAME))
+			.errors();
+		List<RunError> with100Others = checks.check(withOpenPlaces(workflowWithOneConnectorIn(100), OPEN_SCRIPT))
+			.errors();
+
+		assertThat(with99Others).extracting(RunError::code).as("2 open places after 99 other errors")
+			.hasSize(100)
+			.endsWith("connector-not-usable", "stop-script");
+		assertThat(with100Others).extracting(RunError::code).as("1 open place after 100 other errors")
+			.hasSize(100)
+			.containsOnly("connector-not-usable");
+	}
+
 	private static WorkflowForStart workflowWith5Connectors() {
 		List<ConnectorUse> uses = IntStream.rangeClosed(1, 5)
 			.mapToObj(number -> new ConnectorUse("connector-" + number, "getTickets_" + number,
 					"/draft/nodes/getTickets_" + number + "/connector", null))
 			.toList();
-		return new WorkflowForStart(new WorkflowRevision("w3", "Sync", 1), "anna", uses, List.of(), Map.of(), List.of(),
-				new RunSettings("Europe/Berlin", 86_400, false));
+		return new WorkflowForStart(new WorkflowRevision("w3", "Sync", 1), "anna", uses, List.of(), List.of(), Map.of(),
+				List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+	}
+
+	private static WorkflowForStart withOpenPlaces(WorkflowForStart workflow, OpenPlace... openPlaces) {
+		return new WorkflowForStart(workflow.workflow(), workflow.ownerId(), workflow.connectors(),
+				workflow.globalVariables(), List.of(openPlaces), workflow.nodes(), workflow.order(), workflow.settings());
+	}
+
+	private static WorkflowForStart workflowWithOneConnectorIn(int nodes) {
+		List<ConnectorUse> uses = IntStream.rangeClosed(1, nodes)
+			.mapToObj(number -> new ConnectorUse("large", "getTickets_" + number,
+					"/draft/nodes/getTickets_" + number + "/connector", null))
+			.toList();
+		return new WorkflowForStart(new WorkflowRevision("w5", "Sync", 1), "anna", uses, List.of(), List.of(), Map.of(),
+				List.of(), new RunSettings("Europe/Berlin", 86_400, false));
 	}
 
 	/** The connector counts in the state of the start, as the real connectors count it. */

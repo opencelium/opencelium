@@ -15,8 +15,8 @@ import io.opencelium.common.workflow.OrderEntry;
  * levels of the owner, whoever starts it, and these levels can change after the save and while the run waits.
  */
 public record WorkflowForStart(WorkflowRevision workflow, String ownerId, List<ConnectorUse> connectors,
-		List<GlobalVariableReference> globalVariables, Map<String, Object> nodes, List<OrderEntry> order,
-		RunSettings settings) {
+		List<GlobalVariableReference> globalVariables, List<OpenPlace> openPlaces, Map<String, Object> nodes,
+		List<OrderEntry> order, RunSettings settings) {
 
 	private static final String TYPE = "type";
 
@@ -29,6 +29,12 @@ public record WorkflowForStart(WorkflowRevision workflow, String ownerId, List<C
 		// Not Map.copyOf: it loses the order, and it becomes slow when many aliases have 1 hash code.
 		nodes = Collections.unmodifiableMap(new LinkedHashMap<>(nodes));
 		order = List.copyOf(order);
+	}
+
+	public WorkflowForStart(WorkflowRevision workflow, String ownerId, List<ConnectorUse> connectors,
+			List<GlobalVariableReference> globalVariables, Map<String, Object> nodes, List<OrderEntry> order,
+			RunSettings settings) {
+		this(workflow, ownerId, connectors, globalVariables, List.of(), nodes, order, settings);
 	}
 
 	public boolean hasRawRequest() {

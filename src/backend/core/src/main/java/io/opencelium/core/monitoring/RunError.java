@@ -14,13 +14,21 @@ import io.opencelium.common.transport.ReportedError;
  */
 public record RunError(String code, String message, String alias, String path, Integer position, Integer line,
 		String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
-		List<Integer> rounds, @Nullable Integer request, @Nullable Integer element) {
+		List<Integer> rounds, @Nullable Integer request, @Nullable Integer element, @Nullable String cause,
+		@Nullable String repair) {
 
 	public RunError {
 		Objects.requireNonNull(code, "code");
 		Objects.requireNonNull(message, "message");
 		missing = List.copyOf(missing);
 		rounds = List.copyOf(rounds);
+	}
+
+	public RunError(String code, String message, String alias, String path, Integer position, Integer line,
+			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
+			List<Integer> rounds, @Nullable Integer request, @Nullable Integer element) {
+		this(code, message, alias, path, position, line, error, reason, step, statusCode, errorId, missing, rounds,
+				request, element, null, null);
 	}
 
 	public RunError(String code, String message, String alias, String path, Integer position, Integer line,

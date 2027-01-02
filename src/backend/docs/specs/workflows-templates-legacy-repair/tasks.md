@@ -23,7 +23,7 @@ Each task also changes the expected sample files of its parts. Until task 3, a p
   5. The first 2 runs are `failed` and name the 2 places, without a request. The last run sends its requests.
 - **Size:** approximately 150 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): give each part to repair its exact cause
 - **Criteria:** WLR-03
