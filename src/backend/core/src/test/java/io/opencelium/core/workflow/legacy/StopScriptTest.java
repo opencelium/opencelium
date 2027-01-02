@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.legacy;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.testsupport.fixture.StopScripts;
 import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.execution.script.ScriptCheck;
@@ -70,23 +72,61 @@ class StopScriptTest {
 
 	@Test
 	void eachStopScriptIsCorrectAndStopsWithAnErrorWhenTheFileHasEachKindOfStepAndOfRefusedPart() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withEachKindOfStepAndOfRefusedPart());
+
+		assertThat(converted.stopScripts()).hasSize(10)
+			.containsKeys("/draft/nodes/objects_read_1/request/body", "/draft/nodes/objects_make_1/request/body/id",
+					"/draft/nodes/objects_make_1/request/body/params")
+			.allSatisfy((_, code) -> assertStopsWithAnError(code));
+	}
+
+	@Test
+	void theLastLineOfEachStopScriptHasTheCauseOfItsWarningWhenTheFileHasEachKindOfStepAndOfRefusedPart() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withEachKindOfStepAndOfRefusedPart());
+
+		Map<String, String> codes = converted.stopScripts();
+		assertThat(converted.openPlacesInAResponse()).hasSize(10).allSatisfy(warning -> {
+			String path = (String) warning.get("path");
+			String cause = (String) warning.get("cause");
+			assertThat(warning).isEqualTo(StopScripts.warning((String) warning.get("alias"), path, cause));
+			assertThat(StopScripts.lastLineOf(codes.get(path))).as("the last line at %s", path)
+				.isEqualTo(StopScripts.lastLine(cause));
+		});
+	}
+
+	/// The first code is correct JavaScript, so it gets a converted script. The second one is a comment of a stop script.
+	@Test
+	void onlyTheLastLineOfAStopScriptNamesAnOpenPlaceWhenTheOldCodeHasTheSameLine() {
+		String old = StopScripts.lastLine("jump");
+		ObjectNode file = withSteps(method("0", "tickets.read").put("color", "#FFCFB5"),
+				withFields(method("1", "objects.make").put("color", "#9EC798"),
+						"{ \"title\": \"a\", \"note\": \"b\" }"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withFieldBindings(file, fieldBinding("#9EC798", "body.$.title", old),
+						withLanguage(fieldBinding("#9EC798", "body.$.note", old), "python3")),
+				Optional.of(ENGINE));
+
+		String note = "/draft/nodes/objects_make_1/request/body/note";
+		assertThat(converted.scripts()).containsOnlyKeys("/draft/nodes/objects_make_1/request/body/title", note);
+		assertThat(converted.scripts().get(note).get("code")).asString().startsWith("// " + old + "\n");
+		assertThat(converted.openPlacesInAResponse()).singleElement()
+			.satisfies(warning -> assertThat(warning).containsEntry("path", note)
+				.containsKey("cause")
+				.doesNotContainEntry("cause", "jump"));
+	}
+
+	private static ObjectNode withEachKindOfStepAndOfRefusedPart() {
 		ObjectNode withATypedCredential = withHeader(method("2_0", "tickets.make"),
 				"{ \"Authorization\": \"Basic " + MARKER + "\" }");
 		ObjectNode withAnXmlBody = method("5", "objects.read");
 		((ObjectNode) withAnXmlBody.at("/request/body")).put("format", "xml");
 		ObjectNode withAReferenceAndARefusedKey = withFields(method("6", "objects.make"), """
 				{ "id": "#00AA11.(response).body.$.id", "params": { "$oc_note": "a" } }""");
-		ObjectNode file = withSteps(method("0", "tickets.read").put("jump", "1"), condition("1"),
+		return withSteps(method("0", "tickets.read").put("jump", "1"), condition("1"),
 				webhook("1_0", "start.billing"), loop("2"), withATypedCredential,
 				method("3", "files.copy").put("methodType", "FTP"), condition("4").put("type", "switch"),
 				withAnXmlBody, withAReferenceAndARefusedKey);
-
-		ConvertedTemplate converted = ConvertedTemplate.of(file);
-
-		assertThat(converted.stopScripts()).hasSize(10)
-			.containsKeys("/draft/nodes/objects_read_1/request/body", "/draft/nodes/objects_make_1/request/body/id",
-					"/draft/nodes/objects_make_1/request/body/params")
-			.allSatisfy((_, code) -> assertStopsWithAnError(code));
 	}
 
 	@ParameterizedTest(name = "{0}")

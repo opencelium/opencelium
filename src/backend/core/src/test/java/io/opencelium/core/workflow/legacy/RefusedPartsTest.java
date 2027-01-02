@@ -22,6 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeScriptEngine;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
@@ -92,6 +93,37 @@ class RefusedPartsTest {
 				arguments("Cookie", "\"session=" + MARKER + "\""),
 				arguments("Authorization", "[ \"{token}\", " + typed + " ]"),
 				arguments("Authorization", "{ \"value\": " + typed + " }"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("refusedParts")
+	void convertGivesAnOpenPlaceWithACauseAndItsRepairWhenASaveRefusesAPart(String part, ObjectNode file, String alias,
+			String path) {
+		ConvertedTemplate converted = ConvertedTemplate.of(file, Optional.of(QUICK_JS));
+
+		assertThat(converted.openPlacesInAResponse()).singleElement().satisfies(warning -> {
+			String cause = (String) warning.get("cause");
+			assertThat(warning).isEqualTo(StopScripts.warning(alias, path, cause));
+			assertThat(StopScripts.lastLineOf(converted.stopScripts().get(path))).isEqualTo(StopScripts.lastLine(cause));
+		});
+	}
+
+	static Stream<Arguments> refusedParts() {
+		return Stream.of(
+				arguments("a typed credential in a header",
+						withSteps(withHeader(method("0", "tickets.read"),
+								"{ \"Authorization\": \"Basic " + MARKER + "\" }")),
+						"script_1", "/draft/nodes/script_1"),
+				arguments("a password in the URL",
+						withSteps(withEndpoint(method("0", "tickets.read"), "https://anna:" + MARKER + "@desk.example.com")),
+						ALIAS, NODE + "/url"),
+				arguments("a number with too many digits",
+						withSteps(withFields(method("0", "tickets.read"), "{ \"id\": " + NUMBER_OF_35_DIGITS + " }")),
+						ALIAS, BODY + "/id"),
+				arguments("a condition with a pattern that RE2 does not know",
+						ConvertedCondition.fileWith("<state> RegExp '(?=o)open'"), "if_1", "/draft/nodes/if_1/condition"),
+				arguments("code with a syntax error", ConvertedScript.fileWith(bindingWith("RESULT_VAR = ;")),
+						"objects_make_1", ConvertedScript.TITLE));
 	}
 
 	/// Only an operation node has a connector, so a placeholder is typed text here.

@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.workflow.rules.OpenPlaceCause;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.execution.script.ScriptForm;
 
@@ -76,7 +77,7 @@ final class ValueConversion {
 			return size.add(boundValueOf(target));
 		}
 		return switch (value) {
-			case Map<?, ?> object when isMarked(object) -> size.add(StopScript.field(StopScript.MARKED_VALUE, null));
+			case Map<?, ?> object when isMarked(object) -> size.add(StopScript.field(OpenPlaceCause.OTHER, null));
 			case Map<?, ?> object -> objectOf(object, target);
 			case List<?> list -> listOf(list, target);
 			case String text -> textOf(text);

@@ -30,6 +30,8 @@ import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.legacy.OldTemplateConverter;
 import io.opencelium.core.workflow.legacy.OldTemplateResult;
 import io.opencelium.core.workflow.rules.CheckResult;
+import io.opencelium.core.workflow.rules.ConversionWarnings;
+import io.opencelium.core.workflow.rules.OpenPlaceRules;
 import io.opencelium.core.workflow.rules.PlaceConnectors;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
@@ -119,7 +121,7 @@ class WorkflowTemplateService implements SharedResource {
 
 	Optional<TemplateView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader, key, AccessLevel.VIEW)
-			.map(template -> viewOf(reader, template, usernameOf(template.owner())));
+			.map(template -> viewOf(reader, template, usernameOf(template.owner()), List.of()));
 	}
 
 	/// Empty for an unknown template key and without access.
@@ -312,7 +314,7 @@ class WorkflowTemplateService implements SharedResource {
 		catch (DuplicateKeyException inUse) {
 			return new TemplateChangeResult.Refused(WorkflowError.TEMPLATE_NAME_IN_USE);
 		}
-		return new TemplateChangeResult.Changed(viewOf(sender, changed, usernameOf(changed.owner())));
+		return new TemplateChangeResult.Changed(viewOf(sender, changed, usernameOf(changed.owner()), List.of()));
 	}
 
 	private List<TemplateListItem> itemsOf(UserPrincipal reader, List<TemplateSummary> summaries) {
@@ -386,17 +388,23 @@ class WorkflowTemplateService implements SharedResource {
 		catch (DuplicateKeyException inUse) {
 			return new TemplateMakeResult.NameInUse();
 		}
-		TemplateView view = viewOf(owner, template, username);
-		return new TemplateMakeResult.Made(view.withConversionWarnings(conversionWarnings));
+		return new TemplateMakeResult.Made(viewOf(owner, template, username, conversionWarnings));
 	}
 
 	private static TemplateFile fileOf(WorkflowTemplateDocument template) {
 		return new TemplateFile(template.name(), template.description(), template.content());
 	}
 
-	private TemplateView viewOf(UserPrincipal user, WorkflowTemplateDocument template, @Nullable String owner) {
+	private TemplateView viewOf(UserPrincipal user, WorkflowTemplateDocument template, @Nullable String owner,
+			List<CheckResponse.Entry> conversionWarnings) {
 		TemplateContent content = template.content();
-		List<CheckResponse.Entry> warnings = TypedCredentialRules.warningsOf(content.draft()).toResponse().warnings();
+		List<CheckResponse.Entry> credentials = TypedCredentialRules.warningsOf(content.draft())
+			.toResponse()
+			.warnings();
+		// The open places come last, so that they hide no other warning: each later read names them again.
+		List<CheckResponse.Entry> warnings = ConversionWarnings.before(
+				ConversionWarnings.before(credentials, conversionWarnings),
+				OpenPlaceRules.warningsOf(content.draft()).toResponse().warnings());
 		AccessLevel level = access.levelOf(user.userId(), template.rule()).orElseThrow();
 		return new TemplateView(template.id(), template.name(), template.description(), owner, level, content,
 				template.globalVariables(), warnings, template.revision());

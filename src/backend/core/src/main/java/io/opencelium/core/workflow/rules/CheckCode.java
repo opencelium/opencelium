@@ -1,5 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.execution.ocel.ExpressionReader;
@@ -207,17 +209,21 @@ public enum CheckCode {
 			+ " Only a header of a request node can refer to a secret global variable. Each OpenCelium user with access to"
 			+ " another global variable can read its value."),
 
-	STOP_SCRIPT("stop-script", "The conversion of the old template file put a stop script here. A run stops there with"
-			+ " an error. Replace the script."),
+	/** Each warning with this code has the message of its cause. */
+	STOP_SCRIPT("stop-script"),
 
 	PART_REMOVED("part-removed", "The conversion of the old template file removed this part, because a workflow has no"
 			+ " equal part.");
 
 	private final String code;
 
-	private final String message;
+	private final @Nullable String message;
 
-	CheckCode(String code, String message) {
+	CheckCode(String code) {
+		this(code, null);
+	}
+
+	CheckCode(String code, @Nullable String message) {
 		this.code = code;
 		this.message = message;
 	}
@@ -226,7 +232,7 @@ public enum CheckCode {
 		return code;
 	}
 
-	public String message() {
+	public @Nullable String message() {
 		return message;
 	}
 

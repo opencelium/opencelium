@@ -119,7 +119,7 @@ class OldScriptConversionTest {
 				arguments("line ends with a carriage return, and tabs", "if (VAR_0) {\r\n\tRESULT_VAR = VAR_1;\r\n}"),
 				arguments("the start of a reference of a workflow", "RESULT_VAR = \"see {#draft}\" + VAR_0;"),
 				arguments("the last line of a stop script",
-						"throw new Error('Not converted: a field binding. Replace this script.');"));
+						"throw new Error('Not converted: code. Replace this script.');"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -162,7 +162,7 @@ class OldScriptConversionTest {
 
 		assertThat(ConvertedScript.stopScriptOf(converted)).isEqualTo("""
 				// RESULT_VAR = VAR_0.strip()
-				throw new Error('Not converted: a Python script. Replace this script.');""");
+				throw new Error('Not converted: other-language. Replace this script.');""");
 	}
 
 	/// The code is also correct JavaScript, so no check of the code finds the other language.

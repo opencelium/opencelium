@@ -325,7 +325,7 @@ class FieldBindingConversionTest {
 		assertThat(converted.stopScripts().get(TITLE)).as("the code").isEqualTo("""
 				// #FFCFB5.(response).body.$.id
 				// #FFCFB5.(response).body.$.name
-				throw new Error('Not converted: a field binding. Replace this script.');""");
+				throw new Error('Not converted: other. Replace this script.');""");
 	}
 
 	@ParameterizedTest(name = "{0}")

@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.core.invoker.names.OldQuery;
+import io.opencelium.core.workflow.rules.OpenPlaceCause;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.RequestUrl;
@@ -36,8 +37,6 @@ final class RequestConversion {
 	private static final String BODY = "body";
 
 	private static final String FIELDS = "fields";
-
-	private static final String BODY_WITHOUT_A_RULE = "a body in a format without a conversion rule";
 
 	private final Map<?, ?> old;
 
@@ -83,7 +82,7 @@ final class RequestConversion {
 	private void urlAndQuery(Map<String, Object> node) {
 		Object endpoint = old.get("endpoint");
 		if (endpoint instanceof Map<?, ?> object && ValueConversion.isMarked(object)) {
-			node.put(URL, size.add(StopScript.field(StopScript.MARKED_VALUE, null)));
+			node.put(URL, size.add(StopScript.field(OpenPlaceCause.OTHER, null)));
 		}
 		else if (endpoint instanceof String text) {
 			String url = text.strip();
@@ -98,7 +97,7 @@ final class RequestConversion {
 	private Object urlOf(String address) {
 		// No part of a path can be removed, because the request would go to another URL.
 		if (ValueConversion.isPaging(address)) {
-			return StopScript.field("a paging value in the path of the URL", null);
+			return StopScript.field(OpenPlaceCause.OTHER, null);
 		}
 		String url = references.textOf(address, true);
 		return url != null ? withEscapedColons(url) : StopScript.ofAReference(address);
@@ -168,8 +167,8 @@ final class RequestConversion {
 
 	private @Nullable Object queryValueOf(OldQuery.Pair pair) {
 		String value = valueOf(pair);
-		String cause = causeInTheEncoding(pair.oldValue(), value);
-		return cause == null ? ValueConversion.whole(value, references) : size.add(StopScript.field(cause, null));
+		return hasAnEncodedReferenceOrBrace(pair.oldValue(), value)
+				? size.add(StopScript.field(OpenPlaceCause.OTHER, null)) : ValueConversion.whole(value, references);
 	}
 
 	/// The old engine fills the URL, and the text is decoded after that. A `{%` is no correct sequence, so a decoding
@@ -180,14 +179,9 @@ final class RequestConversion {
 
 	/// The old engine sends an encoded reference or brace as a text. In a workflow, it would give a value of the run or
 	/// of the connector.
-	private static @Nullable String causeInTheEncoding(String oldValue, String value) {
-		if (oldValue.indexOf('%') < 0) {
-			return null;
-		}
-		if (!OldReference.textsIn(value).equals(OldReference.textsIn(oldValue))) {
-			return "a percent-encoded reference";
-		}
-		return hasAnEncodedPlaceholder(oldValue, value) ? "a text with an encoded brace" : null;
+	private static boolean hasAnEncodedReferenceOrBrace(String oldValue, String value) {
+		return oldValue.indexOf('%') >= 0 && (!OldReference.textsIn(value).equals(OldReference.textsIn(oldValue))
+				|| hasAnEncodedPlaceholder(oldValue, value));
 	}
 
 	private static boolean hasAnEncodedPlaceholder(String oldValue, String value) {
@@ -222,7 +216,7 @@ final class RequestConversion {
 		}
 		// A save refuses a script in place of all headers, so that no old text of this header stays.
 		else if (header != null) {
-			request.put(HEADER, size.add(StopScript.field("a header without a conversion rule", null)));
+			request.put(HEADER, size.add(StopScript.field(OpenPlaceCause.OTHER, null)));
 		}
 	}
 
@@ -234,21 +228,21 @@ final class RequestConversion {
 			}
 		}
 		else if (body != null) {
-			request.put(BODY, size.add(StopScript.field(BODY_WITHOUT_A_RULE, null)));
+			request.put(BODY, size.add(StopScript.field(OpenPlaceCause.OTHER, null)));
 		}
 	}
 
 	private @Nullable Object converted(Map<?, ?> body) {
 		Object format = body.get("format");
 		if (OldStep.isXml(body)) {
-			return size.add(StopScript.field("an XML body", null));
+			return size.add(StopScript.field(OpenPlaceCause.XML_REQUEST, null));
 		}
 		Object type = body.get("type");
 		if ((type == null || "object".equals(type)) && body.get(FIELDS) instanceof Map<?, ?> fields
 				&& isFormatOfTheHeader(format)) {
 			return ValueConversion.fields(fields, bound, List.of(REQUEST, BODY), removedParts, references);
 		}
-		return size.add(StopScript.field(BODY_WITHOUT_A_RULE, null));
+		return size.add(StopScript.field(OpenPlaceCause.OTHER, null));
 	}
 
 	/// The old header `Content-Type` and the format of the body must give the same format.

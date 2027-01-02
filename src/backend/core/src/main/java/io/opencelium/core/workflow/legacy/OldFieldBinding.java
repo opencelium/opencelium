@@ -11,13 +11,11 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.workflow.rules.OpenPlaceCause;
+
 /// What 1 old field binding gives its targets: the old reference that it only copies, or the script of its code, or
 /// else a stop script.
 record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Map<String, Object> stopScript) {
-
-	private static final String CAUSE = "a field binding";
-
-	private static final String PYTHON_CAUSE = "a Python script";
 
 	private static final String PYTHON = "python";
 
@@ -35,7 +33,7 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Map<
 		Object enhancement = binding.get("enhancement");
 		// Another form than an object can hide a script.
 		if (enhancement != null && !(enhancement instanceof Map)) {
-			return new OldFieldBinding(null, null, StopScript.field(CAUSE, null));
+			return new OldFieldBinding(null, null, StopScript.field(OpenPlaceCause.OTHER, null));
 		}
 		Map<?, ?> parts = enhancement instanceof Map<?, ?> object ? object : Map.of();
 		Object code = parts.get("expertCode");
@@ -48,7 +46,7 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Map<
 		boolean unclear = none && from instanceof List<?> references && references.size() > 1;
 		String copied = unclear ? null : copiedBy(parts.get("expertVar"), from);
 		return new OldFieldBinding(copied, null,
-				StopScript.field(CAUSE, copied != null ? copied : referencesOf(from)));
+				StopScript.field(OpenPlaceCause.OTHER, copied != null ? copied : referencesOf(from)));
 	}
 
 	/// The value for 1 target, or null when it gets the stop script. `valueOf` gives the new form of an old reference.
@@ -69,11 +67,12 @@ record OldFieldBinding(@Nullable String copied, @Nullable OldScript script, Map<
 		Object language = parts.get("language");
 		if (!(code instanceof String text && JAVASCRIPT.equals(language))) {
 			boolean python = language instanceof String name && name.startsWith(PYTHON);
-			return new OldFieldBinding(null, null, StopScript.field(python ? PYTHON_CAUSE : CAUSE, code));
+			OpenPlaceCause cause = python ? OpenPlaceCause.OTHER_LANGUAGE : OpenPlaceCause.OTHER;
+			return new OldFieldBinding(null, null, StopScript.field(cause, code));
 		}
 		Map<String, @Nullable String> variables = variablesOf(parts.get("expertVar"), from);
 		OldScript script = variables == null ? null : OldScript.of(text, variables);
-		return new OldFieldBinding(null, script, StopScript.field(CAUSE, text));
+		return new OldFieldBinding(null, script, StopScript.field(OpenPlaceCause.OTHER, text));
 	}
 
 	/// The old engine reads the line of `VAR_0`. Only 1 reference without a text around it: another text would go to

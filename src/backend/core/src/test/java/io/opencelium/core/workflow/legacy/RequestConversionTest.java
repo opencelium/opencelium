@@ -272,14 +272,19 @@ class RequestConversionTest {
 	}
 
 	@Test
-	void convertGivesTheWarningsOfTheStopScriptsFirstWhenTheFileHasMoreThan100RemovedParts() {
+	void convertWarnsOf100RemovedPartsAndADraftNamesItsOpenPlaceWhenTheFileHasMoreThan100RemovedParts() {
 		ObjectNode method = withFields(method("1", "tickets.make"), "{ \"title\": \"#00AA11.(response).body.$.title\" }");
 
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(withFields(method("0", "tickets.read"), pagingFields(120)), method));
 
-		assertThat(converted.warningTuples()).hasSize(100)
-			.startsWith(tuple("tickets_make_1", "/draft/nodes/tickets_make_1/request/body/title", "stop-script"));
+		assertThat(converted.removedParts()).extracting(CheckResponse.Entry::code)
+			.as("the warnings of the converter")
+			.hasSize(100)
+			.containsOnly("part-removed");
+		assertThat(converted.openPlaces()).extracting(CheckResponse.Entry::path)
+			.as("the open places of the draft")
+			.containsExactly("/draft/nodes/tickets_make_1/request/body/title");
 	}
 
 	/// The path of each of these fields has 450 names: kept for each field, the paths would fill the memory.
@@ -291,7 +296,7 @@ class RequestConversionTest {
 
 		ConvertedTemplate converted = ConvertedTemplate.of(file);
 
-		assertThat(converted.warnings()).hasSize(100);
+		assertThat(converted.removedParts()).hasSize(100);
 	}
 
 	/// No rule removes a part of the path, and without it the request goes to another URL.

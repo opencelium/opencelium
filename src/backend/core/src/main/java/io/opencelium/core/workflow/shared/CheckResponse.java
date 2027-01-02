@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 @Schema(name = "WorkflowCheckResult", description = "The errors and the warnings of a workflow.")
 public record CheckResponse(
@@ -31,8 +32,8 @@ public record CheckResponse(
 			@JsonInclude(JsonInclude.Include.NON_NULL) String alias,
 			@Schema(description = "The JSON Pointer (RFC 6901) of the incorrect part in the body, for example"
 					+ " /draft/nodes/createCI_1/connector. For a missing field, the JSON Pointer that the field would"
-					+ " have. For stop-script and part-removed, it is a path in the converted template file, and for a"
-					+ " removed part the path that the part would have.") String path,
+					+ " have. For part-removed, it is the path that the part would have in the converted template"
+					+ " file.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
 					+ " control-character, invalid-value, above-admin-limit, invalid-alias, invalid-input-name,"
 					+ " script-outside-limits, script-syntax, script-service-missing, script-not-permitted, unknown-marker,"
@@ -48,9 +49,10 @@ public record CheckResponse(
 					+ " secret-read-by-reference, credential-not-secret, content-type-mismatch, retry-not-safe,"
 					+ " split-list-place, split-body-format, split-element-form, split-source-list, block-empty,"
 					+ " invalid-place-name, place-repeated, unknown-connector, unknown-place, place-without-connector,"
-					+ " place-without-node, possible-credential, stop-script or part-removed. The codes stop-script and"
-					+ " part-removed are warnings only of the upload of an old template file: core put a stop script at a"
-					+ " part, or removed a part. The code possible-credential is a warning only of a workflow"
+					+ " place-without-node, possible-credential, stop-script or part-removed. The code stop-script is a"
+					+ " warning of a workflow and of a workflow template, for a stop script that the conversion of an old"
+					+ " template file put there. The code part-removed is a warning only of the upload of an old template"
+					+ " file: core removed a part. The code possible-credential is a warning only of a workflow"
 					+ " template and of the direct download of a template file. The codes place-repeated and unknown-connector"
 					+ " come only from the make of a workflow template and from the direct download of a template file, and the"
 					+ " code invalid-place-name also from the upload of a template file. The code place-without-connector"
@@ -66,10 +68,18 @@ public record CheckResponse(
 					+ " new or changed setting, and a warning for a setting without a change and in a read. The codes"
 					+ " script-syntax and script-service-missing are an error for a new node and for a changed node, and a"
 					+ " node without a change does not get them. Each other code is an error.") String code,
+			@Schema(description = "Only for the code stop-script: why the stop script is there. It is 1 of these causes:"
+					+ " credential, refused, xml-response, xml-request, global-variable-write, other-language,"
+					+ " unknown-source, unknown-round, two-lists, dates, condition, list, code, jump, webhook-step,"
+					+ " unknown-step or other.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String cause,
 			@Schema(description = "The fixed message of the code. For above-admin-limit, it also has the setting key and"
 					+ " the number of the limit, for example 24 hours. For script-syntax, it is the cause as the script"
 					+ " engine gives it, 200 characters or less, and the fixed message only when core cannot read the"
-					+ " cause.") String message,
+					+ " cause. For stop-script, it is the fixed text of the cause.") String message,
+			@Schema(description = "Only for the code stop-script: the fixed text of the cause that says how to repair the"
+					+ " part.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String repair,
 			@Schema(description = "Only for the codes invalid-expression, expression-function, expression-pattern,"
 					+ " expression-outside-limits and placeholder-not-usable: the index of the first incorrect character in"
 					+ " the text of the expression, from 0. It counts the characters as JavaScript does. For a missing end,"

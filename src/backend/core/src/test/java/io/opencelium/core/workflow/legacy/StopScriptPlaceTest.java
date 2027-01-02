@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.workflow.shared.CheckResponse;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.cmdbMethod;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
@@ -86,6 +87,22 @@ class StopScriptPlaceTest {
 				arguments("an element of a list in the body", endpoint, header,
 						"{ \"title\": \"New\", \"params\": { \"ids\": [ 5, " + NUMBER_OF_35_DIGITS + " ] } }",
 						NODE + "/request/body/params/ids/1"));
+	}
+
+	/// A later read of the draft must give the same open place, so it comes from the draft and not from the converter.
+	@Test
+	void theDraftNamesTheOpenPlaceAndTheConverterOnlyTheRemovedPartWhenANodeHasBoth() {
+		ObjectNode method = withFields(withEndpoint(method("0", "tickets.read"), "{url}/tickets?offset=@{offset}"),
+				"{ \"title\": \"New\", \"id\": \"" + REFERENCE + "\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(converted.removedParts()).extracting(CheckResponse.Entry::path, CheckResponse.Entry::code)
+			.as("the warnings of the converter")
+			.containsExactly(tuple(NODE + "/request/query/offset", "part-removed"));
+		assertThat(converted.openPlaces()).extracting(CheckResponse.Entry::alias, CheckResponse.Entry::path)
+			.as("the open places of the draft")
+			.containsExactly(tuple(ALIAS, BODY + "/id"));
 	}
 
 	/// The IF shows that the script stands in the list of the node and not before the full block.

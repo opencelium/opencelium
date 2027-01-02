@@ -22,7 +22,9 @@ public record CheckResult(List<Finding> errors, List<Finding> warnings, List<Str
 	}
 
 	private static CheckResponse.Entry entryOf(Finding finding) {
-		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(), finding.message(),
+		OpenPlaceCause cause = finding.cause();
+		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(),
+				cause == null ? null : cause.code(), finding.message(), cause == null ? null : cause.repair(),
 				finding.position(), finding.line());
 	}
 

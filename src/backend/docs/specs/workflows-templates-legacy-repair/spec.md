@@ -39,7 +39,7 @@ throw new Error('Not converted: xml-response. Replace this script.');
 - For a workflow template, the make, the upload, the change and the read give them.
 - Each OpenCelium user who can read the nodes gets them.
 - The limits for the warnings of the workflows spec apply. An open place above a limit comes into the list after other repairs.
-- For a workflow, `stop-script` comes after the warnings of the connectors and of the global variables, and before the other ones (assumption).
+- For a workflow, `stop-script` comes after the warnings of the settings, of the connectors and of the global variables, and before the other ones (assumption).
 - For a workflow template, `possible-credential` comes first, then `part-removed`, then `stop-script` (assumption). The reason: an open place can do no damage, and each later read names it again.
 - An open place stops no save, no use, no share and no download. A template file holds its stop scripts, so an upload in another installation gives the same warnings.
 

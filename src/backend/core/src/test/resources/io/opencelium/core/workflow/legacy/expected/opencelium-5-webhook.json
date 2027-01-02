@@ -10,7 +10,7 @@
     "nodes": {
       "script_1": {
         "type": "script",
-        "code": "throw new Error('Not converted: a webhook step. Replace this script.');"
+        "code": "throw new Error('Not converted: webhook-step. Replace this script.');"
       },
       "tickets_create_1": {
         "type": "operation",
@@ -71,7 +71,7 @@
         "type": "loop",
         "items": {
           "$oc_script": {
-            "code": "// for ${states:string}\nthrow new Error('Not converted: the items of a loop. Replace this script.');"
+            "code": "// for ${states:string}\nthrow new Error('Not converted: other. Replace this script.');"
           }
         }
       },

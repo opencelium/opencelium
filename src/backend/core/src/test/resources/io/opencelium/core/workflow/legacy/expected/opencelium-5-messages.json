@@ -23,7 +23,7 @@
       },
       "script_1": {
         "type": "script",
-        "code": "throw new Error('Not converted: a write of a global variable. Replace this script.');"
+        "code": "throw new Error('Not converted: global-variable-write. Replace this script.');"
       },
       "loop_1": { "type": "loop", "items": "{#tickets_read_1.rs.body.$.result[*]}" },
       "objects_read_1": {
@@ -93,7 +93,7 @@
             "numbers": "{#tickets_read_1.rs.body.$.result[*].number}",
             "source": {
               "$oc_script": {
-                "code": "// #00AA11.(response).body.$.id\nthrow new Error('Not converted: a reference. Replace this script.');"
+                "code": "// #00AA11.(response).body.$.id\nthrow new Error('Not converted: other. Replace this script.');"
               }
             }
           }
@@ -101,7 +101,7 @@
       },
       "script_2": {
         "type": "script",
-        "code": "throw new Error('Not converted: a jump. Replace this script.');"
+        "code": "throw new Error('Not converted: jump. Replace this script.');"
       },
       "tickets_close_1": {
         "type": "operation",
