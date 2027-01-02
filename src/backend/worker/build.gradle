@@ -10,6 +10,7 @@ tasks.named('bootJar') {
 dependencies {
 	implementation project(':common')
 	implementation project(':execution')
+	implementation project(':startup')
 
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'

@@ -27,13 +27,13 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import io.opencelium.common.transport.WorkerPublicKeys;
-import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.secrets.WorkerKeyFile;
 import io.opencelium.execution.testsupport.LocalRabbitMq;
 import io.opencelium.execution.testsupport.LocalRabbitMq.BrokerUser;
 import io.opencelium.execution.testsupport.fake.BrokerRelay;
 import io.opencelium.execution.testsupport.fixture.KeyTexts;
 import io.opencelium.execution.testsupport.fixture.ReceivedHeartbeat;
+import io.opencelium.startup.BootstrapPropertyException;
 import io.opencelium.worker.testsupport.WithoutABroker;
 import io.opencelium.worker.testsupport.WorkerStartup;
 

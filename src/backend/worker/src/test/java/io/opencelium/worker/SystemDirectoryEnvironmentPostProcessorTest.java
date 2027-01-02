@@ -26,7 +26,7 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
-import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
+import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

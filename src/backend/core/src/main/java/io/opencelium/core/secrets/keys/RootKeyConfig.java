@@ -10,8 +10,8 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantDocuments;
-import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.secrets.EngineKeys;
+import io.opencelium.startup.DataDirectory;
 
 @Configuration(proxyBeanMethods = false)
 public final class RootKeyConfig {

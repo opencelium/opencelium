@@ -26,7 +26,7 @@ import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.startup.BootstrapPropertyException;
 
 public final class MongoStep implements SetupStep {
 

@@ -10,7 +10,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
-import io.opencelium.execution.host.DataDirectory;
+import io.opencelium.startup.DataDirectory;
 import io.opencelium.worker.WorkerApplication;
 
 /// Starts the real application in the JVM of the test, as `java -jar` does. No variable of the shell and no configuration file

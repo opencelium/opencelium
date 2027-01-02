@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.startup.BootstrapPropertyException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;

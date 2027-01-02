@@ -90,7 +90,7 @@ We follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/):
 | `ci` | CI configuration |
 | `chore` | Maintenance that touches no src/test code |
 
-**Scope** is optional but encouraged; use the module or area: `core`, `worker`, `execution`, `common`, `frontend`.
+**Scope** is optional but encouraged; use the module or area: `core`, `worker`, `execution`, `startup`, `common`, `frontend`.
 
 **Ticket references** are encouraged, not mandatory: when a Jira ticket exists, append it to the subject — `feat(core): add role endpoint (OC-1412)`. Small chores without a ticket are fine.
 

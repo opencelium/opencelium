@@ -15,7 +15,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.execution.host.EnvFileException;
+import io.opencelium.startup.EnvFileException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

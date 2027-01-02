@@ -19,7 +19,7 @@ import java.util.function.Predicate;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 
-import io.opencelium.core.config.TerminalText;
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.setup.exit.SetupCancelledException;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.files.ConfigLocations;
@@ -32,7 +32,7 @@ import io.opencelium.core.setup.values.SetupFile;
 import io.opencelium.core.setup.values.SetupFileTemplate;
 import io.opencelium.core.setup.values.SetupValues;
 import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
+import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
 
 import io.opencelium.core.setup.LaunchDecision.Kind;
 

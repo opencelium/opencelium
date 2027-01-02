@@ -18,10 +18,10 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.acl.AclEntry;
 import io.opencelium.common.acl.AclSubject;
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclMapping;
-import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.user.UserIdMatch;
 import io.opencelium.core.user.UsernameLookup;
 

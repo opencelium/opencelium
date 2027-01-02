@@ -8,8 +8,8 @@ import java.util.Optional;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.DataDirectory;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.DataDirectory;
 
 public record OpenCeliumProperties(DeploymentMode deploymentMode, Path dataDir, Optional<Path> masterKeyFile) {
 

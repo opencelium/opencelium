@@ -15,8 +15,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.startup.DataDirectory;
 import io.opencelium.worker.testsupport.WithoutABroker;
 
 import static org.assertj.core.api.Assertions.assertThat;

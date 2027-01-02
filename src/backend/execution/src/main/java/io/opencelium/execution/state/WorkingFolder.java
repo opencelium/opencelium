@@ -9,7 +9,7 @@ import java.util.stream.Stream;
 
 import org.sqlite.SQLiteJDBCLoader;
 
-import io.opencelium.execution.host.PrivateFiles;
+import io.opencelium.execution.files.PrivateFiles;
 
 /// The folder of the working file: the file, its side file and the native library of SQLite. Only the system user of the
 /// process can open them.

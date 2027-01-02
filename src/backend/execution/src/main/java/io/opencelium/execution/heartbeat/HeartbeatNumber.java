@@ -7,9 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.DataDirectory;
-import io.opencelium.execution.host.PrivateFiles;
+import io.opencelium.execution.files.PrivateFiles;
 
 /// Core ignores a heartbeat whose number is not higher than the last one of the worker, also after a restart.
 public final class HeartbeatNumber {
@@ -50,11 +48,8 @@ public final class HeartbeatNumber {
 		}
 		catch (IOException | NumberFormatException ex) {
 			// Without the cause: the text of a NumberFormatException holds the content of the file.
-			throw new BootstrapPropertyException(DataDirectory.PROPERTY,
-					"The file " + file + " with the last heartbeat number cannot be read, or it holds no number.",
-					"Give the system user of the worker access to the file. Delete a damaged file: the number then comes"
-							+ " from the clock of this host, which must not be behind, else core ignores the worker.",
-					null);
+			throw new HeartbeatNumberException(
+					"The file " + file + " with the last heartbeat number cannot be read, or it holds no number.");
 		}
 	}
 

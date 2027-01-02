@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
 
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.config.BootstrapProperties;
-import io.opencelium.core.config.TerminalText;
 
 public record MongoConnection(ConnectionString connectionString, String databaseName, String source) {
 

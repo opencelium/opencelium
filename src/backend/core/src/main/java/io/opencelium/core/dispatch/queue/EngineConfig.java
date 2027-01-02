@@ -11,13 +11,13 @@ import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
-import io.opencelium.execution.host.BootstrapPropertyException;
-import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.state.WorkingFile;
 import io.opencelium.execution.state.WorkingFileException;
 import io.opencelium.execution.transport.LocalTransport;
+import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.DataDirectory;
 
 @Configuration(proxyBeanMethods = false)
 class EngineConfig {

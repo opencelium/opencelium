@@ -14,9 +14,9 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.execution.engine.intake.RunIntake;
-import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
+import io.opencelium.startup.DataDirectory;
 import io.opencelium.worker.testsupport.WithoutABroker;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -25,7 +25,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.transport.WorkerPublicKeys;
-import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.testsupport.fixture.FilePermissions;
 import io.opencelium.execution.testsupport.fixture.KeyTexts;
 
@@ -165,7 +164,7 @@ class WorkerKeyFileTest {
 
 	/// With the causes, because the log shows them at the level DEBUG.
 	private void assertStopsTheStart(List<String> keys) {
-		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> new WorkerKeyFile(tmp).loadOrCreate())
+		assertThatExceptionOfType(WorkerKeyFileException.class).isThrownBy(() -> new WorkerKeyFile(tmp).loadOrCreate())
 			.withMessageContaining(file().toString())
 			.satisfies(failure -> assertThat(keys).noneMatch(key -> KeyTexts.hasAPartOf(key, traceOf(failure))));
 	}

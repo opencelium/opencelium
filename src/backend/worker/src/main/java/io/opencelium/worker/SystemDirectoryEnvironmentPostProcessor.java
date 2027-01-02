@@ -11,7 +11,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
-import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
+import io.opencelium.startup.EnvFileEnvironmentPostProcessor;
 
 /// The system directory of the worker is not the one of core: on 1 host, a worker must not read the files of core.
 final class SystemDirectoryEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {

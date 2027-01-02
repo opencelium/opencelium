@@ -1,4 +1,4 @@
-package io.opencelium.execution.host;
+package io.opencelium.startup;
 
 import org.springframework.boot.diagnostics.AbstractFailureAnalyzer;
 import org.springframework.boot.diagnostics.FailureAnalysis;

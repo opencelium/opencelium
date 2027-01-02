@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.function.Function;
 
-import io.opencelium.core.config.TerminalText;
+import io.opencelium.common.text.TerminalText;
 import io.opencelium.core.setup.exit.SetupCancelledException;
 
 public final class ConsolePrompter implements Prompter {
