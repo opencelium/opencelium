@@ -309,6 +309,7 @@ class FieldBindingConversionTest {
 					aCopyInto("body.$.title"), aCopyInto("body.$.id")));
 
 		assertStopScriptOnlyInTheTitle(converted);
+		assertThat(converted.causes()).isEqualTo(Map.of(TITLE, "other"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -325,7 +326,7 @@ class FieldBindingConversionTest {
 		assertThat(converted.stopScripts().get(TITLE)).as("the code").isEqualTo("""
 				// #FFCFB5.(response).body.$.id
 				// #FFCFB5.(response).body.$.name
-				throw new Error('Not converted: other. Replace this script.');""");
+				throw new Error('Not converted: unknown-source. Replace this script.');""");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -449,6 +450,66 @@ class FieldBindingConversionTest {
 		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
 	}
 
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			xml-response   | #E6A8D7.(response).body.$.id
+			unknown-source | #00AA11.(response).body.$.id
+			unknown-round  | #FFCFB5.(response).body.$.result[i].id
+			""")
+	void convertGivesTheCauseOfTheReferenceWhenAFieldBindingCopiesItOrHasItAsAVariable(String cause, String old) {
+		ObjectNode file = withSteps(tickets(), withXmlResponse(otherMethod("1")), target("2"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
+				fieldBindingFrom(List.of(old), TARGET, "body.$.title", COPY),
+				fieldBindingFrom(List.of(OLD_REFERENCE, old), TARGET, "body.$.id", "RESULT_VAR = VAR_0 + VAR_1;")),
+				EACH_CODE_CORRECT);
+
+		assertThat(converted.causes()).isEqualTo(Map.of(TITLE, cause, BODY + "/id", cause));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{ \"color\": \"FFCFB5\", \"type\": \"response\", \"field\": \"body.$.id\" }",
+			"{ \"color\": null, \"type\": \"response\", \"field\": \"body.$.id\" }",
+			"{ \"color\": \"#FFCFB5\", \"type\": \"query\", \"field\": \"body.$.id\" }",
+			"{ \"color\": \"#FFCFB5\", \"type\": \"response\", \"field\": null }" })
+	void convertGivesTheCauseUnknownSourceWhenTheReferenceOfTheFieldBindingIsIncorrect(String from) {
+		ObjectNode binding = fieldBindingFrom(List.of(OLD_REFERENCE), TARGET, "body.$.title", null);
+		binding.set("from", JSON.readTree("[ " + from + " ]"));
+
+		assertThat(convertWithACopyIntoTheId(binding).causes()).isEqualTo(Map.of(TITLE, "unknown-source"));
+	}
+
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			unknown-source | //var VAR_0 = FFCFB5.(response).body.$.id;
+			code           | // var VAR_0 = #FFCFB5.(response).body.$.name;
+			code           | //var total = #FFCFB5.(response).body.$.name;
+			""")
+	void convertGivesTheCauseOfTheLineWhenTheListOfTheVariablesGivesNoReferenceForTheCopy(String cause,
+			String variables) {
+		assertThat(convertWithACopyIntoTheId(withVariables(aCopyInto("body.$.title"), variables)).causes())
+			.isEqualTo(Map.of(TITLE, cause));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { COPY, CODE })
+	void convertGivesTheCauseOnlyToTheTargetOutsideTheLoopWhen1FieldBindingFillsStepsInAndAfterTheLoop(
+			String script) {
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$.result[i].id"), TARGET, "body.$.title",
+				script);
+		((ArrayNode) binding.get("to")).addObject()
+			.put("color", OTHER_COLOR)
+			.put("type", "request")
+			.put("field", "body.$.limit");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(
+				withSteps(tickets(), loopOver("1", "i", LIST), target("1_0"), otherMethod("2")), binding),
+				EACH_CODE_CORRECT);
+
+		assertThat(converted.causes())
+			.isEqualTo(Map.of("/draft/nodes/tickets_close_1/request/body/limit", "unknown-round"));
+	}
+
 	/// 1 value in place of the list would remove its other values, and without the list the copied value is lost.
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
@@ -463,6 +524,7 @@ class FieldBindingConversionTest {
 			.of(withFieldBindings(withATarget(fields), aCopyInto(field), aCopyInto("body.$.id")));
 
 		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/list");
+		assertThat(converted.causes()).isEqualTo(Map.of(BODY + "/list", "other"));
 		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/list", "stop-script"));
 		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
 	}
@@ -481,6 +543,7 @@ class FieldBindingConversionTest {
 
 		assertThat(converted.stopScripts()).containsOnlyKeys(BODY + "/list");
 		assertThat(converted.stopScripts().get(BODY + "/list")).contains("// RESULT_VAR = VAR_0 + 1;\n");
+		assertThat(converted.causes()).isEqualTo(Map.of(BODY + "/list", "other"));
 		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/list", "stop-script"));
 		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
 	}

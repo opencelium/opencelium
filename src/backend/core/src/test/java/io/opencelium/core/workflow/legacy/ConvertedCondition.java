@@ -7,6 +7,7 @@ import tools.jackson.databind.node.ObjectNode;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -52,6 +53,13 @@ final class ConvertedCondition {
 		ConvertedTemplate converted = of(old);
 		assertIsTheOnlyStopScript(converted);
 		assertThat(converted.stopScripts().get(CONDITION)).as("the code for %s", old).contains("// " + oldText(old));
+	}
+
+	static String causeOf(String old) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method("0", "tickets.read").put("color", "#FFCFB5"),
+				withXmlResponse(method("1", "users.read").put("color", "#E6A8D7")), condition("2", oldText(old))));
+		assertThat(converted.causes()).as("the causes for %s", old).containsOnlyKeys(CONDITION);
+		return converted.causes().get(CONDITION);
 	}
 
 	/// The expression of `if_2` shows that the converter reads conditions.

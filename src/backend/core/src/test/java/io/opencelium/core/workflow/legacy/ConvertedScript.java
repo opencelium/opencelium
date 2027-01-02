@@ -93,6 +93,12 @@ final class ConvertedScript {
 		assertThat(stopScript).as("the stop script with only the old code").doesNotContain("return RESULT_VAR;");
 	}
 
+	static String causeOf(ObjectNode binding, Optional<ScriptEngine> scriptEngine) {
+		ConvertedTemplate converted = ConvertedTemplate.of(fileWith(binding), scriptEngine);
+		assertThat(converted.causes()).as("the causes").containsOnlyKeys(TITLE);
+		return converted.causes().get(TITLE);
+	}
+
 	/// The copy into `id` shows that the stop script is only for the other field binding.
 	static String stopScriptOf(ConvertedTemplate converted) {
 		assertThat(converted.stopScripts()).containsOnlyKeys(TITLE);

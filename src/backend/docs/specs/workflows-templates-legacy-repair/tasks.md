@@ -26,7 +26,7 @@ Each task also changes the expected sample files of its parts. Until task 3, a p
   5. Each cause agrees with the old file, and the 2 runs send the correct values.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): name the nodes and the missing fields in a stop script
 - **Criteria:** WLR-04, WLR-05

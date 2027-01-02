@@ -107,6 +107,8 @@ class WebhookReferenceTest {
 				tuple(ALIAS, NODE + "/request/body/title", "stop-script"));
 		assertThat(converted.requestOf(ALIAS)).containsEntry("query", WorkflowRequests.fieldsOf("""
 				{ "id": { "$oc_expr": "text({#webhook.body.$.ticketId} orElse {#webhook.query.$.ticketId})" } }"""));
+		assertThat(converted.causes())
+			.isEqualTo(Map.of(NODE + "/url", "other", NODE + "/request/body/title", "other"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -122,8 +124,8 @@ class WebhookReferenceTest {
 
 	/// A path of a workflow has 500 characters or less, with its start `body.$`. So only a save refuses the shorter name.
 	@ParameterizedTest(name = "{0} characters")
-	@ValueSource(ints = { 495, 600 })
-	void convertGivesAStopScriptWhenTheNameOfTheWebhookValueIsTooLong(int length) {
+	@CsvSource({ "495, refused", "600, unknown-source" })
+	void convertGivesAStopScriptWhenTheNameOfTheWebhookValueIsTooLong(int length, String cause) {
 		String tooLong = "${" + "a".repeat(length) + ":string}";
 		ObjectNode method = withFields(withEndpoint(method("0", "tickets.make"), "{url}/tickets?id=" + tooLong),
 				"{ \"title\": \"" + tooLong + "\", \"ids\": [ \"" + tooLong + "\" ], \"id\": \"${ticket.id}\" }");
@@ -134,6 +136,8 @@ class WebhookReferenceTest {
 				NODE + "/request/body/ids/0");
 		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id",
 				Map.of("$oc_expr", "{#webhook.body.$.ticket.id}"));
+		assertThat(converted.causes()).isEqualTo(Map.of(NODE + "/request/query/id", cause,
+				NODE + "/request/body/title", cause, NODE + "/request/body/ids/0", cause));
 	}
 
 	@ParameterizedTest(name = "{0}")

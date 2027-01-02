@@ -169,6 +169,10 @@ record ConvertedTemplate(WorkflowBody body, List<CheckResponse.Entry> removedPar
 			.toList();
 	}
 
+	Map<String, String> causes() {
+		return openPlaces().stream().collect(Collectors.toMap(CheckResponse.Entry::path, CheckResponse.Entry::cause));
+	}
+
 	List<Tuple> warningTuples() {
 		return warnings().stream().map(warning -> tuple(warning.alias(), warning.path(), warning.code())).toList();
 	}

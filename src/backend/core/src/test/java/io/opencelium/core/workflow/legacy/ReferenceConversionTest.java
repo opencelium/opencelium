@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.legacy;
 
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFromAndTo;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -157,6 +159,8 @@ class ReferenceConversionTest {
 		assertThat(converted.stopScripts()).containsOnlyKeys(NODE + "/url", NODE + "/request/body/title");
 		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("id", "{#tickets_read_1.rs.body.$.id}");
 		assertThat(converted.eachText()).doesNotContain("is open");
+		assertThat(converted.causes())
+			.isEqualTo(Map.of(NODE + "/url", "unknown-source", NODE + "/request/body/title", "unknown-source"));
 	}
 
 	/// The old engine fills the URL before it is decoded, so it sends each of these references as a text.
@@ -184,6 +188,7 @@ class ReferenceConversionTest {
 
 		assertThat(converted.stopScripts()).containsKey(NODE + "/request/body/title").hasSize(stopScripts);
 		assertThat(converted.fieldsOfTheBody(READER)).containsEntry("id", "{#tickets_read_1.rs.body.$.id}");
+		assertThat(converted.causes()).containsEntry(NODE + "/request/body/title", "unknown-source");
 	}
 
 	static Stream<Arguments> stepsWithoutAnEarlierRequest() {
@@ -204,6 +209,60 @@ class ReferenceConversionTest {
 	private static ObjectNode readerOfTheOtherColor() {
 		return withFields(method("2", "objects.make"), """
 				{ "title": "#9EC798.(response).body.$.id", "id": "#FFCFB5.(response).body.$.id" }""");
+	}
+
+	/// The status code is not in the body, so it has a rule.
+	@Test
+	void convertGivesTheCauseXmlResponseAtEachPlaceWhenTheReferencesReadTheBodyOfAnXmlResponse() {
+		ObjectNode reader = withFields(withHeader(withEndpoint(method("2", "objects.make"),
+				"{url}/users/{%#9EC798.(response).body.$.id%}?id={%#9EC798.(response).body.$.id%}"
+						+ "&status={%#9EC798.(response).status%}"),
+				"{ \"X-User\": \"#9EC798.(response).body.$.id\" }"), """
+						{ "title": "User {%#9EC798.(response).body.$.name%}",
+						  "ids": [ 5, "#9EC798.(response).success.user.id" ],
+						  "id": "#FFCFB5.(response).body.$.id" }""");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(),
+				withXmlResponse(method("1", "users.read").put("color", OTHER_COLOR)), reader));
+
+		assertThat(ConvertedTemplate.objectOf(converted.requestOf(READER).get("query"))).containsEntry("status",
+				"{#users_read_1.rs.status}");
+		assertThat(converted.causes()).isEqualTo(Map.of(NODE + "/url", "xml-response", NODE + "/request/query/id",
+				"xml-response", NODE + "/request/header/X-User", "xml-response", NODE + "/request/body/title",
+				"xml-response", NODE + "/request/body/ids/1", "xml-response"));
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			an unknown color               | #00AA11.(response).body.$.id
+			an unknown color in braces     | {%#00AA11.(response).body.$.id%}
+			a color of 2 methods           | #B3E5FC.(response).body.$.id
+			a color without its first sign | {%FFCFB5.(response).body.$.id%}
+			a variable that is not global  | {{limits.max}}
+			a webhook name with a space    | ${ticket id}
+			a path with an empty name      | #FFCFB5.(response).body.$.a..b
+			""")
+	void convertGivesTheCauseUnknownSourceWhenTheColorIsUnknownOrTheReferenceIsIncorrect(String rule, String old) {
+		ObjectNode reader = withFields(method("3", "objects.make"),
+				"{ \"title\": \"" + old + "\", \"id\": \"#FFCFB5.(response).body.$.id\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), method("1", "tickets.find").put("color", "#B3E5FC"),
+					method("2", "tickets.close").put("color", "#B3E5FC"), reader));
+
+		assertThat(converted.causes()).isEqualTo(Map.of(NODE + "/request/body/title", "unknown-source"));
+	}
+
+	@ParameterizedTest(name = "without {0}")
+	@ValueSource(strings = { "method", "endpoint" })
+	void convertGivesTheCauseUnknownSourceWhenTheColorIsOfAStepWithoutAnHttpMethodOrAUrl(String field) {
+		ObjectNode incomplete = method("1", "tickets.close").put("color", OTHER_COLOR);
+		((ObjectNode) incomplete.get("request")).remove(field);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), incomplete, readerOfTheOtherColor()));
+
+		assertThat(converted.causes())
+			.isEqualTo(Map.of("/draft/nodes/script_1", "refused", NODE + "/request/body/title", "unknown-source"));
 	}
 
 	/// The old engine gives an empty value for a method in an IF that did not execute. In the path of a URL, an empty
