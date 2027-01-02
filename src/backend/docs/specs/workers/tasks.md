@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WKR-06 for `certificate-refused`, WKR-07 for core, WKR-09.3 for `broker.tls`. **Status:** done
 
 ## Task 3: feat(worker): connect a worker to RabbitMQ
-- **Criteria:** WKR-06.1, WKR-06.2 and WKR-07 for the worker
-- **Read:** plan: Modules and packages, Interfaces and contracts (the bootstrap properties), Test strategy (the start of the worker, the logs), decisions 2, 6; architecture: 3.3, 3.5, 6.4, decisions 9, 13, 26, 86
-- **Function:** A worker starts with its own properties and its env file, and its application log shows the state of the broker connection. It opens no HTTP port. The PR corrects the port in CONTRIBUTING 2.
-- **Tests:** `WorkerPropertiesTest`, `WorkerDefaultsTest`, `BuildRulesTest` (unit); `WorkerStartTest`, `WorkerBrokerConnectionTest`, `AmqpClientVersionTest` (full application)
-- **Hand test:**
-  1. Start `oc-worker.jar` without a property.
-  2. Set `spring.rabbitmq.host` in the yml file and the login in the env file. Start the worker.
-  3. Stop RabbitMQ, and start it again.
-  4. Set `spring.rabbitmq.ssl.verify-hostname` to `false`. Start the worker.
-  5. Steps 1 and 4 stop and name the property. The log shows each connection and the cause of each failure.
-- **Size:** approximately 300 lines
-- **Depends on:** task 2, and a `refactor` PR outside this list that moves the code of decision 6 to `execution.host`
-- **Status:** open
+- **Criteria:** WKR-06.1, WKR-06.2 and WKR-07 for the worker. **Status:** done
 
 ## Task 4: feat(worker): send a signed heartbeat
 - **Criteria:** WKR-09.2 for the worker. Task 5 has the tests of the list.

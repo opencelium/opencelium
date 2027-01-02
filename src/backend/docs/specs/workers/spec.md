@@ -47,6 +47,8 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 
 **The settings of a worker.** The worker reads them from the environment or from its yml file. The broker password is a bootstrap secret (decision 26). The environment or the env file of the worker gives it, and the yml file holds only its placeholder.
 
+A start without a `spring.config.*` location looks for the yml file in `./config/`, then in `./`, then in `/etc/opencelium-worker/` on Linux and macOS. The env file is in the same directory. The worker never looks in `/etc/opencelium/`, because that directory holds the files of core.
+
 | Property | Default |
 |---|---|
 | `opencelium.worker.name` | The host name |

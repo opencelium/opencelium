@@ -1,17 +1,23 @@
 package io.opencelium.worker;
 
+import java.nio.file.Path;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
+import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.worker.testsupport.WithoutABroker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,10 +28,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  * to search for a fault.
  */
 @SpringBootTest(properties = "logging.level.com.jayway=TRACE")
+@WithoutABroker
 class JsonPathLogTest {
 
 	/** The logger that gets each path that Jayway JsonPath evaluates. */
 	private static final String EVALUATION_LOGGER = "com.jayway.jsonpath.internal.path.CompiledPath";
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		registry.add(DataDirectory.PROPERTY, () -> dataDir.toString());
+	}
 
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)

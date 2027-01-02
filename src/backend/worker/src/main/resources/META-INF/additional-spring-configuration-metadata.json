@@ -1,0 +1,19 @@
+{
+  "properties": [
+    {
+      "name": "opencelium.worker.name",
+      "type": "java.lang.String",
+      "description": "The name of the worker in the worker list, 1 to 255 characters. Default: the host name."
+    },
+    {
+      "name": "opencelium.worker.broker-ca-certificate-file",
+      "type": "java.lang.String",
+      "description": "PEM file with the CA certificate of the company for the TLS connection to RabbitMQ. Default: the CA certificates of Java."
+    },
+    {
+      "name": "opencelium.data-dir",
+      "type": "java.lang.String",
+      "description": "Directory for the local state of the worker. Created at startup when missing. Default: /var/lib/opencelium on Linux when it exists and is writable, otherwise ./data in the working directory."
+    }
+  ]
+}

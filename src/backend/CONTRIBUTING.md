@@ -41,7 +41,7 @@ docker run -d --restart unless-stopped --name opencelium-rabbitmq -p 127.0.0.1:5
 ```bash
 ./gradlew build                      # compile everything + run all tests
 ./gradlew :core:bootRun              # run the core app (http://localhost:9090)
-./gradlew :worker:bootRun            # run the worker app (http://localhost:9091)
+./gradlew :worker:bootRun            # run the worker app (no HTTP port; it needs spring.rabbitmq.host)
 ./gradlew :core:bootJar :worker:bootJar   # deployable jars in <module>/build/libs
 ```
 

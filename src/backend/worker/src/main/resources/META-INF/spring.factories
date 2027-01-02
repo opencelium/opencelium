@@ -1,0 +1,8 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+io.opencelium.worker.SystemDirectoryEnvironmentPostProcessor,\
+io.opencelium.execution.host.EnvFileEnvironmentPostProcessor,\
+io.opencelium.worker.WorkerDefaults
+
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+io.opencelium.execution.host.BootstrapFailureAnalyzer,\
+io.opencelium.execution.host.EnvFileFailureAnalyzer

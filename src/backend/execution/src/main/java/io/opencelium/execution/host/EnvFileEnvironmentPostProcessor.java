@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -37,6 +38,10 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 
 	/** Highest priority first, in contrast to the 2 properties, whose last location comes first. */
 	private static final List<String> DEFAULT_LOCATIONS = List.of("./config/", "./");
+
+	/** The properties with which the user names the configuration, so that no system directory is searched. */
+	public static final List<String> LOCATION_PROPERTIES = List.of(LOCATION_PROPERTY, ADDITIONAL_LOCATION_PROPERTY,
+			"spring.config.import");
 
 	private static final String OPTIONAL_PREFIX = "optional:";
 
@@ -78,6 +83,15 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 		return ConfigDataEnvironmentPostProcessor.ORDER + 1;
 	}
 
+	/**
+	 * Not on Windows: there a folder such as {@code /etc/opencelium} is one that any user can make in the root of the
+	 * drive, so a file in it could come from another user.
+	 */
+	public static boolean hasSystemDirectory(String osName) {
+		String os = osName.toLowerCase(Locale.ROOT);
+		return os.startsWith("linux") || os.startsWith("mac");
+	}
+
 	public static Optional<Path> envFile(Environment environment) {
 		return envFile(environment, Path.of("").toAbsolutePath());
 	}
@@ -86,7 +100,7 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 	 * As Boot does: {@code additional-location} comes before {@code location}, which replaces the locations of Boot,
 	 * and the last location of a list comes first.
 	 */
-	static Optional<Path> envFile(Environment environment, Path workingDir) {
+	public static Optional<Path> envFile(Environment environment, Path workingDir) {
 		Binder binder = Binder.get(environment);
 		List<String> candidates = new ArrayList<>(locations(binder, ADDITIONAL_LOCATION_PROPERTY).reversed());
 		List<String> named = locations(binder, LOCATION_PROPERTY);

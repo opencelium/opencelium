@@ -4,7 +4,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -39,13 +38,8 @@ public final class ConfigLocations {
 		return forHost(System.getProperty("os.name", ""), Path.of("").toAbsolutePath(), SYSTEM_DIRECTORY);
 	}
 
-	/**
-	 * Without the system directory on Windows: there {@code /etc/opencelium} is a folder that any user can make in the
-	 * root of the drive, so a file in it could come from another user.
-	 */
 	static ConfigLocations forHost(String osName, Path workingDir, Path systemDir) {
-		String os = osName.toLowerCase(Locale.ROOT);
-		boolean rootOwnedEtc = os.startsWith("linux") || os.startsWith("mac");
+		boolean rootOwnedEtc = EnvFileEnvironmentPostProcessor.hasSystemDirectory(osName);
 		return new ConfigLocations(workingDir, rootOwnedEtc ? Optional.of(systemDir) : Optional.empty());
 	}
 
