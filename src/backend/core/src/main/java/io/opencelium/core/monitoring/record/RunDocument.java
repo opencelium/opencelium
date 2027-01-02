@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -13,12 +13,20 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.common.transport.IfBranch;
+import io.opencelium.core.monitoring.LoopRounds;
+import io.opencelium.core.monitoring.NodeExecutions;
+import io.opencelium.core.monitoring.NodeRequests;
+import io.opencelium.core.monitoring.NodeState;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
+import io.opencelium.core.monitoring.StartedBy;
+import io.opencelium.core.monitoring.StopRequest;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
  * A run that ended only because of the time is still {@code waiting} or {@code running} here, until
- * {@link RunService#findWorkflowsWithAnOpenRun} or {@link RunService#hasWaitingOrOpenRun} writes its end. They write
- * none while core expects the end of a saved run from the engine. So a query by the state needs the times and stop too.
+ * {@link StoredRunService#findWorkflowsWithAnOpenRun} or {@link StoredRunService#hasWaitingOrOpenRun} writes its end,
+ * but never while core expects it from the engine. So a query by the state needs the times and stop too.
  */
 @Document(RunDocument.COLLECTION)
 // Of 2 core instances that reserve 1 workflow or 1 place at the same time, the database refuses 1. The indexes are

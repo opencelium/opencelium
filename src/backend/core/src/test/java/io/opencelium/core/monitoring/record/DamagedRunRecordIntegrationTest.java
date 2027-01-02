@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;

@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -14,6 +14,11 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.IfBranch;
 import io.opencelium.common.transport.RequestCounts;
+import io.opencelium.core.monitoring.NodeRequests;
+import io.opencelium.core.monitoring.NodeState;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
+import io.opencelium.core.monitoring.RunState;
 
 /** No thread holds the lock of this object during a write, because the reports of the engine need the lock. */
 final class StartedRun {

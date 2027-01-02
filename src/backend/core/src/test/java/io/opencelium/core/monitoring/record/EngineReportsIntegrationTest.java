@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -402,7 +402,7 @@ class EngineReportsIntegrationTest {
 	@Test
 	void writeStatesGivesTheStateOfEachNodeWhenItsAliasIsTheNameOfAStoredField() {
 		EngineReports reports = reports(Thread.ofVirtual().factory());
-		OpenRunRecords records = new OpenRunRecords(reports, openRuns, runs, currentTenant);
+		StoredOpenRunRecords records = new StoredOpenRunRecords(reports, openRuns, runs, currentTenant);
 		String run = aWaitingRun();
 		reports.runStarted(run, List.of("state", "startedAt", "statusCode", "rounds", "running", "requests"));
 		await().untilAsserted(() -> assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run))

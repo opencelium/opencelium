@@ -2,7 +2,7 @@ package io.opencelium.core.monitoring;
 
 public record NodeExecutions(long running, long done, long failed, long stopped) {
 
-	static final NodeExecutions NONE = new NodeExecutions(0, 0, 0, 0);
+	public static final NodeExecutions NONE = new NodeExecutions(0, 0, 0, 0);
 
 	NodeExecutions withAStart() {
 		return new NodeExecutions(running + 1, done, failed, stopped);

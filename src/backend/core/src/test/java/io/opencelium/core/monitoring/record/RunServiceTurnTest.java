@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.lang.reflect.RecordComponent;
 import java.time.Clock;
@@ -18,6 +18,8 @@ import org.mockito.invocation.InvocationOnMock;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.monitoring.RunAtItsTurn;
+import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.tenant.TenantRunnerFixture;
@@ -52,7 +54,7 @@ class RunServiceTurnTest {
 
 	private final RunRepository database = mock(RunRepository.class, this::answerOfTheDatabase);
 
-	private final RunService service = new RunService(database, openRuns, null, new CurrentTenant(), CLOCK);
+	private final StoredRunService service = new StoredRunService(database, openRuns, null, new CurrentTenant(), CLOCK);
 
 	/** The run record that matches the condition of each operation; empty when the run cannot get a turn. */
 	private Optional<RunDocument> waiting = Optional.of(aWaitingRun());

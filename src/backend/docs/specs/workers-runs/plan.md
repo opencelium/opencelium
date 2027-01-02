@@ -17,12 +17,12 @@ With a broker connection, the run queue reserves a place on a worker in the `wor
 | `core.dispatch.worker` (new) | The places on the workers, the core side of a run |
 | `core.dispatch.queue` | 1 contract for the places: this process, or the workers |
 | `core.dispatch.watch` | The signs of life and the stops of these runs |
-| `core.monitoring` | The run record, the write of a block |
+| `core.monitoring.record` | The run record, the write of a block |
 | `core.workers.list` | The new fields, the heartbeat of core, the remove |
 | `core.secrets.run`, `core.secrets.keys` | The seal for 1 worker, the copy of the key of a run, the open of a block, the signature of a message |
 | `worker` | The beans of the engine, with QuickJS |
 
-`execution.worker` is an execution feature, so it is not in the module `worker` (architecture 3.5). The collection of the states moves from `core.monitoring` to `execution`, because the 2 applications use it. `core.dispatch` uses `core.workers` and `core.monitoring`, never the reverse. They declare contracts for what only `core.dispatch` knows.
+`execution.worker` is an execution feature, so it is not in the module `worker` (architecture 3.5). The collection of the states moves from `core.monitoring.record` to `execution`, because the 2 applications use it. `core.dispatch` uses `core.workers` and `core.monitoring`, never the reverse. They declare contracts for what only `core.dispatch` knows.
 
 Core selects the transport at each turn. Without a broker connection, it uses its own places and the `local` transport. The run record of a run in core names no worker, so this run stays in core after a change of the settings.
 

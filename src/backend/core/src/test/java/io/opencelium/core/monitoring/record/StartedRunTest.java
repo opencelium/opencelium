@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -18,6 +18,13 @@ import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.opencelium.common.transport.RequestCounts;
+import io.opencelium.core.monitoring.LoopRounds;
+import io.opencelium.core.monitoring.NodeExecutions;
+import io.opencelium.core.monitoring.NodeRequests;
+import io.opencelium.core.monitoring.NodeState;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
+import io.opencelium.core.monitoring.RunState;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

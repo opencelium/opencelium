@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

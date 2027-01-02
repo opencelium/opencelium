@@ -9,7 +9,7 @@ public record NodeRequests(long total, long done, long failed) {
 	private static final NodeRequests NONE = new NodeRequests(0, 0, 0);
 
 	/** {@code null} without an execution that has numbers of requests. */
-	static @Nullable NodeRequests sum(@Nullable NodeRequests before, @Nullable RequestCounts more) {
+	public static @Nullable NodeRequests sum(@Nullable NodeRequests before, @Nullable RequestCounts more) {
 		if (more == null) {
 			return before;
 		}

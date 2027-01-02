@@ -15,7 +15,7 @@ import io.opencelium.common.transport.RequestCounts;
 public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integer statusCode, IfBranch branch,
 		@Nullable NodeExecutions executions, @Nullable LoopRounds rounds, long repeats, @Nullable NodeRequests requests) {
 
-	static final RunNode NOT_STARTED = new RunNode(NodeState.NOT_STARTED, null, null, null, null);
+	public static final RunNode NOT_STARTED = new RunNode(NodeState.NOT_STARTED, null, null, null, null);
 
 	public RunNode {
 		Objects.requireNonNull(state, "state");
@@ -35,31 +35,32 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 		this(state, startedAt, endedAt, statusCode, branch, null, null);
 	}
 
-	static RunNode runningSince(Instant startedAt) {
+	public static RunNode runningSince(Instant startedAt) {
 		return new RunNode(NodeState.RUNNING, startedAt, null, null, null);
 	}
 
-	RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch, long repeats,
+	public RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch, long repeats,
 			@Nullable NodeRequests requests) {
 		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, rounds, repeats, requests);
 	}
 
-	RunNode withAStartedExecution(Instant at) {
+	public RunNode withAStartedExecution(Instant at) {
 		NodeExecutions before = executions == null ? NodeExecutions.NONE : executions;
 		return new RunNode(NodeState.RUNNING, startedAt == null ? at : startedAt, endedAt, null, null,
 				before.withAStart(), rounds, repeats, requests);
 	}
 
-	RunNode withAnEndedExecution(NodeState state, Instant at, long moreRepeats, @Nullable RequestCounts moreRequests) {
+	public RunNode withAnEndedExecution(NodeState state, Instant at, long moreRepeats,
+			@Nullable RequestCounts moreRequests) {
 		return new RunNode(NodeState.RUNNING, startedAt, at, null, null, executions.withAnEnd(state), rounds,
 				repeats + moreRepeats, NodeRequests.sum(requests, moreRequests));
 	}
 
-	RunNode withMoreRounds(int number) {
+	public RunNode withMoreRounds(int number) {
 		return with((rounds == null ? LoopRounds.NONE : rounds).withMore(number));
 	}
 
-	RunNode withAnEndedRound() {
+	public RunNode withAnEndedRound() {
 		return with(rounds.withAnEnd());
 	}
 
@@ -67,16 +68,16 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, changed, repeats, requests);
 	}
 
-	RunNode afterItsLoop() {
+	public RunNode afterItsLoop() {
 		return ended(executions.lastState(), endedAt, null, null, repeats, requests);
 	}
 
 	/** Between 2 rounds, a node in a LOOP is running and not open. */
-	boolean isOpen() {
+	public boolean isOpen() {
 		return state == NodeState.RUNNING && (executions == null || executions.running() > 0);
 	}
 
-	RunNode afterTheRun(Instant endedAt) {
+	public RunNode afterTheRun(Instant endedAt) {
 		if (state != NodeState.RUNNING) {
 			return this;
 		}

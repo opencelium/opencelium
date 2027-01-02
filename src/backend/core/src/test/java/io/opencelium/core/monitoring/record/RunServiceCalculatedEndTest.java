@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -16,8 +16,14 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.monitoring.RunDocument.StoredNode;
-import io.opencelium.core.monitoring.RunDocument.StoredStop;
+import io.opencelium.core.monitoring.NodeState;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
+import io.opencelium.core.monitoring.RunState;
+import io.opencelium.core.monitoring.RunView;
+import io.opencelium.core.monitoring.StopRequest;
+import io.opencelium.core.monitoring.record.RunDocument.StoredNode;
+import io.opencelium.core.monitoring.record.RunDocument.StoredStop;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunnerFixture;
 import io.opencelium.core.testsupport.MutableClock;
@@ -58,7 +64,8 @@ class RunServiceCalculatedEndTest {
 
 	private final MutableClock clock = new MutableClock(LAST_SIGN_OF_LIFE);
 
-	private final RunService service = new RunService(database, new OpenRuns(), workflows, new CurrentTenant(), clock);
+	private final StoredRunService service = new StoredRunService(database, new OpenRuns(), workflows,
+			new CurrentTenant(), clock);
 
 	/**
 	 * A database that does not answer is no damaged run record. So the search for the workflows with an open run fails then,

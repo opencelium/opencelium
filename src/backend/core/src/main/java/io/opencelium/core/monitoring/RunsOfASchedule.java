@@ -12,7 +12,7 @@ public record RunsOfASchedule(@Nullable RunOfATrigger lastRun, int failedInSeque
 	public static final RunsOfASchedule NONE = new RunsOfASchedule(null, 0);
 
 	/// The states must be the calculated ones: the database does not hold an end that only the time gives.
-	static RunsOfASchedule of(List<RunOfATrigger> newestFirst) {
+	public static RunsOfASchedule of(List<RunOfATrigger> newestFirst) {
 		if (newestFirst.isEmpty()) {
 			return NONE;
 		}
