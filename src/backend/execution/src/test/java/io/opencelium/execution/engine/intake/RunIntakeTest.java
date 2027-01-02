@@ -1,6 +1,8 @@
 package io.opencelium.execution.engine.intake;
 
 import java.nio.file.Path;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,9 +51,11 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.state.WorkingFile;
+import io.opencelium.execution.state.WorkingFileException;
 import io.opencelium.execution.testsupport.fake.DiskWithoutWrites;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
@@ -555,6 +559,43 @@ class RunIntakeTest {
 		}
 	}
 
+	/** The data of the run has no damage, so the next start must find it. */
+	@Test
+	void savedRunsThrowsAndKeepsTheRunWhenTheMemoryIsNotEnoughToOpenItsJobMessage() {
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads).start(core.seal(aCorrectSequence()));
+			RunIntake withoutMemory = intakeWith(new KeysWithoutMemory(), file, BEFORE_THE_LATEST_START_TIME, threads);
+
+			assertThrows(OutOfMemoryError.class, withoutMemory::savedRuns);
+
+			assertTrue(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID in the files");
+		}
+	}
+
+	/**
+	 * The step gives as many bytes as the full memory of the JVM, and the file itself does not have them. The library of
+	 * SQLite makes an {@code SQLException} from the missing memory.
+	 */
+	@Test
+	void savedRunsThrowsAndKeepsTheRunWhenTheMemoryIsNotEnoughToReadItsStep(@TempDir Path copies) {
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads).start(core.seal(aCorrectSequence()));
+			file.saveStart(RUN, 1, "createCI_1", List.of(), Instant.parse("2030-01-02T02:00:00Z"));
+		}
+		Path files = WorkingFileCopy.of(dataDirectory, copies)
+			.changedWith("ALTER TABLE step DROP COLUMN calculated")
+			.changedWith("ALTER TABLE step ADD COLUMN calculated BLOB AS (zeroblob(" + Runtime.getRuntime().maxMemory() + "))")
+			.directory();
+
+		try (WorkingFile next = WorkingFile.open(files, Thread.ofPlatform().daemon().factory())) {
+			RunIntake intake = intakeWith(next, BEFORE_THE_LATEST_START_TIME, threads);
+
+			assertThrows(WorkingFileException.class, intake::savedRuns);
+
+			assertTrue(DataDirectoryFiles.hold(files, RUN), "the run ID in the files");
+		}
+	}
+
 	@Test
 	void startSavesNothingWhenTheJobMessageIsChanged() {
 		byte[] jobMessage = core.seal(aCorrectSequence());
@@ -640,7 +681,11 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeWith(WorkingFile file, String now, ThreadFactory threads) {
-		return new RunIntake(new JobMessageOpen(core.keys()), file, reports,
+		return intakeWith(core.keys(), file, now, threads);
+	}
+
+	private RunIntake intakeWith(EngineKeys keys, WorkingFile file, String now, ThreadFactory threads) {
+		return new RunIntake(new JobMessageOpen(keys), file, reports,
 				Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
@@ -747,6 +792,20 @@ class RunIntakeTest {
 						CalculationFixture.calculation(),
 						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threads);
+	}
+
+	private static final class KeysWithoutMemory implements EngineKeys {
+
+		@Override
+		public PrivateKey engineKey() {
+			throw new OutOfMemoryError("No memory for the key of the engine.");
+		}
+
+		@Override
+		public PublicKey coreKey() {
+			throw new OutOfMemoryError("No memory for the key of core.");
+		}
+
 	}
 
 }

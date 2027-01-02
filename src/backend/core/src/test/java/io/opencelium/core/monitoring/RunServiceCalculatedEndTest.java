@@ -186,7 +186,7 @@ class RunServiceCalculatedEndTest {
 	private Optional<SavedRunAnswer> answerForTheSavedRun() {
 		AtomicReference<Optional<SavedRunAnswer>> answer = new AtomicReference<>();
 		TenantRunnerFixture.inTheCloudMode()
-			.run(ACME, () -> answer.set(service.answerForASavedRun(RUN, 1, END_OF_THE_LONGEST_DOWNTIME)));
+			.run(ACME, () -> answer.set(service.answerForASavedRun(RUN, 1, END_OF_THE_LONGEST_DOWNTIME, null)));
 		return answer.get();
 	}
 

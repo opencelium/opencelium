@@ -10,6 +10,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
@@ -48,6 +49,8 @@ final class RunQueue implements SmartLifecycle {
 
 	private final RunPlaces places;
 
+	private final BooleanSupplier engineCanWrite;
+
 	private final RunTurn turn;
 
 	private final QueueSignal signal;
@@ -78,12 +81,14 @@ final class RunQueue implements SmartLifecycle {
 
 	private final Set<String> failing = ConcurrentHashMap.newKeySet();
 
-	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn,
-			QueueSignal signal, TenantRunner tenantRunner, ThreadFactory threads) {
+	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places,
+			BooleanSupplier engineCanWrite, RunTurn turn, QueueSignal signal, TenantRunner tenantRunner,
+			ThreadFactory threads) {
 		this.runQueues = runQueues;
 		this.rule = rule;
 		this.jobs = jobs;
 		this.places = places;
+		this.engineCanWrite = engineCanWrite;
 		this.turn = turn;
 		this.signal = signal;
 		this.tenantRunner = tenantRunner;
@@ -175,7 +180,8 @@ final class RunQueue implements SmartLifecycle {
 	/** The entry must be from before the search, so that its remove finds out about a start in the meantime. */
 	private boolean giveTheOldestItsTurn(TenantId tenant, RunQueueDocument entry) {
 		boolean needsAPlace = jobs.reachesAnEngine();
-		if (needsAPlace && (withoutAPlace || !places.isOneFree())) {
+		// The engine last, because its answer needs a write into its working file.
+		if (needsAPlace && (withoutAPlace || !places.isOneFree() || !engineCanWrite.getAsBoolean())) {
 			withoutAPlace = true;
 			return false;
 		}

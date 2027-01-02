@@ -16,7 +16,6 @@ import java.util.stream.Stream;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
-import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.ReportedError;
@@ -36,6 +35,7 @@ import io.opencelium.execution.secrets.SavedValueCipher;
 import io.opencelium.execution.state.SavedState;
 import io.opencelium.execution.state.StoredRun;
 import io.opencelium.execution.state.WorkingFile;
+import io.opencelium.execution.state.WorkingFileException;
 
 public final class RunIntake {
 
@@ -43,8 +43,12 @@ public final class RunIntake {
 
 	private static final Duration LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS = Duration.ofSeconds(30);
 
-	/** With a wrong key, no saved job message opens, so the data must stay until somebody can give the right one. */
-	private static final Duration TIME_TO_REPAIR_A_WRONG_KEY = Duration.ofDays(1);
+	/** With a wrong database, core has other keys at this start, and the right ones again at a later start. */
+	private static final Duration TIME_TO_GIVE_THE_RIGHT_KEYS = Duration.ofDays(1);
+
+	private static final ReportedError TOO_MANY_CRASHES = new ReportedError(null, null, "too-many-crashes", null,
+			"The process of OpenCelium crashed too many times while the run was open, so the run does not continue."
+					+ " The cause can be another run.");
 
 	private final JobMessageOpen jobMessages;
 
@@ -72,6 +76,8 @@ public final class RunIntake {
 		this.preparation = preparation;
 		this.execution = execution;
 		this.threads = threads;
+		// Each open run, because none of them can save what it does next.
+		workingFile.onRefusedWrite(() -> stopEach(_ -> true, ProcessStopReason.WRITE_REFUSED));
 	}
 
 	public void start(byte[] jobMessage) {
@@ -94,12 +100,15 @@ public final class RunIntake {
 
 	/** Without this, the engine must get no new run. */
 	public boolean canWrite() {
-		throw new UnsupportedOperationException();
+		return workingFile.canWrite();
 	}
 
-	/** The runs that an earlier process saved. Each of them needs 1 {@link #answer}. */
+	/**
+	 * The runs that an earlier process saved. Each of them needs 1 {@link #answer}. A run whose saved data is not usable
+	 * is not in the list.
+	 */
 	public List<SavedRun> savedRuns() {
-		return workingFile.savedRuns().stream().map(this::savedRunOf).toList();
+		return workingFile.savedRuns().stream().map(this::savedRunOf).flatMap(Optional::stream).toList();
 	}
 
 	public void answer(String run, SavedRunAnswer answer) {
@@ -118,6 +127,8 @@ public final class RunIntake {
 		Instant limit = clock.instant().plus(LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS);
 		Map<String, OpenRun> withoutAnEnd = stopEach(runs, reason);
 		if (reason == ProcessStopReason.PROCESS_ENDED) {
+			// Only after the stop signs: this waits for the disk, and no next request must go out in the meantime.
+			removeTheCrashMarks();
 			// Again after the wait, because the intake can accept a run during it.
 			while (!withoutAnEnd.isEmpty()) {
 				withoutAnEnd.forEach((run, open) -> open.awaitTheEnd(run, clock, limit));
@@ -136,23 +147,92 @@ public final class RunIntake {
 		return withoutAnEnd;
 	}
 
-	private SavedRun savedRunOf(StoredRun stored) {
-		return new SavedRun(stored.id(), TenantId.of(stored.tenant()), withThisContinuation(stored.restarts()),
-				longestDowntimeEndOf(stored));
+	private void removeTheCrashMarks() {
+		try {
+			workingFile.removeCrashMarks();
+		}
+		catch (WorkingFileException _) {
+			// The runs must stop also without this write. The next start then counts 1 crash for each open run.
+		}
+	}
+
+	private void removeCrashMark(String run) {
+		try {
+			workingFile.removeCrashMark(run);
+		}
+		catch (WorkingFileException _) {
+			// The start of the process or the end of a run must go on without this write.
+			// A later crash then also counts for this run.
+		}
+	}
+
+	/** Empty for a run whose saved data is not usable. */
+	private Optional<SavedRun> savedRunOf(StoredRun stored) {
+		Optional<OpenedJobMessage> opened = jobMessages.open(workingFile.jobMessageOf(stored.id()));
+		if (opened.isEmpty()) {
+			logNotUsable(stored.id(), "The job message does not open.");
+			Instant lastSaved = stored.lastSavedAt();
+			if (lastSaved == null || !clock.instant().isBefore(lastSaved.plus(TIME_TO_GIVE_THE_RIGHT_KEYS))) {
+				deleteNotUsable(stored.id());
+			}
+			else {
+				removeCrashMark(stored.id());
+			}
+			return Optional.empty();
+		}
+		try (RunKey key = opened.get().key()) {
+			JobMessage message = opened.get().message();
+			Optional<String> damage = damageOf(stored, message, key);
+			if (damage.isPresent()) {
+				logNotUsable(stored.id(), damage.get());
+				deleteNotUsable(stored.id());
+				return Optional.empty();
+			}
+			Instant last = stored.lastSavedAt() != null ? stored.lastSavedAt() : message.startBefore();
+			return Optional.of(new SavedRun(stored.id(), message.tenant(), withThisContinuation(stored.restarts()),
+					last.plus(Duration.ofHours(message.limits().maxDowntimeHours())),
+					stored.crashes() < message.limits().maxCrashes() ? null : TOO_MANY_CRASHES));
+		}
 	}
 
 	private static int withThisContinuation(int restarts) {
 		return restarts + 1;
 	}
 
-	private Instant longestDowntimeEndOf(StoredRun stored) {
-		return jobMessages.open(workingFile.jobMessageOf(stored.id())).map(opened -> {
-			try (RunKey _ = opened.key()) {
-				JobMessage message = opened.message();
-				Instant last = stored.lastSavedAt() != null ? stored.lastSavedAt() : message.startBefore();
-				return last.plus(Duration.ofHours(message.limits().maxDowntimeHours()));
+	/** Why the saved data of the run is not usable. A failure that is no damage goes to the caller. */
+	private Optional<String> damageOf(StoredRun stored, JobMessage message, RunKey key) {
+		// A signed job message also opens in the row of another run, and the run would then execute the workflow of
+		// another run or tenant.
+		if (!message.run().equals(stored.id()) || !message.tenant().value().equals(stored.tenant())) {
+			return Optional.of("The job message belongs to another run or tenant.");
+		}
+		try {
+			SavedSteps.decryptEach(savedStateOf(stored.id()), new SavedValueCipher(stored.id(), key));
+			return Optional.empty();
+		}
+		catch (RuntimeException failure) {
+			if (failure instanceof WorkingFileException ofTheFile && !ofTheFile.isDamage()) {
+				throw failure;
 			}
-		}).orElseGet(() -> clock.instant().plus(TIME_TO_REPAIR_A_WRONG_KEY));
+			return Optional.of("A value is damaged." + InternalErrors.linesOf(failure));
+		}
+	}
+
+	private static void logNotUsable(String run, String cause) {
+		LOG.error("The saved data of the run " + run + " is not usable. " + cause);
+	}
+
+	/** Core ends such a run from its run record, as a run without saved data. */
+	private void deleteNotUsable(String run) {
+		try {
+			workingFile.deleteRun(run);
+		}
+		catch (WorkingFileException failure) {
+			// A delete that the disk refuses must not stop the start, and the file tries it again later.
+			if (!failure.isRefusedWrite()) {
+				throw failure;
+			}
+		}
 	}
 
 	private void continueTheSavedRun(String run) {
@@ -182,6 +262,7 @@ public final class RunIntake {
 			reports.runEnded(new RunEndReport(run, end.state(), end.errors(), end.acceptedErrors(),
 					saved.startedAt() == null ? aliases : List.of()));
 		}
+		removeCrashMark(run);
 	}
 
 	private SavedState savedStateOf(String run) {
@@ -217,6 +298,16 @@ public final class RunIntake {
 			// Without a thread, nothing does this later. The run gets no report here, because the caller gets the
 			// failure and ends the run.
 			accepted.key().close();
+			if (saved.isEmpty() && failure instanceof WorkingFileException refused && refused.isRefusedWrite()) {
+				// The refused write gave the stop sign its reason, and the file has nothing of the run.
+				try {
+					open.endBeforeTheFlow(run, List.of());
+				}
+				finally {
+					openRuns.remove(run, open);
+				}
+				return;
+			}
 			open.endWithoutAThread();
 			openRuns.remove(run, open);
 			// A saved run keeps its data for the next start.
@@ -250,6 +341,7 @@ public final class RunIntake {
 		finally {
 			open.endWithItsThread(run);
 			openRuns.remove(run, open);
+			removeCrashMark(run);
 		}
 	}
 

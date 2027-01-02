@@ -636,7 +636,7 @@ class JobMessageFormTest {
 			Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy) {
 		return aJobMessage(nodes, order, connectors, operations, globalVariables, globalProxy,
-				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24));
+				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24, 3));
 	}
 
 	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order,
@@ -651,7 +651,7 @@ class JobMessageFormTest {
 	private static JobMessage aJobMessageWithStartData() {
 		return new JobMessage(RUN, TenantId.of("acme"), "webhook", Instant.parse("2030-01-02T03:00:00Z"), nodes(NODES),
 				ORDER, Map.of(), Map.of(), Map.of(), null, new RunSettings("Europe/Berlin", 86_400, false),
-				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24),
+				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128, 24, 3),
 				new RunStartData(Map.of("host", List.of("srv1"), "tag", List.of("a", "b"), "empty", List.of("")),
 						Map.of("X-Event", List.of("ticket-created"), "Accept",
 								List.of("text/html", "application/json")),

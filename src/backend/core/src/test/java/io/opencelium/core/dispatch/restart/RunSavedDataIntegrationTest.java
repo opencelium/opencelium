@@ -196,12 +196,16 @@ class RunSavedDataIntegrationTest {
 			.containsEntry("errors", List.of())
 			.containsEntry("restarts", 1);
 		assertRequests(2, 3, 1);
-		assertThat(output.getAll()).as("the application log").doesNotContain("Printer");
+		assertThat(output.getAll()).as("the application log")
+			.contains("The saved data of the run " + damaged + " is not usable")
+			.doesNotContain("Printer");
 	}
 
 	static Stream<Named<String>> changesOf1Run() {
 		return Stream.of(
 				Named.of("the job message is damaged", "UPDATE run SET job_message = zeroblob(16) WHERE id = ?"),
+				Named.of("the tenant is damaged", "UPDATE run SET tenant = 'a' || char(10) || 'me' WHERE id = ?"),
+				Named.of("the tenant is another one", "UPDATE run SET tenant = 'globex' WHERE id = ?"),
 				Named.of("a value is damaged", "UPDATE saved_value SET value = zeroblob(length(value)) WHERE run = ?"),
 				Named.of("the state of the finished node is damaged",
 						"UPDATE step SET state = 'damaged' WHERE run = ? AND state IS NOT NULL"));

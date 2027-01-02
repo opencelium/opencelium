@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -72,6 +73,19 @@ final class SavedSteps {
 			if (end != null && end.report().state() == NodeEndState.FAILED) {
 				(end.accepted() ? acceptedErrors : failures).addAll(errorsOf(step));
 			}
+		}
+	}
+
+	/// Fails when a value of the run does not decrypt: the engine could then not continue the run.
+	static void decryptEach(SavedState state, SavedValueCipher cipher) {
+		for (SavedStep step : state.steps()) {
+			SavedProgress progress = step.progress();
+			SavedEnd end = step.end();
+			Stream
+				.concat(Stream.of(progress.calculated(), progress.errors(), progress.tries().error(),
+						end == null ? null : end.errors()), step.values().stream().map(SavedValue::value))
+				.filter(Objects::nonNull)
+				.forEach(value -> cipher.decrypt(step.number(), value));
 		}
 	}
 

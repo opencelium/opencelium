@@ -13,6 +13,11 @@ public record ReportedError(String alias, String path, String code, Integer posi
 		String reason, String step, Integer statusCode, String errorId, String message, List<Integer> rounds,
 		@Nullable Integer request, @Nullable Integer element) {
 
+	/** Of the full run: the engine cannot continue it without its saved data, and it cannot go on without a write. */
+	public static final ReportedError SAVED_DATA_NOT_USABLE = new ReportedError(null, null, "saved-data-not-usable",
+			null, "OpenCelium cannot use the saved data of the run: the data is missing, damaged or not readable, or the"
+					+ " disk did not accept a write.");
+
 	public ReportedError {
 		rounds = List.copyOf(rounds);
 	}

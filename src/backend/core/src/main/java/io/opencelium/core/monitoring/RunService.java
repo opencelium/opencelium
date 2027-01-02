@@ -332,10 +332,11 @@ public class RunService {
 
 	/**
 	 * The answer for a run that an earlier process saved, with {@code restarts} continuations when it continues now.
-	 * Empty when core cannot know it yet: the caller asks again. After an answer with work for the engine, this process
-	 * keeps the run open.
+	 * {@code reason} tells why it cannot continue, and it is {@code null} for a run that can. Empty when core cannot know
+	 * the answer yet: the caller asks again. After an answer with work for the engine, this process keeps the run open.
 	 */
-	public Optional<SavedRunAnswer> answerForASavedRun(String run, int restarts, Instant longestDowntimeEnd) {
+	public Optional<SavedRunAnswer> answerForASavedRun(String run, int restarts, Instant longestDowntimeEnd,
+			@Nullable ReportedError reason) {
 		Optional<RunDocument> found = runs.findById(run);
 		if (found.isEmpty()) {
 			// A database can lose its newest run records, for example after a return to a backup, and get them again.
@@ -354,6 +355,9 @@ public class RunService {
 		}
 		if (current.state().isEnd()) {
 			return endWithoutWork(stored, longestDowntime, RunEndState.FAILED, List.of(DOWNTIME_TOO_LONG));
+		}
+		if (reason != null) {
+			return endWithoutWork(stored, longestDowntime, RunEndState.FAILED, List.of(reason));
 		}
 		// A stop or an end after the read wins: the next call then sees it.
 		if (!runs.keepContinued(run, restarts, longestDowntime)) {
@@ -404,7 +408,7 @@ public class RunService {
 			RunView end = current;
 			if (!current.state().isEnd()) {
 				end = current.stop() == null
-						? viewOfACutOff(stored, RunState.FAILED, List.of(ProcessEnded.OF_THE_FULL_RUN))
+						? viewOfACutOff(stored, RunState.FAILED, List.of(errorWithoutSavedData(stored)))
 						: viewOfACutOff(stored, RunState.STOPPED, List.of());
 			}
 			return runs.keepEndWithoutSavedData(stored, end);
@@ -413,6 +417,12 @@ public class RunService {
 			logDamaged(run);
 			return true;
 		}
+	}
+
+	/** A run that started had its data in the working file. The engine possibly never got another one. */
+	private static RunError errorWithoutSavedData(RunDocument stored) {
+		return stored.startedAt() == null ? ProcessEnded.OF_THE_FULL_RUN
+				: RunError.of(ReportedError.SAVED_DATA_NOT_USABLE);
 	}
 
 	/** In the precision of the database, so that a later read gives the same time. */

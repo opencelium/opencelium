@@ -32,7 +32,7 @@ final class SavedRows {
 	}
 
 	static List<StoredRun> runs(Connection connection) throws SQLException {
-		String sql = "SELECT id, tenant, restarts, started_at, (SELECT MAX(MAX(step.started_at,"
+		String sql = "SELECT id, tenant, restarts, crashes, started_at, (SELECT MAX(MAX(step.started_at,"
 				+ " COALESCE(step.ended_at, 0))) FROM step WHERE step.run = run.id) AS last_step FROM run";
 		try (PreparedStatement statement = connection.prepareStatement(sql); ResultSet row = statement.executeQuery()) {
 			List<StoredRun> runs = new ArrayList<>();
@@ -40,7 +40,8 @@ final class SavedRows {
 				Instant started = time(row, "started_at");
 				Instant lastStep = time(row, "last_step");
 				Instant last = lastStep != null && (started == null || lastStep.isAfter(started)) ? lastStep : started;
-				runs.add(new StoredRun(row.getString("id"), row.getString("tenant"), row.getInt("restarts"), last));
+				runs.add(new StoredRun(row.getString("id"), row.getString("tenant"), row.getInt("restarts"),
+						row.getInt("crashes"), last));
 			}
 			return runs;
 		}

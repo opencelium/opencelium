@@ -43,6 +43,8 @@ public class RunLimitSettings {
 
 	public static final String MAX_DOWNTIME_HOURS = "runs.max-downtime-hours";
 
+	public static final String MAX_CRASHES = "runs.max-crashes";
+
 	@Bean
 	SettingDefinition runMaxParallelSetting() {
 		return new SettingDefinition(MAX_PARALLEL, SettingType.INTEGER, 20, 1, Integer.MAX_VALUE);
@@ -120,6 +122,11 @@ public class RunLimitSettings {
 	@Bean
 	SettingDefinition runMaxDowntimeSetting() {
 		return new SettingDefinition(MAX_DOWNTIME_HOURS, SettingType.INTEGER, 24, 1, Integer.MAX_VALUE);
+	}
+
+	@Bean
+	SettingDefinition runMaxCrashesSetting() {
+		return new SettingDefinition(MAX_CRASHES, SettingType.INTEGER, 3, 1, Integer.MAX_VALUE);
 	}
 
 }

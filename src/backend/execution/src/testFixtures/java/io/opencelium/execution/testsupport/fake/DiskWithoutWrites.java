@@ -6,9 +6,8 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
-/// A disk that refuses each write of this JVM until the close, also a copy that the test itself makes. The operating system
-/// permits the process files of 0 bytes only, so SQLite reports `SQLITE_IOERR_WRITE`. A disk without free space gives
-/// `SQLITE_FULL` instead.
+/// A disk that refuses writes of this JVM until the close, also a copy that the test itself makes. The operating system limits
+/// the size of each file, so SQLite reports `SQLITE_IOERR_WRITE`. A disk without free space gives `SQLITE_FULL` instead.
 public final class DiskWithoutWrites implements AutoCloseable {
 
 	/// `RLIMIT_FSIZE`, which has the same number on Linux and on macOS.
@@ -25,6 +24,11 @@ public final class DiskWithoutWrites implements AutoCloseable {
 
 	public static DiskWithoutWrites refuseEachWrite() {
 		return new DiskWithoutWrites(change(0));
+	}
+
+	/// As a nearly full disk: a small write works, and a large one does not.
+	public static DiskWithoutWrites refuseFilesAbove(long bytes) {
+		return new DiskWithoutWrites(change(bytes));
 	}
 
 	@Override

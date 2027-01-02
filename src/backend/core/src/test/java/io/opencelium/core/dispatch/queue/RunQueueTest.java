@@ -63,6 +63,7 @@ import static org.mockito.Mockito.verify;
  * <li>When the database of a tenant refuses a turn, the other tenant gets the free place.</li>
  * <li>A place that gets free during a look goes to the tenant that waits longest, also when the look already left out this
  * tenant.</li>
+ * <li>No run gets a turn while the engine cannot write its working file, also when a place is free.</li>
  * </ul>
  * The tenants ACME and GLOBEX have their runs in the cloud mode, so 1 look asks for the runs of both of them. Each of them
  * starts a run again and again, so none of them loses its entry in the run queues.
@@ -126,7 +127,9 @@ class RunQueueTest {
 	/** The run of GLOBEX that has no turn yet; {@code null} without one. */
 	private volatile WaitingRun waitingOfGlobex;
 
-	private final RunQueue queue = new RunQueue(runQueues, rule, jobs, places, turn, signal,
+	private volatile boolean engineCanWrite = true;
+
+	private final RunQueue queue = new RunQueue(runQueues, rule, jobs, places, () -> engineCanWrite, turn, signal,
 			TenantRunnerFixture.inTheCloudMode(), work -> {
 				Thread thread = Thread.ofVirtual().unstarted(work);
 				threads.add(thread);
@@ -320,6 +323,22 @@ class RunQueueTest {
 
 		verify(turn, timeout(LONGEST_WAIT.toMillis())).give(WAITING_RUN);
 		verify(turn, never()).give(RUN_OF_GLOBEX);
+	}
+
+	/** Each turn has a thread of its own, after the thread of the looks. */
+	@Test
+	void aLookGivesTheTurnOnlyAfterTheEngineCanWriteWhenAPlaceIsFree() {
+		givenARunWaitsWhoseTurnGives(TurnResult.GIVEN_TO_THE_ENGINE);
+		engineCanWrite = false;
+		startWith2Tenants();
+		look();
+		assertThat(threads).as("the threads while the engine cannot write").hasSize(1);
+		verify(places, never()).take(anyString());
+
+		engineCanWrite = true;
+		signal.give();
+
+		verify(turn, timeout(LONGEST_WAIT.toMillis())).give(WAITING_RUN);
 	}
 
 	/** Another core instance keeps the first waiting run of GLOBEX during the looks, and nothing wakes this queue. */

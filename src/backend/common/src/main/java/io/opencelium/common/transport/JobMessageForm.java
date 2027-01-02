@@ -88,6 +88,8 @@ public final class JobMessageForm {
 
 	private static final String MAX_DOWNTIME_HOURS = "max-downtime-hours";
 
+	private static final String MAX_CRASHES = "max-crashes";
+
 	/**
 	 * Without a limit for a name, a text and a number: core examined them at the save, and a second limit could refuse
 	 * a correct workflow. Keeps no names after the read, because the next job message can belong to another tenant.
@@ -189,7 +191,8 @@ public final class JobMessageForm {
 				MAX_PAGES, limits.maxPages(),
 				MAX_SCRIPT_SECONDS, limits.maxScriptSeconds(),
 				MAX_SCRIPT_MEMORY_MB, limits.maxScriptMemoryMb(),
-				MAX_DOWNTIME_HOURS, limits.maxDowntimeHours());
+				MAX_DOWNTIME_HOURS, limits.maxDowntimeHours(),
+				MAX_CRASHES, limits.maxCrashes());
 	}
 
 	private static JobMessage messageOf(Parts parts) {
@@ -248,7 +251,7 @@ public final class JobMessageForm {
 	private static RunLimits limitsOf(Object value) {
 		Map<?, ?> limits = object(value, Set.of(MAX_RESPONSE_SIZE_MB, MAX_PATH_SECONDS, MAX_PATH_MEMORY_MB,
 				MAX_EXPRESSION_MEMORY_MB, MAX_EXPRESSION_SECONDS, MAX_PAGES, MAX_SCRIPT_SECONDS, MAX_SCRIPT_MEMORY_MB,
-				MAX_DOWNTIME_HOURS));
+				MAX_DOWNTIME_HOURS, MAX_CRASHES));
 		return new RunLimits(valueOf(limits, MAX_RESPONSE_SIZE_MB, Integer.class),
 				valueOf(limits, MAX_PATH_SECONDS, Integer.class),
 				valueOf(limits, MAX_PATH_MEMORY_MB, Integer.class),
@@ -257,7 +260,8 @@ public final class JobMessageForm {
 				valueOf(limits, MAX_PAGES, Integer.class),
 				valueOf(limits, MAX_SCRIPT_SECONDS, Integer.class),
 				valueOf(limits, MAX_SCRIPT_MEMORY_MB, Integer.class),
-				valueOf(limits, MAX_DOWNTIME_HOURS, Integer.class));
+				valueOf(limits, MAX_DOWNTIME_HOURS, Integer.class),
+				valueOf(limits, MAX_CRASHES, Integer.class));
 	}
 
 	private static Map<?, ?> object(Object value, Set<String> fields) {

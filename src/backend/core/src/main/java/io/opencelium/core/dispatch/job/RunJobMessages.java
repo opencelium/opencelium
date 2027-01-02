@@ -150,7 +150,8 @@ class RunJobMessages {
 				settings.integer(RunLimitSettings.MAX_PAGES),
 				settings.integer(RunLimitSettings.MAX_SCRIPT_SECONDS),
 				settings.integer(RunLimitSettings.MAX_SCRIPT_MEMORY_MB),
-				settings.integer(RunLimitSettings.MAX_DOWNTIME_HOURS));
+				settings.integer(RunLimitSettings.MAX_DOWNTIME_HOURS),
+				settings.integer(RunLimitSettings.MAX_CRASHES));
 	}
 
 }
