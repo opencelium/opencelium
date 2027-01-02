@@ -18,8 +18,8 @@ throw new Error('Not converted: xml-response. Replace this script.');
 ```
 
 - For old code, 1 line gives the reference of each variable, for example `// VAR_0 = #FFCFB5.(response).body.$.name`. Without it, the code is not clear.
-- 1 line gives the alias of the node for each color. An OpenCelium user does not know the colors of the old file. An unknown color has no line.
-- When the comment is too long for a script, core cuts the old text, not these lines.
+- 1 line gives the alias of the node for each color. An OpenCelium user does not know the colors of the old file. An unknown color has no line, and a step without an HTTP method or a URL has none.
+- When the comment is too long for a script, core cuts the old text, not these lines. When these lines alone are too long, the last ones are absent (assumption).
 - A stop script can stand before a node, because a field of that node accepts no script. Then 1 line names each missing field, for example `// Missing in createCI_1: /request/header/Authorization`. The value of the field is not in the code, because it can be a credential.
 
 **The warning.** Each open place gives 1 warning:
@@ -39,6 +39,7 @@ throw new Error('Not converted: xml-response. Replace this script.');
 - For a workflow template, the make, the upload, the change and the read give them.
 - Each OpenCelium user who can read the nodes gets them.
 - The limits for the warnings of the workflows spec apply. An open place above a limit comes into the list after other repairs.
+- For a workflow, `stop-script` comes after the warnings of the connectors and of the global variables, and before the other ones (assumption).
 - For a workflow template, `possible-credential` comes first, then `part-removed`, then `stop-script` (assumption). The reason: an open place can do no damage, and each later read names it again.
 - An open place stops no save, no use, no share and no download. A template file holds its stop scripts, so an upload in another installation gives the same warnings.
 
@@ -71,7 +72,7 @@ More cases of a cause:
 - `refused`: each converted part that a save refuses, also a condition and a `url` with a password, but not code.
 - `global-variable-write`: an entry of `globalWrites`, and code with `set(...)`.
 - `other-language`: also code without a language.
-- `unknown-source`: an unknown color, an incorrect reference, and a field binding with 2 references and no code.
+- `unknown-source`: an unknown color, an incorrect reference, and a field binding with 2 references and no code. The color of a step without an HTTP method or a URL gives it too.
 - `unknown-round`: also an unknown letter.
 - `two-lists`: also `ContainsSubStr` with a list on the right side.
 - `code`: code that a save refuses, a call such as `VAR_1(VAR_0)`, and a `ref(...)` or a line of a variable in another form.

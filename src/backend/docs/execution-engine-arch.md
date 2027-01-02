@@ -94,7 +94,7 @@ Core makes 1 job message with all data of a run and gives it to the engine 1 tim
 **Before a run**, core does these steps:
 
 1. It gets the trigger: a schedule, a webhook or an OpenCelium user. It writes the run record, and the run waits in the run queue until its turn. The start data of a webhook waits encrypted in the database of the tenant, and the turn deletes it.
-2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64). For a global variable in a value of a connector, it examines the access level of the connector owner ([connectors-variables spec](specs/connectors-variables/spec.md)).
+2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64). For a global variable in a value of a connector, it examines the access level of the connector owner ([connectors-variables spec](specs/connectors-variables/spec.md)). It also looks for stop scripts of an old template file, which must have a repair before a run ([workflows-templates-legacy-repair spec](specs/workflows-templates-legacy-repair/spec.md)).
 3. It gathers the data of the run, with the last saved version of the workflow.
 4. It makes a new key for the run and encrypts the secrets of the run with it.
 5. It gives the job message to the transport.
