@@ -183,7 +183,7 @@ final class RunRestart implements SmartLifecycle {
 
 	private boolean answer(SavedRun saved) {
 		Optional<SavedRunAnswer> answer = runs.answerForASavedRun(saved.run(), saved.restarts(),
-				saved.longestDowntimeEnd());
+				saved.longestDowntimeEnd(), saved.reason());
 		answer.ifPresent(given -> {
 			try {
 				giveTheEngine(saved.run(), given);
@@ -198,7 +198,7 @@ final class RunRestart implements SmartLifecycle {
 		return answer.isPresent();
 	}
 
-	/// For example the saved job message does not open, and then no later try can give the end. The next try finds it in
+	/// A failure of the engine can come again with each try, and then no try gives the end. The next try finds the end in
 	/// the run record and deletes the data. An error, for example no memory, only gives a later try.
 	private void endWithoutTheEngine(String run) {
 		records.forget(run);

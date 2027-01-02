@@ -168,10 +168,9 @@ public final class NodeAction {
 	}
 
 	private RequestEnd sendRequestNode(FilledRequestNode node, NodeSecrets secrets, RunStop stop, OpenRequest open) {
-		if (stop.isSet()) {
+		if (stop.isSet() || !open.goesOut(node.request())) {
 			return new RequestEnd.Ended(new NodeResult.Stopped(null));
 		}
-		open.goesOut(node.request());
 		FullOutcome outcome = client.sendForFullResponse(node.request(), node.limits(), secrets.proxy());
 		if (outcome.reason() == null) {
 			return new RequestEnd.Ended(new NodeResult.Done(outcome.response(), node.filledRequest()));

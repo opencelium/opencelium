@@ -154,7 +154,7 @@ The names are assumptions (assumption). The run record has no entry for each rou
 - A stop after many failed rounds, and a limit for the number of rounds.
 - A LOOP over an object. The function `entries` gives a list of its fields (workflows-expressions spec).
 - The state, the request and the response of each round (the run log), and the live view.
-- A run that continues after a restart.
+- A run that continues after a restart (workflows-run-restart spec).
 
 ## Decisions that apply
 Decisions 3, 8, 61, 68, 69, 71, 72, 73, 74, 75 and 80.

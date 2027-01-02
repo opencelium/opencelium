@@ -126,7 +126,7 @@ No message, run record or application log line holds the value of `Retry-After`,
 - A reference or an expression in the 2 fields, and a setting of an admin for their limits.
 - A repeat in a connector test, and `retry` of an IF, a LOOP, a Parallel or a script node.
 - A reference to the number of tries, and the result of each try (the run log).
-- The repeat of a full run, and a run that continues after a restart.
+- The repeat of a full run, and a run that continues after a restart (workflows-run-restart spec).
 
 ## Decisions that apply
 Decisions 3, 13, 19, 39, 48, 49, 53, 61, 62, 69, 72, 73, 74, 75, 76 and 78.

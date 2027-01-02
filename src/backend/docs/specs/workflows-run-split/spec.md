@@ -180,7 +180,7 @@ A failed authentication step, and the status code 401 after the automatic repeat
 - Requests of 1 node at the same time, and a limit for their number.
 - The limits of the requests of a connector (connectors-limits spec).
 - A list in the query, and a body in another format.
-- The state of each request (the run log), and a run that continues after a restart.
+- The state of each request (the run log), and a run that continues after a restart (workflows-run-restart spec).
 
 ## Decisions that apply
 Decisions 3, 39, 49, 53, 61, 62, 68, 69, 71, 72, 73, 75, 76, 78, 80 and 81.

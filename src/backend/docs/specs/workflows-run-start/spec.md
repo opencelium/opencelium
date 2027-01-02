@@ -159,7 +159,7 @@ Core does not start a failed run again.
 - The start by a schedule or by a webhook, the start data and a test run.
 - The released version of a workflow.
 - The broker, the keys of a worker and a second delivery. The specs `workers` and `workers-runs` give them.
-- The working files of the engine, and a run that continues after a restart.
+- The working files of the engine, and a run that continues after a restart (workflows-run-restart spec).
 - The list of the runs, the run log, and the life of a run record.
 - The execution quota.
 - The masking rules of a workflow.

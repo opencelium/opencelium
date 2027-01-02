@@ -108,7 +108,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 | Code | Case |
 |---|---|
 | `internal-error` | The engine has a defect, core has a defect at the turn of the run, or the memory is not sufficient. The application log has the cause, with the `errorId` of the error. |
-| `process-ended` | The process ended before the engine accepted the job message, or it ended during a node and the run did not continue. |
+| `process-ended` | The process ended before the run started and left no usable data, or it ended during a node and the run did not continue. |
 | `database-lost` | The database did not answer, and the longest downtime was almost over (workflows-run-restart spec). |
 
 **The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then no new node, round or request starts. The engine waits 30 seconds or less for the open requests and scripts (assumption). A run that comes to its end in this time gets its usual end state. If the database does not answer, core waits 10 seconds or less for this last write (assumption). Each other run keeps its state.

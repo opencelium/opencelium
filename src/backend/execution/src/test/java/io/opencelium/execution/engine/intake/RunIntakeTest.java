@@ -1,6 +1,8 @@
 package io.opencelium.execution.engine.intake;
 
 import java.nio.file.Path;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,18 +40,23 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.ProcessStopReason;
+import io.opencelium.execution.engine.SavedRun;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.state.WorkingFile;
+import io.opencelium.execution.state.WorkingFileException;
+import io.opencelium.execution.testsupport.fake.DiskWithoutWrites;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
@@ -64,6 +71,7 @@ import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.SharedWorkingFile;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fixture.WorkingFileCopy;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -74,8 +82,10 @@ import static io.opencelium.execution.testsupport.assertion.ReportedErrorAsserti
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.aJobMessage;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.newRunKey;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -96,6 +106,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the script engine. The run is failed with {@code start-too-late}, and no mistake of its workflow replaces this error.</li>
  * <li>Its process stops it, because the database does not answer. The run is failed with {@code database-lost}.</li>
  * <li>An OpenCelium user stops it. The run is stopped, also when its latest start time comes after the stop.</li>
+ * <li>The disk refuses the write of its job message. The run is failed with {@code saved-data-not-usable}.</li>
  * <li>The JVM has a fault, also before the examination of its workflow. The run is failed with {@code internal-error} and an
  * error ID.</li>
  * </ul>
@@ -109,7 +120,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * The job message is in the working file before the run has a thread. The data of the run stays there until the confirmation
  * of its end, also when its flow never starts. A job message that the intake does not accept, and a run without a thread,
- * leave no data: nobody confirms their end.
+ * leave no data: nobody confirms their end. A crash of the process directly after this write counts for the run.
  */
 @Timeout(60)
 class RunIntakeTest {
@@ -527,6 +538,65 @@ class RunIntakeTest {
 	}
 
 	@Test
+	void savedRunsGivesTooManyCrashesWhenTheEarlierProcessCrashedBeforeItMadeTheThreadOfTheRun(@TempDir Path copies) {
+		JobMessage message = WorkflowFixture.withOrder(new Step("createCI_1"))
+			.withLimits(new RunLimits(20, 5, 1000, 500, 5, 10_000, 5, 128, 24, 1))
+			.jobMessage();
+		AtomicReference<Path> crash = new AtomicReference<>();
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, work -> {
+				crash.set(WorkingFileCopy.of(dataDirectory, copies).directory());
+				return threads.newThread(work);
+			}).start(core.seal(message));
+		}
+
+		try (WorkingFile next = WorkingFile.open(crash.get(), Thread.ofPlatform().daemon().factory())) {
+			List<SavedRun> saved = intakeWith(next, BEFORE_THE_LATEST_START_TIME, threads).savedRuns();
+
+			assertEquals(List.of(RUN), saved.stream().map(SavedRun::run).toList());
+			assertNotNull(saved.getFirst().reason(), "the reason why the run cannot continue");
+			assertErrors(List.of(saved.getFirst().reason()), "null null too-many-crashes");
+		}
+	}
+
+	/** The data of the run has no damage, so the next start must find it. */
+	@Test
+	void savedRunsThrowsAndKeepsTheRunWhenTheMemoryIsNotEnoughToOpenItsJobMessage() {
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads).start(core.seal(aCorrectSequence()));
+			RunIntake withoutMemory = intakeWith(new KeysWithoutMemory(), file, BEFORE_THE_LATEST_START_TIME, threads);
+
+			assertThrows(OutOfMemoryError.class, withoutMemory::savedRuns);
+
+			assertTrue(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID in the files");
+		}
+	}
+
+	/**
+	 * The step gives as many bytes as the full memory of the JVM, and the file itself does not have them. The library of
+	 * SQLite makes an {@code SQLException} from the missing memory.
+	 */
+	@Test
+	void savedRunsThrowsAndKeepsTheRunWhenTheMemoryIsNotEnoughToReadItsStep(@TempDir Path copies) {
+		try (WorkingFile file = openTheWorkingFile()) {
+			intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads).start(core.seal(aCorrectSequence()));
+			file.saveStart(RUN, 1, "createCI_1", List.of(), Instant.parse("2030-01-02T02:00:00Z"));
+		}
+		Path files = WorkingFileCopy.of(dataDirectory, copies)
+			.changedWith("ALTER TABLE step DROP COLUMN calculated")
+			.changedWith("ALTER TABLE step ADD COLUMN calculated BLOB AS (zeroblob(" + Runtime.getRuntime().maxMemory() + "))")
+			.directory();
+
+		try (WorkingFile next = WorkingFile.open(files, Thread.ofPlatform().daemon().factory())) {
+			RunIntake intake = intakeWith(next, BEFORE_THE_LATEST_START_TIME, threads);
+
+			assertThrows(WorkingFileException.class, intake::savedRuns);
+
+			assertTrue(DataDirectoryFiles.hold(files, RUN), "the run ID in the files");
+		}
+	}
+
+	@Test
 	void startSavesNothingWhenTheJobMessageIsChanged() {
 		byte[] jobMessage = core.seal(aCorrectSequence());
 		jobMessage[jobMessage.length - 1] ^= 1;
@@ -545,6 +615,23 @@ class RunIntakeTest {
 
 			assertOnlyTheFailedRunWith("start-too-late", "createCI_1", "notify_1");
 			assertFalse(DataDirectoryFiles.hold(dataDirectory, RUN), "the run ID in the files");
+		}
+	}
+
+	/** The disk can get full after the engine told core that it can write. */
+	@Test
+	void startReportsOnlyTheFailedRunWithEachNodeWhenTheDiskRefusesTheWriteOfTheJobMessage() throws Exception {
+		byte[] jobMessage = core.seal(aCorrectSequenceTo("http://127.0.0.1:" + externalSystem.port()));
+		try (WorkingFile file = openTheWorkingFile()) {
+			RunIntake intake = intakeWith(file, BEFORE_THE_LATEST_START_TIME, threads);
+
+			try (DiskWithoutWrites _ = DiskWithoutWrites.refuseEachWrite()) {
+				assertDoesNotThrow(() -> intake.start(jobMessage));
+				threads.runToTheEnd();
+			}
+
+			assertOnlyTheFailedRunWith("saved-data-not-usable", "createCI_1", "notify_1");
+			assertEquals(0, numberOfRequests(), "the requests of the run");
 		}
 	}
 
@@ -594,7 +681,11 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeWith(WorkingFile file, String now, ThreadFactory threads) {
-		return new RunIntake(new JobMessageOpen(core.keys()), file, reports,
+		return intakeWith(core.keys(), file, now, threads);
+	}
+
+	private RunIntake intakeWith(EngineKeys keys, WorkingFile file, String now, ThreadFactory threads) {
+		return new RunIntake(new JobMessageOpen(keys), file, reports,
 				Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
@@ -632,9 +723,14 @@ class RunIntakeTest {
 		}
 	}
 
-	/** 2 nodes in sequence without a mistake. No server listens at their address. */
+	/** No server listens at the address of its 2 nodes. */
 	private static JobMessage aCorrectSequence() {
-		String node = NodeFixture.getOf("http://127.0.0.1:1/tickets");
+		return aCorrectSequenceTo("http://127.0.0.1:1");
+	}
+
+	/** 2 nodes in sequence without a mistake. */
+	private static JobMessage aCorrectSequenceTo(String address) {
+		String node = NodeFixture.getOf(address + "/tickets");
 		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("notify_1"))
 			.withNode("createCI_1", node)
 			.withNode("notify_1", node)
@@ -696,6 +792,20 @@ class RunIntakeTest {
 						CalculationFixture.calculation(),
 						new ConnectorCounts(System::nanoTime, InstantSource.system()), new UsedRunTimes()),
 				threads);
+	}
+
+	private static final class KeysWithoutMemory implements EngineKeys {
+
+		@Override
+		public PrivateKey engineKey() {
+			throw new OutOfMemoryError("No memory for the key of the engine.");
+		}
+
+		@Override
+		public PublicKey coreKey() {
+			throw new OutOfMemoryError("No memory for the key of core.");
+		}
+
 	}
 
 }

@@ -35,9 +35,11 @@ import io.opencelium.execution.state.SavedEnd;
 import io.opencelium.execution.state.SavedTries;
 import io.opencelium.execution.state.SavedValue;
 import io.opencelium.execution.state.WorkingFile;
+import io.opencelium.execution.state.WorkingFileException;
 
 /// Writes each step of 1 run into the working file before the report of the step goes on, so that the thread of the node
-/// waits for the write. It gives each step its time, so that a later process can give the same one.
+/// waits for the write. It gives each step its time, so that a later process can give the same one. A refused write stops
+/// each open run, so the node then goes on to its end without the write.
 final class RunSteps implements RunReports, OpenRequests {
 
 	private final String run;
@@ -94,7 +96,7 @@ final class RunSteps implements RunReports, OpenRequests {
 	@Override
 	public void runStarted(String run, List<String> nodes, @Nullable Instant at) {
 		Instant time = timeOf(at);
-		workingFile.saveRunStart(run, time);
+		written(() -> workingFile.saveRunStart(run, time));
 		reports.runStarted(run, nodes, time);
 	}
 
@@ -104,7 +106,8 @@ final class RunSteps implements RunReports, OpenRequests {
 		if (savesSteps()) {
 			long step = openNodes.computeIfAbsent(new NodeInRounds(alias, rounds.numbers()),
 					_ -> lastStep.incrementAndGet());
-			workingFile.saveStart(run, step, alias, roundsOf(inputs.loopsAround(alias), rounds.numbers()), time);
+			written(() -> workingFile.saveStart(run, step, alias,
+					roundsOf(inputs.loopsAround(alias), rounds.numbers()), time));
 		}
 		reports.nodeStarted(run, alias, rounds, time);
 	}
@@ -113,9 +116,10 @@ final class RunSteps implements RunReports, OpenRequests {
 	public void loopHasRounds(String run, String loop, CurrentRounds rounds, int number) {
 		if (savesSteps()) {
 			long step = openNodes.get(new NodeInRounds(loop, rounds.numbers()));
-			saveWithTheKey(() -> workingFile.saveLoopRounds(run, step, number, data.listToSave(loop, rounds.numbers())
-				.map(list -> List.of(encrypted(step, loop, rounds.numbers(), list)))
-				.orElse(List.of())));
+			written(() -> saveWithTheKey(() -> workingFile.saveLoopRounds(run, step, number,
+					data.listToSave(loop, rounds.numbers())
+						.map(list -> List.of(encrypted(step, loop, rounds.numbers(), list)))
+						.orElse(List.of()))));
 		}
 		reports.loopHasRounds(run, loop, rounds, number);
 	}
@@ -125,7 +129,7 @@ final class RunSteps implements RunReports, OpenRequests {
 		if (savesSteps()) {
 			List<String> loops = new ArrayList<>(inputs.loopsAround(loop));
 			loops.add(loop);
-			workingFile.saveRoundEnd(run, roundsOf(loops, rounds.numbers()));
+			written(() -> workingFile.saveRoundEnd(run, roundsOf(loops, rounds.numbers())));
 		}
 		reports.roundEnded(run, loop, rounds);
 	}
@@ -142,11 +146,11 @@ final class RunSteps implements RunReports, OpenRequests {
 		if (savesSteps()) {
 			List<Integer> numbers = end.rounds().numbers();
 			long step = openNodes.remove(new NodeInRounds(end.alias(), numbers));
-			saveWithTheKey(() -> workingFile.saveEnd(step, savedEndOf(step, end, time, restored),
+			written(() -> saveWithTheKey(() -> workingFile.saveEnd(step, savedEndOf(step, end, time, restored),
 					!keepsValues ? List.of()
 							: data.textsToSave(end.alias(), numbers)
 								.map(text -> encrypted(step, end.alias(), numbers, text))
-								.toList()));
+								.toList())));
 		}
 		reports.nodeEnded(end, time);
 	}
@@ -157,24 +161,26 @@ final class RunSteps implements RunReports, OpenRequests {
 	}
 
 	@Override
-	public void goesOut(String alias, List<Integer> round, @Nullable FilledRequest request) {
+	public boolean goesOut(String alias, List<Integer> round, @Nullable FilledRequest request) {
 		long step = openNodes.get(new NodeInRounds(alias, round));
-		// When the request of a node that continues gets lost, the later nodes read what went out. Before the mark,
-		// whose write also puts these values on the disk.
-		if (request != null && requestNodes.get(alias).onError() == OnError.CONTINUE && savesSteps()) {
-			saveWithTheKey(() -> workingFile.saveRequestValues(run, step,
-					data.requestTextsToSave(alias, round, RequestNodes.requestOf(request))
-						.stream()
-						.map(text -> encrypted(step, alias, round, text))
-						.toList()));
-		}
-		// Also after the end of the run at the end of the process: without the mark, a later process sends it again.
-		workingFile.saveOpenRequest(run, step, true);
+		return written(() -> {
+			// When the request of a node that continues gets lost, the later nodes read what went out. Before the mark,
+			// whose write also puts these values on the disk.
+			if (request != null && requestNodes.get(alias).onError() == OnError.CONTINUE && savesSteps()) {
+				saveWithTheKey(() -> workingFile.saveRequestValues(run, step,
+						data.requestTextsToSave(alias, round, RequestNodes.requestOf(request))
+							.stream()
+							.map(text -> encrypted(step, alias, round, text))
+							.toList()));
+			}
+			// Also after the end of the run at the end of the process: without the mark, a later process sends it again.
+			workingFile.saveOpenRequest(run, step, true);
+		});
 	}
 
 	@Override
 	public void failed(String alias, List<Integer> round) {
-		workingFile.saveOpenRequest(run, openNodes.get(new NodeInRounds(alias, round)), false);
+		written(() -> workingFile.saveOpenRequest(run, openNodes.get(new NodeInRounds(alias, round)), false));
 	}
 
 	@Override
@@ -191,8 +197,8 @@ final class RunSteps implements RunReports, OpenRequests {
 	public void calculated(String alias, List<Integer> round, String values, @Nullable Integer requests) {
 		if (savesSteps()) {
 			long step = openNodes.get(new NodeInRounds(alias, round));
-			saveWithTheKey(() -> workingFile.saveCalculated(run, step, cipher.encrypt(step, RunJson.utf8Of(values)),
-					requests));
+			written(() -> saveWithTheKey(() -> workingFile.saveCalculated(run, step,
+					cipher.encrypt(step, RunJson.utf8Of(values)), requests)));
 		}
 	}
 
@@ -202,11 +208,11 @@ final class RunSteps implements RunReports, OpenRequests {
 			long step = openNodes.get(new NodeInRounds(alias, round));
 			Duration length = tries.waitLength();
 			FailedPart error = tries.error();
-			saveWithTheKey(() -> workingFile.saveTries(run, step,
+			written(() -> saveWithTheKey(() -> workingFile.saveTries(run, step,
 					new SavedTries(tries.failed(), tries.repeats(), length == null ? null : clock.instant().plus(length),
 							length, error == null ? null : cipher.encrypt(step, SavedErrors.bytesOfParts(List.of(error))),
 							tries.statusCode()),
-					noneIsOpen));
+					noneIsOpen)));
 		}
 	}
 
@@ -215,17 +221,31 @@ final class RunSteps implements RunReports, OpenRequests {
 			int repeats) {
 		if (savesSteps()) {
 			long step = openNodes.get(new NodeInRounds(alias, round));
-			saveWithTheKey(() -> workingFile.saveRequestEnd(run, step, requests.done(), requests.failed(),
+			written(() -> saveWithTheKey(() -> workingFile.saveRequestEnd(run, step, requests.done(), requests.failed(),
 					requests.loginFailed(), cipher.encrypt(step, SavedErrors.bytesOfParts(requests.errors())), repeats,
 					data.textsOfARequest(alias, round, number)
 						.map(text -> encrypted(step, alias, round, text))
-						.toList()));
+						.toList())));
 		}
 	}
 
 	/// A run that ended at the end of the process has no open key.
 	private boolean savesSteps() {
 		return !stop.hasEndedBeforeItsNodes();
+	}
+
+	/// `false` for a refused write.
+	private static boolean written(Runnable write) {
+		try {
+			write.run();
+			return true;
+		}
+		catch (WorkingFileException failure) {
+			if (!failure.isRefusedWrite()) {
+				throw failure;
+			}
+			return false;
+		}
 	}
 
 	/// The end of the process can close the key during a save. It sets the sign first, so that this is no defect.

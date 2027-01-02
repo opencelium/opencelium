@@ -51,7 +51,7 @@ The manifest of `oc-app.jar` gets `Enable-Native-Access: ALL-UNNAMED`, because J
 
 **The contracts of the engine, by responsibility:**
 
-- **The saved runs:** each run with its ID, its tenant ID and the end of its longest downtime. A run that cannot continue has the reason.
+- **The saved runs:** each run with its ID, its tenant ID and the end of its longest downtime. A run with too many crashes has the reason. A run without usable data is not in the list, and the engine deletes its data. Core then ends it as a run without saved data.
 - **The answer:** 1 of 3. *Continue.* *End*, as `stopped` or with a code: the engine gives the states and sends nothing. *Delete.*
 - **The free place:** before each turn, core asks if the engine can write.
 - **The planned stop** gives a run no end state. A run that ends in the 30 seconds ends as usual.
@@ -68,7 +68,7 @@ The manifest of `oc-app.jar` gets `Enable-Native-Access: ALL-UNNAMED`, because J
 
 **The run record.** 3 new fields: `restarts`, the process ID and the end of the longest downtime. A read shows only `restarts`. Each sign of life moves the end of the longest downtime. A record without this field keeps the limit of 6 minutes. The list of the tenants with waiting runs also keeps a tenant with an open run. Thus core finds all runs of its process.
 
-**The number of crashes.** While the engine reads or executes a run, this run has a crash mark in the working file. The planned stop first removes all crash marks. At the start, each crash mark adds 1 crash.
+**The number of crashes.** While the engine reads or executes a run, this run has a crash mark in the working file. The planned stop sets the stop signs, and then it removes all crash marks before it waits. At the start, each crash mark adds 1 crash.
 
 **The used run time.** The engine writes it into the working file at a fixed interval, and the longest run time continues from there.
 

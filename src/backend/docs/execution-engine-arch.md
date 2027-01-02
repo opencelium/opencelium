@@ -235,7 +235,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 | `failed` | The run stopped because of an error or a limit. The run record holds the reason. |
 | `stopped` | An OpenCelium user stopped the run. |
 
-**The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, and a limit of the run.
+**The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, a limit of the run, and a working file that the engine cannot write.
 
 1. No new node, no new round and no new script starts.
 2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list, to the next request of a divided list, to the next try of a failed request and to the request after an authentication step.
@@ -722,7 +722,7 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 - **Encrypted.** The engine encrypts with the key of the run. The other fields are readable, and they hold no body and no secret.
 - **Only for the process.** 1 process opens the working file, and a second process gets an error. Only the system user of the process can read it.
 - **Speed.** 1 thread writes the steps of all runs, and it joins the steps that wait into 1 write. The engine forces the data to the disk only at the 4 moments below.
-- **The end.** The engine deletes and overwrites the data of a run when the run ended and the transport confirmed its last report. Core confirms a report only after the write of its state to the database.
+- **The end.** The engine deletes and overwrites the data of a run when the run ended and the transport confirmed its last report. Core confirms a report only after the write of its state to the database. At the start, the engine also deletes the data of a run that it cannot use.
 
 **The 4 moments that wait for the disk:**
 
@@ -746,7 +746,9 @@ Later nodes can read the request of a node that failed and continues. Thus the e
 
 The authentication steps go out again after each restart, because the working file holds no value of them. A list with pages starts again from its first page. If its method is not `GET`, a list with 1 page or more counts as an open request.
 
-A planned stop of the application waits for the open requests for a short time. After the start, each run continues.
+A planned stop of the application waits for the open requests for a short time. After the start, each run with usable saved data continues.
+
+**The crash mark.** While the engine reads or executes a run, the run has a mark in the working file. The planned stop removes all marks before it waits for the open requests. At the next start, each mark that stays adds 1 crash to its run.
 
 **A worker that does not answer.** The supervisor of each worker sends a heartbeat to core (decision 88). Core answers with its own heartbeat, after its database has the one of the worker. After a short time without a heartbeat, or without an `online` worker process, the run record shows that the worker is not reachable. After the longest downtime, core shows the run as `failed`. The worker process counts the time from the last heartbeat that named it as `online` and whose answer came to it. It ends its runs a short time before core does, and it does not continue them later ([workers-control spec](specs/workers-control/spec.md)). After a restart, a worker asks core before it continues a run.
 

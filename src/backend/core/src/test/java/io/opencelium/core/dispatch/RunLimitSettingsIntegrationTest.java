@@ -29,8 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * An installation admin reads and changes the limits of a run through the settings API: 3 limits of the execution data,
  * 2 limits of the calculation of an expression, 2 limits of 1 script, the limit of the wait of a run, the limit of the
- * pages of 1 list, the limit of the size of 1 job message, the limit of the open runs, 2 limits of the waiting runs, and the
- * longest downtime of the process of a run.
+ * pages of 1 list, the limit of the size of 1 job message, the limit of the open runs, 2 limits of the waiting runs, the
+ * longest downtime of the process of a run, and the crashes after which an open run fails.
  * Each limit is a whole number:
  * <ul>
  * <li>{@code runs.max-response-size-mb}, the largest body that a path reads: 1 to 100, with the default 20.</li>
@@ -51,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>{@code runs.max-waiting}, the waiting runs of 1 tenant: 1 or more, with the default 1000.</li>
  * <li>{@code runs.max-waiting-per-workflow}, the waiting runs of 1 workflow: 1 or more, with the default 500.</li>
  * <li>{@code runs.max-downtime-hours}, the longest downtime of the process of a run: 1 or more, with the default 24.</li>
+ * <li>{@code runs.max-crashes}, the crashes after which an open run fails: 1 or more, with the default 3.</li>
  * </ul>
  * A value outside its bounds changes nothing, and the value {@code null} resets a limit to its default. Each limit is a
  * setting of the installation: core keeps it in the installation settings, and a feature reads it without a current
@@ -93,7 +94,8 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-pages, 10000", "runs.max-job-message-size-mb, 15",
 			"runs.max-script-seconds, 5", "runs.max-script-memory-mb, 128", "runs.max-parallel, 20",
 			"runs.max-parallel-per-tenant, 5",
-			"runs.max-waiting, 1000", "runs.max-waiting-per-workflow, 500", "runs.max-downtime-hours, 24" })
+			"runs.max-waiting, 1000", "runs.max-waiting-per-workflow, 500", "runs.max-downtime-hours, 24",
+			"runs.max-crashes, 3" })
 	void getGivesTheDefaultOfTheLimitWhenTheDatabaseHasNoValue(String key, int defaultValue) {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
@@ -113,7 +115,8 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-parallel, 2147483647", "runs.max-parallel-per-tenant, 1",
 			"runs.max-parallel-per-tenant, 2147483647", "runs.max-waiting, 1", "runs.max-waiting, 2147483647",
 			"runs.max-waiting-per-workflow, 1", "runs.max-waiting-per-workflow, 2147483647",
-			"runs.max-downtime-hours, 1", "runs.max-downtime-hours, 2147483647" })
+			"runs.max-downtime-hours, 1", "runs.max-downtime-hours, 2147483647", "runs.max-crashes, 1",
+			"runs.max-crashes, 2147483647" })
 	void patchGivesTheNewLimitWhenTheValueIsTheLowestOrTheHighestValidValue(String key, int value) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
@@ -137,7 +140,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-parallel, -1", "runs.max-parallel-per-tenant, 0", "runs.max-parallel-per-tenant, -1",
 			"runs.max-waiting, 0", "runs.max-waiting, -1",
 			"runs.max-waiting-per-workflow, 0", "runs.max-waiting-per-workflow, -1", "runs.max-downtime-hours, 0",
-			"runs.max-downtime-hours, -1" })
+			"runs.max-downtime-hours, -1", "runs.max-crashes, 0", "runs.max-crashes, -1" })
 	void patchGivesInvalidSettingsAndChangesNothingWhenTheValueIsOutsideTheBoundsOfTheLimit(String key, int value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				changeBody(key, String.valueOf(value)));
@@ -157,7 +160,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-script-memory-mb, 256, 128", "runs.max-parallel, 50, 20",
 			"runs.max-parallel-per-tenant, 50, 5",
 			"runs.max-waiting, 50, 1000", "runs.max-waiting-per-workflow, 50, 500",
-			"runs.max-downtime-hours, 50, 24" })
+			"runs.max-downtime-hours, 50, 24", "runs.max-crashes, 50, 3" })
 	void patchGivesTheDefaultOfTheLimitWhenTheValueIsNull(String key, int changed, int defaultValue) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		assertThat(SettingsRequests.change(mvc, admin, changeBody(key, String.valueOf(changed))))
@@ -182,7 +185,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-parallel-per-tenant, max-parallel-per-tenant, 50",
 			"runs.max-waiting, max-waiting, 50",
 			"runs.max-waiting-per-workflow, max-waiting-per-workflow, 50",
-			"runs.max-downtime-hours, max-downtime-hours, 50" })
+			"runs.max-downtime-hours, max-downtime-hours, 50", "runs.max-crashes, max-crashes, 50" })
 	void patchKeepsTheLimitInTheInstallationSettingsWhenAnInstallationAdminChangesIt(String key, String name,
 			int value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
@@ -206,7 +209,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-script-memory-mb, 128, 256", "runs.max-parallel, 20, 50",
 			"runs.max-parallel-per-tenant, 5, 50",
 			"runs.max-waiting, 1000, 50", "runs.max-waiting-per-workflow, 500, 50",
-			"runs.max-downtime-hours, 24, 50" })
+			"runs.max-downtime-hours, 24, 50", "runs.max-crashes, 3, 50" })
 	void integerGivesTheChangedLimitWithoutACurrentTenantWhenAnInstallationAdminChangedIt(String key,
 			int defaultValue, int changed) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);

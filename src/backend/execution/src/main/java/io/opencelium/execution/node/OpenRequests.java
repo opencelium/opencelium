@@ -8,10 +8,11 @@ import org.jspecify.annotations.Nullable;
 /// to send again.
 public interface OpenRequests {
 
-	/// Returns only when the disk has it, so that the request goes out after that.
+	/// Returns only when the disk has it, so that the request goes out after that. `false` when the disk refused it: the
+	/// request then must not go out.
 	///
 	/// @param request `null` for a node with a divided list, and after an earlier page of a list
-	void goesOut(String alias, List<Integer> round, @Nullable FilledRequest request);
+	boolean goesOut(String alias, List<Integer> round, @Nullable FilledRequest request);
 
 	/// The request has its failure, and no earlier page of a list went out: it has no open request until its next one.
 	void failed(String alias, List<Integer> round);

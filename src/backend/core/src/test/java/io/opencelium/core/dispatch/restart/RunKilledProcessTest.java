@@ -111,7 +111,7 @@ class RunKilledProcessTest {
 			throws InterruptedException {
 		Path files = CoreStartup.dataDirectoryOfAnotherInstance(dataDir);
 		process = startCoreIn(files);
-		String withAGet = RunRequests.makeAndStart(mvc, withAGetAsTheSecondNode(), external);
+		String withAGet = RunRequests.makeAndStart(mvc, WorkflowFixture.withAGetAsTheSecondNode(), external);
 		String withAPost = RunRequests.makeAndStart(mvc, withAPostAsTheSecondNode(), external);
 		awaitTheRequests(1, "/cis");
 		String withALoop = RunRequests.makeAndStart(mvc, withAPostInALoop(), external);
@@ -157,17 +157,6 @@ class RunKilledProcessTest {
 			.verify(1, postRequestedFor(urlPathEqualTo("/messages"))
 				.withRequestBody(equalToJson("{ \"text\": \"Printer 4711\" }")));
 		assertThat(output()).as("the output of the 2 processes").doesNotContain("Printer");
-	}
-
-	private static ObjectNode withAGetAsTheSecondNode() {
-		ObjectNode workflow = WorkflowFixture.withASequence();
-		workflow.withObject("/draft/nodes/createCI_1")
-			.put("method", "GET")
-			.put("url", "https://api.example.com/cis")
-			.remove("request");
-		WorkflowFixture.setRequestBody(workflow, "notify_1",
-				"{ \"text\": \"{#getTickets_1.rs.body.$.title} {#createCI_1.rs.body.$.id}\" }");
-		return workflow;
 	}
 
 	private static ObjectNode withAPostAsTheSecondNode() {

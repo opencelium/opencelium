@@ -88,6 +88,12 @@ public final class StopSign {
 					requests.endTheRun();
 				}
 			}
+			case WRITE_REFUSED -> {
+				if (!hasAReason()) {
+					stoppedWith = ReportedError.SAVED_DATA_NOT_USABLE;
+					requests.endTheRun();
+				}
+			}
 		}
 		requests.set();
 	}

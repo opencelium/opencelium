@@ -81,7 +81,9 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 			return new Result<>(new RequestEnd.Ended(new IncorrectNode(errors.list())), Answer.NOT_SENT);
 		}
 		RequestLimits limits = new RequestLimits(timeLimit(), connector.limits().tlsCertificateCheck(), remainingBodyBytes);
-		open.goesOut(page.get().request());
+		if (!open.goesOut(page.get().request())) {
+			return new Result<>(new RequestEnd.Ended(new NodeResult.Stopped(lastStatusCode)), Answer.NOT_SENT);
+		}
 		FullOutcome outcome = client.sendForFullResponse(page.get().request(), limits, connector.proxy().get(),
 				connector.shared().refusalRules());
 		if (outcome.statusCode() != null) {

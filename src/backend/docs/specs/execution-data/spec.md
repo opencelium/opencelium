@@ -132,7 +132,7 @@ A path with the number of a round keeps the value at its definite part before th
 ## Out of scope
 - The calculation of an expression, and the text that a request gets from a value.
 - The JSON form of an XML body.
-- The run log, the files of a run, and a run that continues after a restart (decision 74).
+- The run log, the files of a run, and a run that continues after a restart (workflows-run-restart spec).
 - The checks of the access rights, the workflow limit, the place and the addresses at a run.
 - The content of the start data, for example a credential of a webhook.
 - The change of a global variable by a workflow, scripts, and a binary body.

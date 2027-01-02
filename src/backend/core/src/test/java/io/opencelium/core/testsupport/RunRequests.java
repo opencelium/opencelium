@@ -105,6 +105,12 @@ public final class RunRequests {
 			.exchange();
 	}
 
+	/** Core must accept the stop: the run waits or is open. */
+	public static void stopAsTheDefaultAdmin(MockMvcTester mvc, String run) {
+		assertThat(stop(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), run)).as("the stop of the run")
+			.hasStatus(HttpStatus.ACCEPTED);
+	}
+
 	/**
 	 * The fields of the run record, which core must find. The default admin of the setup logs in for this read, so the clock
 	 * of the application can move between 2 reads.

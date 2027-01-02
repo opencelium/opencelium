@@ -207,7 +207,7 @@ When Spring makes the beans, the **setting registry** collects the setting defin
 
 When Spring makes the beans, core also reads the process ID from its file in the data directory. Without a file, or without a valid ID in it, core makes a new random ID and keeps it there. After a restart, core finds the open runs of its process with this ID.
 
-When Spring makes the beans, the engine also opens the working file (decision 74). It loads the native library of SQLite from a folder in the data directory. Then it takes an exclusive lock on the file. A second process with the same data directory stops at this point. The error names the property `opencelium.data-dir` and the directory.
+When Spring makes the beans, the engine also opens the working file (decision 74). It loads the native library of SQLite from a folder in the data directory. Then it takes an exclusive lock on the file, and it examines the file. If the file is damaged or has another format number, the engine deletes it and starts with an empty one. A second process with the same data directory stops at the lock. The error names the property `opencelium.data-dir` and the directory.
 
 As the last step of the start, the **completion runner** makes the first admin of a self-host installation (decision 27).
 

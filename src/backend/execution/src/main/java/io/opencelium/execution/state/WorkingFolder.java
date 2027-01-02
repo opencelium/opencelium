@@ -55,6 +55,22 @@ final class WorkingFolder {
 		return database;
 	}
 
+	/// The side files go first: SQLite would put their last writes into a new database.
+	void deleteDatabase() throws IOException {
+		for (Path file : files()) {
+			String name = file.getFileName().toString();
+			if (name.startsWith(DATABASE) && !name.equals(DATABASE)) {
+				Files.delete(file);
+			}
+		}
+		Files.delete(folder.resolve(DATABASE));
+	}
+
+	/// Of the disk that has the working file.
+	long usableSpace() throws IOException {
+		return Files.getFileStore(folder).getUsableSpace();
+	}
+
 	List<Path> libraries() throws IOException {
 		return files().stream().filter(file -> file.getFileName().toString().contains(LIBRARY)).toList();
 	}

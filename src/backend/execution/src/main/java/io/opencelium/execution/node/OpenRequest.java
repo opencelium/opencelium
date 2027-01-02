@@ -32,11 +32,15 @@ final class OpenRequest {
 		this.filled = filled;
 	}
 
-	void goesOut(PreparedRequest request) {
+	/// `false` when the request must not go out, because no later process would know that it went out.
+	boolean goesOut(PreparedRequest request) {
 		if (saved != null && !SAFE_METHOD.equals(request.method())) {
-			saved.goesOut(alias, round, anEarlierOneWentOut ? null : filled);
+			if (!saved.goesOut(alias, round, anEarlierOneWentOut ? null : filled)) {
+				return false;
+			}
 			marked = true;
 		}
+		return true;
 	}
 
 	/// After a page of a list: the list must not go out again from its start.
