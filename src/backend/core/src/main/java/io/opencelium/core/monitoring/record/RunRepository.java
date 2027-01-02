@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -24,9 +24,16 @@ import org.springframework.data.mongodb.core.schema.JsonSchemaObject;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.config.ProcessId;
-import io.opencelium.core.monitoring.RunDocument.StoredError;
-import io.opencelium.core.monitoring.RunDocument.StoredNode;
-import io.opencelium.core.monitoring.RunDocument.StoredStop;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
+import io.opencelium.core.monitoring.RunState;
+import io.opencelium.core.monitoring.RunView;
+import io.opencelium.core.monitoring.StartedBy;
+import io.opencelium.core.monitoring.StopRequest;
+import io.opencelium.core.monitoring.WaitingRun;
+import io.opencelium.core.monitoring.record.RunDocument.StoredError;
+import io.opencelium.core.monitoring.record.RunDocument.StoredNode;
+import io.opencelium.core.monitoring.record.RunDocument.StoredStop;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.workflow.WorkflowRevision;
 

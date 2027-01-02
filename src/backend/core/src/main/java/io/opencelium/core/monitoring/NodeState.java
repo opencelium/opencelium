@@ -26,7 +26,7 @@ public enum NodeState {
 		return text;
 	}
 
-	static Optional<NodeState> of(String text) {
+	public static Optional<NodeState> of(String text) {
 		return Arrays.stream(values()).filter(state -> state.text.equals(text)).findFirst();
 	}
 

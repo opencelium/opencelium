@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -10,7 +10,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import io.opencelium.core.monitoring.RunDocument.StoredStop;
+import io.opencelium.core.monitoring.RunState;
+import io.opencelium.core.monitoring.RunView;
+import io.opencelium.core.monitoring.StopRequest;
+import io.opencelium.core.monitoring.record.RunDocument.StoredStop;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,7 +36,8 @@ class RunServiceStopTest {
 
 	private final RunRepository runs = Mockito.mock(RunRepository.class);
 
-	private final RunService service = new RunService(runs, null, null, null, Clock.fixed(NOW, ZoneOffset.UTC));
+	private final StoredRunService service = new StoredRunService(runs, null, null, null,
+			Clock.fixed(NOW, ZoneOffset.UTC));
 
 	@Test
 	void keepStopKeepsTheStopWhenTheWriteOfTheStartComesAfterTheFirstTry() {

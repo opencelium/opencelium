@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.util.List;
 import java.util.Map;
@@ -8,6 +8,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
 
 final class ProcessEnded {
 

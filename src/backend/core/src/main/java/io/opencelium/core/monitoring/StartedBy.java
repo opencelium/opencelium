@@ -59,7 +59,7 @@ public sealed interface StartedBy {
 
 	record Schedule(String schedule, String name, Instant dueAt) implements StartedBy {
 
-		static final String KIND = "schedule";
+		public static final String KIND = "schedule";
 
 		public Schedule {
 			Objects.requireNonNull(schedule, "schedule");
@@ -92,7 +92,7 @@ public sealed interface StartedBy {
 
 	record Webhook(String webhook, String name) implements StartedBy {
 
-		static final String KIND = "webhook";
+		public static final String KIND = "webhook";
 
 		public Webhook {
 			Objects.requireNonNull(webhook, "webhook");

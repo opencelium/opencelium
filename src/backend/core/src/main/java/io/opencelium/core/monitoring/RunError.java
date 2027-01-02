@@ -49,7 +49,7 @@ public record RunError(String code, String message, String alias, String path, I
 		this(code, message, alias, path, position, line, error, reason, step, statusCode, errorId, missing, List.of());
 	}
 
-	static RunError of(ReportedError error) {
+	public static RunError of(ReportedError error) {
 		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.line(),
 				error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(), List.of(),
 				error.rounds(), error.request(), error.element(), null, null);

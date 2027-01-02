@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -27,6 +27,10 @@ import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.core.monitoring.NodeState;
+import io.opencelium.core.monitoring.RunEndListener;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunState;
 import io.opencelium.core.tenant.TenantRunner;
 
 /**

@@ -1,10 +1,11 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Clock;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import io.opencelium.core.monitoring.RunEndListener;
 import io.opencelium.core.tenant.TenantRunner;
 
 @Configuration(proxyBeanMethods = false)

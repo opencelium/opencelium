@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -20,8 +20,13 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.monitoring.RunDocument.StoredError;
-import io.opencelium.core.monitoring.RunDocument.StoredNode;
+import io.opencelium.core.monitoring.NodeState;
+import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.monitoring.RunNode;
+import io.opencelium.core.monitoring.RunState;
+import io.opencelium.core.monitoring.RunView;
+import io.opencelium.core.monitoring.record.RunDocument.StoredError;
+import io.opencelium.core.monitoring.record.RunDocument.StoredNode;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.tenant.TenantRunnerFixture;
@@ -82,7 +87,7 @@ class RunSignOfLifeTest {
 
 	private final WorkflowLookup workflows = mock(WorkflowLookup.class);
 
-	private final RunService service = new RunService(stored, null, workflows, null, clock);
+	private final StoredRunService service = new StoredRunService(stored, null, workflows, null, clock);
 
 	private final TenantRunner tenantRunner = TenantRunnerFixture.inTheCloudMode();
 
@@ -103,7 +108,8 @@ class RunSignOfLifeTest {
 			RunSignOfLifeTest::onTheThreadOfTheReport, _ -> {
 			});
 
-	private final OpenRunRecords records = new OpenRunRecords(reports, openRuns, databases, new CurrentTenant());
+	private final StoredOpenRunRecords records = new StoredOpenRunRecords(reports, openRuns, databases,
+			new CurrentTenant());
 
 	/** The end of the run is the last time at which the process wrote the run record. */
 	@Test

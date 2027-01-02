@@ -1,4 +1,4 @@
-package io.opencelium.core.monitoring;
+package io.opencelium.core.monitoring.record;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.monitoring.RunResponse;
 
 @RestController
 @Tag(name = "Runs", description = "The run records of the workflows. A run record shows the state of a run and of each"
@@ -27,9 +28,9 @@ class RunController {
 
 	private static final Log log = LogFactory.getLog(RunController.class);
 
-	private final RunService runs;
+	private final StoredRunService runs;
 
-	RunController(RunService runs) {
+	RunController(StoredRunService runs) {
 		this.runs = runs;
 	}
 

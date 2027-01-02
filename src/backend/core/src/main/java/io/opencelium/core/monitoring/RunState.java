@@ -27,7 +27,7 @@ public enum RunState {
 		return text;
 	}
 
-	boolean isEnd() {
+	public boolean isEnd() {
 		return switch (this) {
 			case WAITING, RUNNING -> false;
 			case COMPLETED, FAILED, STOPPED -> true;
@@ -38,7 +38,7 @@ public enum RunState {
 	 * A run that waits can end without a start, also when only the write of its start failed. A run that is running can
 	 * get this state again, because each write of its nodes has the state too.
 	 */
-	List<RunState> before() {
+	public List<RunState> before() {
 		return switch (this) {
 			case WAITING -> List.of();
 			case RUNNING -> List.of(WAITING, RUNNING);
@@ -46,7 +46,7 @@ public enum RunState {
 		};
 	}
 
-	static Optional<RunState> of(String text) {
+	public static Optional<RunState> of(String text) {
 		return Arrays.stream(values()).filter(state -> state.text.equals(text)).findFirst();
 	}
 
