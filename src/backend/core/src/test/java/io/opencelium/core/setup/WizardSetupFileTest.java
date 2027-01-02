@@ -5,24 +5,27 @@ import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.files.ConfigLocations;
-import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.core.setup.values.SetupFile;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
 import io.opencelium.core.setup.steps.DataDirStep;
 import io.opencelium.core.setup.steps.PortStep;
-import io.opencelium.core.setup.steps.SetupStep;
-import io.opencelium.core.setup.steps.SummaryStep;
-import io.opencelium.core.testsupport.fake.NamedStep;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.startup.setup.Wizard;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.files.ConfigLocations;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.steps.SummaryStep;
+import io.opencelium.startup.setup.values.SetupFile;
+import io.opencelium.startup.setup.values.SetupValues;
+import io.opencelium.startup.setup.values.ValueSource;
+import io.opencelium.startup.testsupport.fake.NamedStep;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -58,7 +61,7 @@ class WizardSetupFileTest {
 	@Test
 	void runMakesIdenticalFilesForSetupFileAndScriptedRun() throws IOException {
 		console.type(dataDir.toString(), String.valueOf(port), "");
-		wizard(ValueSource.PROMPTED, tmp.resolve("scripted")).run(REASON);
+		wizard(ValueSources.typed(), tmp.resolve("scripted")).run(REASON);
 		Path file = setupFile("data-dir: " + dataDir + "\nport: " + port + "\n");
 
 		OptionalInt exitCode = wizard(source(file, true), tmp.resolve("from-file")).run(REASON);
@@ -132,20 +135,22 @@ class WizardSetupFileTest {
 	}
 
 	private static ValueSource source(Path file, boolean batch) {
-		return new ValueSource(SetupFile.load(file), Optional.of(file), batch);
+		SetupValues values = SetupFile.load(file, List.of("data-dir", "port"), ValueSources.NAMES);
+		return ValueSources.file(file, values.values(), batch);
 	}
 
 	/**
 	 * The steps of a full setup, with a MongoDB step that answers without a question: the MongoDB keys of the setup
 	 * file have their own tests, and these tests do not depend on a server on this host.
 	 */
-	private Wizard wizard(ValueSource values, Path workingDir) {
+	private Wizard<SetupContext> wizard(ValueSource values, Path workingDir) {
 		var locations = new ConfigLocations(workingDir, workingDir.resolve("etc/opencelium"));
-		SetupStep mongo = new NamedStep("MongoDB",
+		SetupStep<SetupContext> mongo = new NamedStep<>("MongoDB",
 				(context, prompter) -> context.setMongoUri("mongodb://localhost:27017/opencelium"));
-		List<SetupStep> steps = List.of(new DataDirStep(), new PortStep(), mongo, new SummaryStep(locations));
-		return new Wizard(new ConsolePrompter(console), values, steps, environment -> started = true,
-				Optional.of("1.2.3"));
+		List<SetupStep<SetupContext>> steps = List.of(new DataDirStep(), new PortStep(), mongo,
+				new SummaryStep<>(ValueSources.NAMES, locations));
+		return new Wizard<>(new CoreSetup(steps, listens -> false), new ConsolePrompter(console), values,
+				environment -> started = true);
 	}
 
 }

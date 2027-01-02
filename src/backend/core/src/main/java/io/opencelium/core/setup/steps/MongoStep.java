@@ -1,10 +1,10 @@
 package io.opencelium.core.setup.steps;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 import org.apache.commons.logging.impl.NoOpLog;
@@ -15,24 +15,29 @@ import io.opencelium.core.config.DefaultsEnvironmentPostProcessor;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.exit.SetupCancelledException;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.files.YmlRenderer;
 import io.opencelium.core.setup.mongo.MongoDetector;
 import io.opencelium.core.setup.mongo.UriBuilder;
-import io.opencelium.core.setup.prompt.Choice;
-import io.opencelium.core.setup.prompt.Prompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.Question;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.setup.exit.SetupCancelledException;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.prompt.Choice;
+import io.opencelium.startup.setup.prompt.Prompter;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.values.EnvironmentSnapshot;
+import io.opencelium.startup.setup.values.SetupValue;
+import io.opencelium.startup.setup.values.ValueSource;
 
-public final class MongoStep implements SetupStep {
+public final class MongoStep implements SetupStep<SetupContext> {
+
+	public static final String PROPERTIES = "spring.mongodb";
 
 	static final String QUESTION = "How do you want to connect OpenCelium to MongoDB?";
 
 	static final String RETRY_QUESTION = "What now?";
+
+	private static final String SERVER_KEY = "mongo";
+
+	private static final String URI_KEY = "mongo-uri";
 
 	private static final String LOCAL = "local";
 
@@ -113,8 +118,16 @@ public final class MongoStep implements SetupStep {
 	}
 
 	@Override
-	public List<Question> questions() {
-		return List.of(serverQuestion(servers(detector.localServerListens())), uriQuestion());
+	public List<SetupValue<?>> values() {
+		return List.of(server(servers(detector.localServerListens())), uri());
+	}
+
+	@Override
+	public List<String> variables(EnvironmentSnapshot environment) {
+		List<String> variables = new ArrayList<>(environment.variablesBelow(PROPERTIES));
+		environment.text(SetupContext.MONGO_URI_VARIABLE)
+				.ifPresent(uri -> variables.add(SetupContext.MONGO_URI_VARIABLE));
+		return variables;
 	}
 
 	@Override
@@ -126,9 +139,8 @@ public final class MongoStep implements SetupStep {
 			return;
 		}
 		List<Server> servers = servers(detector.localServerListens());
-		Optional<String> fromFile = values.given(serverQuestion(servers), this::checkWord, UnaryOperator.identity(),
-				prompter).flatMap(word -> word.equals(LOCAL) ? Optional.of(detector.localUri())
-						: uriOption(values, prompter));
+		Optional<String> fromFile = values.given(server(servers), prompter).flatMap(word -> word.equals(LOCAL)
+				? Optional.of(detector.localUri()) : uriOption(values, prompter));
 		context.setMongoUri(fromFile.orElseGet(() -> fromMenu(servers, values, prompter)));
 	}
 
@@ -137,12 +149,12 @@ public final class MongoStep implements SetupStep {
 	 * {@code OC_MONGO_URI} has no effect at a start.
 	 */
 	private static Optional<FromEnvironment> fromEnvironment(EnvironmentSnapshot environment) {
-		List<String> mongoDbVariables = environment.mongoDbVariables();
+		List<String> mongoDbVariables = environment.variablesBelow(PROPERTIES);
 		if (!mongoDbVariables.isEmpty()) {
 			return Optional.of(new FromEnvironment(resolve(environment, mongoDbVariables), mongoDbVariables));
 		}
-		return environment.text(YmlRenderer.MONGO_URI_VARIABLE).map(uri -> {
-			List<String> variables = List.of(YmlRenderer.MONGO_URI_VARIABLE);
+		return environment.text(SetupContext.MONGO_URI_VARIABLE).map(uri -> {
+			List<String> variables = List.of(SetupContext.MONGO_URI_VARIABLE);
 			try {
 				return new FromEnvironment(StaticMongoConnectionResolver.parseUri(uri), variables);
 			}
@@ -183,19 +195,19 @@ public final class MongoStep implements SetupStep {
 	}
 
 	private void agreeWithSetupFile(MongoConnection connection, List<String> variables, ValueSource values) {
-		Optional<String> word = values.fromFile(ValueKey.MONGO);
+		Optional<String> word = values.fromFile(SERVER_KEY);
 		if (word.isPresent() && !word.get().equals(URI)) {
 			if (!word.get().equals(LOCAL)) {
-				throw values.badFileValue(ValueKey.MONGO, wordNotKnown(word.get()));
+				throw values.badFileValue(SERVER_KEY, wordNotKnown(word.get()));
 			}
-			agree(detector.localUri(), ValueKey.MONGO, connection, variables, values);
+			agree(detector.localUri(), SERVER_KEY, connection, variables, values);
 			return;
 		}
-		values.fromFile(ValueKey.MONGO_URI).ifPresent(uri -> agree(uri, ValueKey.MONGO_URI, connection, variables,
+		values.fromFile(URI_KEY).ifPresent(uri -> agree(uri, URI_KEY, connection, variables,
 				values));
 	}
 
-	private static void agree(String uri, ValueKey key, MongoConnection connection, List<String> variables,
+	private static void agree(String uri, String key, MongoConnection connection, List<String> variables,
 			ValueSource values) {
 		MongoConnection fromFile;
 		try {
@@ -237,8 +249,7 @@ public final class MongoStep implements SetupStep {
 	}
 
 	private Optional<String> uriOption(ValueSource values, Prompter prompter) {
-		Optional<String> fromFile = values.given(uriQuestion(), value -> syntax(value).or(() -> problem(value)),
-				MongoConnection::redact, prompter);
+		Optional<String> fromFile = values.given(uri(), prompter);
 		return fromFile.isPresent() ? fromFile : accepted(askUri(prompter), prompter);
 	}
 
@@ -309,8 +320,9 @@ public final class MongoStep implements SetupStep {
 	}
 
 	private String askUri(Prompter prompter) {
-		Question question = uriQuestion();
-		return prompter.text(question.label(), question.help(), question.defaultValue(), MongoStep::syntax);
+		SetupValue<String> uri = uri();
+		// Only the syntax: when the ping fails, the user gets a menu and not the same question again.
+		return prompter.text(uri.question(), uri.help(), uri.defaultValue(), MongoStep::syntax);
 	}
 
 	private Optional<String> checkWord(String word) {
@@ -373,13 +385,16 @@ public final class MongoStep implements SetupStep {
 				+ ".");
 	}
 
-	private Question serverQuestion(List<Server> servers) {
+	private SetupValue<String> server(List<Server> servers) {
 		String defaultWord = servers.getFirst() == Server.LOCAL ? LOCAL : URI;
-		return new Question(ValueKey.MONGO, "MongoDB", SERVER_HELP.formatted(detector.address()), defaultWord);
+		return SetupValue.of(SERVER_KEY, "MongoDB", SERVER_HELP.formatted(detector.address()), defaultWord,
+				this::checkWord, Function.identity());
 	}
 
-	private Question uriQuestion() {
-		return new Question(ValueKey.MONGO_URI, "MongoDB URI", URI_HELP, detector.localUri());
+	private SetupValue<String> uri() {
+		return SetupValue.of(URI_KEY, "MongoDB URI", URI_HELP, detector.localUri(),
+				value -> syntax(value).or(() -> problem(value)), Function.<String>identity())
+				.masked(MongoConnection::redact).property(SetupContext.MONGODB_URI);
 	}
 
 	private record FromEnvironment(MongoConnection connection, List<String> variables) {

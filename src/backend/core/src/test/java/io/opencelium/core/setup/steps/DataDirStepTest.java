@@ -6,18 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -36,7 +32,7 @@ class DataDirStepTest {
 
 	private final ScriptedConsoleIo console = new ScriptedConsoleIo();
 
-	private final SetupContext context = new SetupContext();
+	private final SetupContext context = new SetupContext(ValueSources.typed());
 
 	@Test
 	void runStoresDefaultWhenInputIsEmpty() {
@@ -158,8 +154,7 @@ class DataDirStepTest {
 
 	@Test
 	void runKeepsTildeAsTextWhenTheDataDirectoryComesFromTheVariable() {
-		var fromVariable = new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false,
-				new EnvironmentSnapshot(Map.of("OPENCELIUM_DATADIR", "~/oc-data"))));
+		var fromVariable = new SetupContext(ValueSources.environment(Map.of("OPENCELIUM_DATADIR", "~/oc-data")));
 
 		step(tmp.resolve("data")).run(fromVariable, prompter());
 
@@ -198,9 +193,8 @@ class DataDirStepTest {
 
 	/** A batch setup with a setup file and an environment that both give the data directory. */
 	private static SetupContext fromFileAndVariable(String fileValue, String variableValue) {
-		return new SetupContext(new ValueSource(new SetupValues(Map.of(ValueKey.DATA_DIR, fileValue)),
-				Optional.of(Path.of("setup-values.yml")), true,
-				new EnvironmentSnapshot(Map.of("OPENCELIUM_DATADIR", variableValue))));
+		return new SetupContext(ValueSources.file(Path.of("setup-values.yml"), Map.of("data-dir", fileValue), true,
+				Map.of("OPENCELIUM_DATADIR", variableValue)));
 	}
 
 	private ConsolePrompter prompter() {

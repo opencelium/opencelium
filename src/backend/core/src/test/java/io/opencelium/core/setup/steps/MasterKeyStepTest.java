@@ -21,16 +21,14 @@ import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.secrets.keys.KeyStartupException;
 import io.opencelium.core.secrets.keys.RootKeySource;
 import io.opencelium.core.secrets.keys.StoredDataKeys;
-import io.opencelium.core.setup.exit.SetupCancelledException;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.files.PlannedAction;
-import io.opencelium.core.setup.files.SetupActionException;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.exit.SetupCancelledException;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.files.PlannedAction;
+import io.opencelium.startup.setup.files.SetupActionException;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.setup.values.Answer;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -74,7 +72,7 @@ class MasterKeyStepTest {
 
 	private final ConsolePrompter prompter = new ConsolePrompter(console);
 
-	private final SetupContext context = new SetupContext();
+	private final SetupContext context = new SetupContext(ValueSources.typed());
 
 	@BeforeEach
 	void dataDirAndMongoDbAreChosen() {
@@ -141,8 +139,8 @@ class MasterKeyStepTest {
 		assertThat(context.filePlan().files()).isEmpty();
 		assertThat(context.filePlan().actions()).hasSize(1);
 		assertThat(dataDirKey).doesNotExist();
-		assertThat(context.masterKeyFile()).isEmpty();
-		assertThat(context.masterKeySource()).isPresent();
+		assertThat(masterKeyFile(context)).isEmpty();
+		assertThat(masterKeySource(context)).isPresent();
 
 		console.type("y");
 		backupAction().run();
@@ -248,7 +246,7 @@ class MasterKeyStepTest {
 
 	@Test
 	void runPrintsWarningToStandardErrorAndContinuesInBatchMode() {
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "generate"));
+		SetupContext batch = batch(Map.of("master-key", "generate"));
 
 		step().run(batch, prompter);
 		// No scripted input: a question here would end the input and cancel the setup.
@@ -262,7 +260,7 @@ class MasterKeyStepTest {
 
 	@Test
 	void runPrintsTheBatchWarningWithAQuestionMarkWhenTheDataDirectoryHasAControlCharacter() {
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "generate"));
+		SetupContext batch = batch(Map.of("master-key", "generate"));
 		batch.setDataDir(dataDir.resolve("oc\u001B[41mx"));
 
 		step().run(batch, prompter);
@@ -281,14 +279,14 @@ class MasterKeyStepTest {
 		assertThat(console.output()).contains("1) Keep").doesNotContain("1) Generate");
 		assertThat(context.filePlan().isEmpty()).isTrue();
 		assertThat(dataDirKey).content().isEqualTo(key);
-		assertThat(context.masterKeySource()).isPresent();
-		assertThat(context.masterKeyFile()).isEmpty();
+		assertThat(masterKeySource(context)).isPresent();
+		assertThat(masterKeyFile(context)).isEmpty();
 	}
 
 	@Test
 	void runKeepsTheMasterKeyWhenTheSetupFileSaysGenerateAndDataDirHoldsOne() throws Exception {
 		String key = storeDataDirKey();
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "generate"));
+		SetupContext batch = batch(Map.of("master-key", "generate"));
 
 		step().run(batch, prompter);
 
@@ -319,7 +317,7 @@ class MasterKeyStepTest {
 
 		assertThat(console.output()).doesNotContain(QUESTION).doesNotContain("Generate");
 		assertThat(fromVariables.filePlan().isEmpty()).isTrue();
-		assertThat(fromVariables.masterKeySource())
+		assertThat(masterKeySource(fromVariables))
 				.hasValueSatisfying(source -> assertThat(source).contains("OC_MASTER_KEY"));
 	}
 
@@ -339,7 +337,7 @@ class MasterKeyStepTest {
 	@Test
 	void runKeepsTheMasterKeyInBatchModeWhenDataKeysAndDataDirKeyExist() throws Exception {
 		String key = storeDataDirKey();
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "generate"));
+		SetupContext batch = batch(Map.of("master-key", "generate"));
 
 		stepWithDataKeys().run(batch, prompter);
 
@@ -350,7 +348,7 @@ class MasterKeyStepTest {
 	@Test
 	void runStopsInBatchModeWhenTheFileSaysGenerateAndTheVariableIsSet() {
 		environment.put("OC_MASTER_KEY", randomKey());
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "generate"));
+		SetupContext batch = batch(Map.of("master-key", "generate"));
 
 		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> step().run(batch, prompter))
 				.withMessageStartingWith("Bad value: master-key in " + FILE + ": ")
@@ -381,8 +379,8 @@ class MasterKeyStepTest {
 		assertThat(console.output()).doesNotContain(QUESTION)
 				.containsSubsequence("OC_MASTER_KEY is set", "environment of the service");
 		assertThat(fromVariables.filePlan().isEmpty()).isTrue();
-		assertThat(fromVariables.masterKeyFile()).isEmpty();
-		assertThat(fromVariables.masterKeySource()).isPresent();
+		assertThat(masterKeyFile(fromVariables)).isEmpty();
+		assertThat(masterKeySource(fromVariables)).isPresent();
 	}
 
 	@Test
@@ -396,8 +394,8 @@ class MasterKeyStepTest {
 		assertThat(console.output()).doesNotContain(QUESTION)
 				.contains(good + "   (from the environment: OPENCELIUM_MASTERKEYFILE)");
 		// The variable stays the only source: application.yml names no key file.
-		assertThat(fromVariables.masterKeyFile()).isEmpty();
-		assertThat(fromVariables.masterKeySource()).hasValueSatisfying(source -> assertThat(source)
+		assertThat(masterKeyFile(fromVariables)).isEmpty();
+		assertThat(masterKeySource(fromVariables)).hasValueSatisfying(source -> assertThat(source)
 				.contains(good.toString()));
 		assertThat(fromVariables.filePlan().isEmpty()).isTrue();
 	}
@@ -411,7 +409,7 @@ class MasterKeyStepTest {
 
 		// The variable gives the master key, so the absent key of the setup file is no missing value.
 		assertThat(batch.filePlan().isEmpty()).isTrue();
-		assertThat(batch.masterKeySource()).hasValueSatisfying(source -> assertThat(source).contains("OC_MASTER_KEY"));
+		assertThat(masterKeySource(batch)).hasValueSatisfying(source -> assertThat(source).contains("OC_MASTER_KEY"));
 		assertThat(console.output()).doesNotContain(QUESTION).doesNotContain("Missing value");
 	}
 
@@ -421,8 +419,8 @@ class MasterKeyStepTest {
 		var guard = new MasterKeyGuard(connection -> Optional.empty(),
 				(connection, masterKey) -> connection.databaseName().equals("oc_variable")
 						? StoredDataKeys.NO_MASTER_KEY : StoredDataKeys.NONE);
-		var fromVariables = new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false,
-				new EnvironmentSnapshot(Map.of("SPRING_MONGODB_URI", "mongodb://db.example/oc_variable"))));
+		var fromVariables = new SetupContext(ValueSources.environment(Map.of("SPRING_MONGODB_URI",
+				"mongodb://db.example/oc_variable")));
 		fromVariables.setDataDir(dataDir);
 		fromVariables.setMongoConnection(StaticMongoConnectionResolver.parseUri("mongodb://db.example/oc_variable"),
 				List.of("SPRING_MONGODB_URI"));
@@ -511,7 +509,7 @@ class MasterKeyStepTest {
 		step().run(context, prompter);
 
 		assertThat(console.output()).contains(missing + " does not exist");
-		assertThat(context.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(context)).contains(good);
 	}
 
 	@Test
@@ -525,7 +523,7 @@ class MasterKeyStepTest {
 		step().run(context, prompter);
 
 		assertThat(console.output()).contains("decodes to 16 bytes, expected 32").doesNotContain(shortText);
-		assertThat(context.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(context)).contains(good);
 	}
 
 	@Test
@@ -538,20 +536,20 @@ class MasterKeyStepTest {
 		stepWithOneOtherKeyFile().run(context, prompter);
 
 		assertThat(console.output()).contains("The master key in " + other + " cannot decrypt the data keys");
-		assertThat(context.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(context)).contains(good);
 	}
 
 	@Test
 	void runStopsInBatchModeWhenTheKeyFileCannotDecryptTheDataKeys() throws Exception {
 		storeDataDirKey();
 		Path other = storeKeyFile(tmp.resolve("keys/other.key"));
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "file:" + other));
+		SetupContext batch = batch(Map.of("master-key", "file:" + other));
 
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> stepWithOneOtherKeyFile().run(batch, prompter))
 				.withMessageStartingWith("Bad value: master-key in " + FILE + ": ")
 				.withMessageContaining("The master key in " + other + " cannot decrypt the data keys");
-		assertThat(batch.masterKeyFile()).isEmpty();
+		assertThat(masterKeyFile(batch)).isEmpty();
 	}
 
 	@Test
@@ -561,7 +559,7 @@ class MasterKeyStepTest {
 
 		step().run(context, prompter);
 
-		assertThat(context.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(context)).contains(good);
 		assertThat(context.filePlan().isEmpty()).isTrue();
 	}
 
@@ -573,7 +571,7 @@ class MasterKeyStepTest {
 
 		step().run(context, prompter);
 
-		assertThat(context.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(context)).contains(good);
 	}
 
 	@Test
@@ -583,17 +581,17 @@ class MasterKeyStepTest {
 
 		step().run(context, prompter);
 
-		assertThat(context.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(context)).contains(good);
 	}
 
 	@Test
 	void runTakesTheKeyFileFromTheSetupFile() throws Exception {
 		Path good = storeKeyFile(tmp.resolve("keys/master.key"));
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "file:" + good));
+		SetupContext batch = batch(Map.of("master-key", "file:" + good));
 
 		step().run(batch, prompter);
 
-		assertThat(batch.masterKeyFile()).contains(good);
+		assertThat(masterKeyFile(batch)).contains(good);
 		assertThat(batch.filePlan().isEmpty()).isTrue();
 		assertThat(console.output()).contains("from " + FILE);
 	}
@@ -602,7 +600,7 @@ class MasterKeyStepTest {
 	void runStopsInBatchModeWhenTheFileNamesAKeyFileAndTheVariableIsSet() throws Exception {
 		Path good = storeKeyFile(tmp.resolve("keys/master.key"));
 		environment.put("OC_MASTER_KEY", randomKey());
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "file:" + good));
+		SetupContext batch = batch(Map.of("master-key", "file:" + good));
 
 		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> step().run(batch, prompter))
 				.withMessageStartingWith("Bad value: master-key in " + FILE + ": ")
@@ -615,13 +613,13 @@ class MasterKeyStepTest {
 		Path good = storeKeyFile(tmp.resolve("keys/master.key"));
 		environment.put("OPENCELIUM_MASTERKEYFILE", good.toString());
 		// 1 file in 2 texts: the setup compares the absolute paths.
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "file:" + Path.of("").toAbsolutePath()
+		SetupContext batch = batch(Map.of("master-key", "file:" + Path.of("").toAbsolutePath()
 				.relativize(good)));
 
 		step().run(batch, prompter);
 
-		assertThat(batch.masterKeyFile()).isEmpty();
-		assertThat(batch.masterKeySource()).hasValueSatisfying(source -> assertThat(source).contains(good.toString()));
+		assertThat(masterKeyFile(batch)).isEmpty();
+		assertThat(masterKeySource(batch)).hasValueSatisfying(source -> assertThat(source).contains(good.toString()));
 		assertThat(batch.filePlan().isEmpty()).isTrue();
 	}
 
@@ -630,7 +628,7 @@ class MasterKeyStepTest {
 		Path good = storeKeyFile(tmp.resolve("keys/master.key"));
 		Path other = storeKeyFile(tmp.resolve("keys/other.key"));
 		environment.put("OPENCELIUM_MASTERKEYFILE", good.toString());
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "file:" + other));
+		SetupContext batch = batch(Map.of("master-key", "file:" + other));
 
 		SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> step().run(batch, prompter)).actual();
@@ -645,19 +643,19 @@ class MasterKeyStepTest {
 	@Test
 	void runAcceptsTheSetupFileWhenItSaysEnvAndTheVariableIsSet() {
 		environment.put("OC_MASTER_KEY", randomKey());
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "env"));
+		SetupContext batch = batch(Map.of("master-key", "env"));
 
 		step().run(batch, prompter);
 
 		assertThat(batch.filePlan().isEmpty()).isTrue();
-		assertThat(batch.masterKeyFile()).isEmpty();
-		assertThat(batch.masterKeySource()).hasValueSatisfying(source -> assertThat(source).contains("OC_MASTER_KEY"));
+		assertThat(masterKeyFile(batch)).isEmpty();
+		assertThat(masterKeySource(batch)).hasValueSatisfying(source -> assertThat(source).contains("OC_MASTER_KEY"));
 		assertThat(console.output()).doesNotContain(QUESTION);
 	}
 
 	@Test
 	void runStopsWhenTheSetupFileSaysEnvAndTheVariableIsMissing() {
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "env"));
+		SetupContext batch = batch(Map.of("master-key", "env"));
 
 		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> step().run(batch, prompter))
 				.withMessageStartingWith("Bad value: master-key in " + FILE + ": ")
@@ -668,7 +666,7 @@ class MasterKeyStepTest {
 	void runStopsWithoutQuotingTheValueWhenTheSetupFileWordIsUnknown() {
 		String key = randomKey();
 		// The master key itself under the key, by mistake.
-		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, key));
+		SetupContext batch = batch(Map.of("master-key", key));
 
 		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> step().run(batch, prompter))
 				.withMessageStartingWith("Bad value: master-key in " + FILE + ": ")
@@ -686,9 +684,9 @@ class MasterKeyStepTest {
 	}
 
 	@Test
-	void questionsGiveTheTemplateThePurposeAndTheWords() {
-		assertThat(step().questions()).singleElement().satisfies(question -> {
-			assertThat(question.key()).isEqualTo(ValueKey.MASTER_KEY);
+	void valuesGiveTheTemplateThePurposeAndTheWords() {
+		assertThat(step().values()).singleElement().satisfies(question -> {
+			assertThat(question.key()).isEqualTo("master-key");
 			assertThat(question.defaultValue()).isEqualTo("generate");
 			assertThat(question.help()).contains("encrypts the credentials", "generate", "env", "file:<path>");
 		});
@@ -720,9 +718,8 @@ class MasterKeyStepTest {
 	}
 
 	/** Batch mode with a setup file of these values, and the variables of {@link #environment}. */
-	private SetupContext batch(Map<ValueKey, String> values) {
-		var batch = new SetupContext(new ValueSource(new SetupValues(values), Optional.of(FILE), true,
-				new EnvironmentSnapshot(environment)));
+	private SetupContext batch(Map<String, String> values) {
+		var batch = new SetupContext(ValueSources.file(FILE, values, true, environment));
 		batch.setDataDir(dataDir);
 		batch.setMongoUri(MONGO_URI);
 		return batch;
@@ -730,11 +727,24 @@ class MasterKeyStepTest {
 
 	/** A terminal, no setup file, and the variables of {@link #environment}. */
 	private SetupContext withVariables() {
-		var fromVariables = new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false,
-				new EnvironmentSnapshot(environment)));
+		var fromVariables = new SetupContext(ValueSources.environment(environment));
 		fromVariables.setDataDir(dataDir);
 		fromVariables.setMongoUri(MONGO_URI);
 		return fromVariables;
+	}
+
+	/** The key file that application.yml names. */
+	private static Optional<Path> masterKeyFile(SetupContext context) {
+		return masterKey(context).flatMap(Answer::text).map(Path::of);
+	}
+
+	/** The source of the master key in the summary. */
+	private static Optional<String> masterKeySource(SetupContext context) {
+		return masterKey(context).map(Answer::row);
+	}
+
+	private static Optional<Answer> masterKey(SetupContext context) {
+		return context.answers().stream().filter(answer -> answer.label().equals("Master key")).findFirst();
 	}
 
 	private String storeDataDirKey() throws Exception {

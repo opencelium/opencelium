@@ -10,11 +10,13 @@ import java.nio.channels.ServerSocketChannel;
 import java.util.List;
 import java.util.Optional;
 
-import io.opencelium.core.setup.values.Question;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.prompt.Prompter;
+import io.opencelium.core.config.BootstrapProperties;
+import io.opencelium.startup.setup.prompt.Prompter;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.values.SetupProperty;
+import io.opencelium.startup.setup.values.SetupValue;
 
-public final class PortStep implements SetupStep {
+public final class PortStep implements SetupStep<SetupContext> {
 
 	/** The same default as {@code server.port} in the application's own configuration file. */
 	static final int DEFAULT_PORT = 9090;
@@ -41,18 +43,18 @@ public final class PortStep implements SetupStep {
 	}
 
 	@Override
-	public List<Question> questions() {
-		return List.of(question());
+	public List<SetupValue<?>> values() {
+		return List.of(port());
 	}
 
-	private Question question() {
-		return new Question(ValueKey.PORT, "Web port", HELP, String.valueOf(defaultPort));
+	private SetupValue<Integer> port() {
+		return SetupValue.of("port", "Web port", HELP, String.valueOf(defaultPort), PortStep::check, Integer::valueOf)
+				.property(SetupProperty.number(BootstrapProperties.SERVER_PORT));
 	}
 
 	@Override
 	public void run(SetupContext context, Prompter prompter) {
-		String value = context.values().text(question(), PortStep::check, Integer::valueOf, prompter);
-		context.setPort(Integer.parseInt(value));
+		context.setPort(context.ask(port(), prompter));
 	}
 
 	static Optional<String> check(String value) {

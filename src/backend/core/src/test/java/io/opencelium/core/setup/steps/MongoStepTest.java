@@ -13,16 +13,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
-import io.opencelium.core.setup.exit.SetupCancelledException;
-import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.mongo.MongoDetector;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.exit.SetupCancelledException;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -71,7 +69,7 @@ class MongoStepTest {
 
 	private final ConsolePrompter prompter = new ConsolePrompter(console);
 
-	private final SetupContext context = new SetupContext();
+	private final SetupContext context = new SetupContext(ValueSources.typed());
 
 	@Test
 	void runOffersTheLocalServerFirstWhenAServerListens() throws IOException {
@@ -385,8 +383,8 @@ class MongoStepTest {
 
 	@Test
 	void runKeepsTheWholeUriWhenTheFileGivesItInBatchMode() {
-		SetupContext batch = batch(Map.of(ValueKey.MONGO, "uri",
-				ValueKey.MONGO_URI, "mongodb://oc:s3cret@db.example/opencelium"));
+		SetupContext batch = batch(Map.of("mongo", "uri",
+				"mongo-uri", "mongodb://oc:s3cret@db.example/opencelium"));
 
 		step(noLocalServer, ANSWERS).run(batch, prompter);
 
@@ -401,8 +399,8 @@ class MongoStepTest {
 
 	@Test
 	void runStopsNamingTheKeyWhenTheServerOfTheFileDoesNotAnswer() {
-		SetupContext batch = batch(Map.of(ValueKey.MONGO, "uri",
-				ValueKey.MONGO_URI, "mongodb://oc:s3cret@bad.example/opencelium"));
+		SetupContext batch = batch(Map.of("mongo", "uri",
+				"mongo-uri", "mongodb://oc:s3cret@bad.example/opencelium"));
 
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> step(noLocalServer, refusedBy("bad.example")).run(batch, prompter))
@@ -413,7 +411,7 @@ class MongoStepTest {
 
 	@Test
 	void runStopsNamingTheKeyWhenTheFileNamesAnUnknownServer() {
-		SetupContext batch = batch(Map.of(ValueKey.MONGO, "postgres"));
+		SetupContext batch = batch(Map.of("mongo", "postgres"));
 
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> step(noLocalServer, ANSWERS).run(batch, prompter))
@@ -423,7 +421,7 @@ class MongoStepTest {
 	@Test
 	void runMasksTheDatabasePasswordWhenTheFileGivesAUriAsTheServer() {
 		// The URI under the wrong setup file key.
-		SetupContext batch = batch(Map.of(ValueKey.MONGO, "mongodb://oc:s3cret@db.example/opencelium"));
+		SetupContext batch = batch(Map.of("mongo", "mongodb://oc:s3cret@db.example/opencelium"));
 
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> step(noLocalServer, ANSWERS).run(batch, prompter))
@@ -434,7 +432,7 @@ class MongoStepTest {
 
 	@Test
 	void runStopsNamingTheKeyWhenTheFileSaysDocker() {
-		SetupContext batch = batch(Map.of(ValueKey.MONGO, "docker"));
+		SetupContext batch = batch(Map.of("mongo", "docker"));
 
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> step(noLocalServer, ANSWERS).run(batch, prompter))
@@ -444,18 +442,18 @@ class MongoStepTest {
 	}
 
 	@Test
-	void questionsGiveTheTemplateTheServerAndTheUriWithTheDefaultsOfThisHost() throws IOException {
+	void valuesGiveTheTemplateTheServerAndTheUriWithTheDefaultsOfThisHost() throws IOException {
 		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
 			int port = server.getLocalPort();
 
-			assertThat(step(new MongoDetector("localhost", port), ANSWERS).questions())
-					.extracting(question -> question.key().word(), question -> question.defaultValue())
+			assertThat(step(new MongoDetector("localhost", port), ANSWERS).values())
+					.extracting(question -> question.key(), question -> question.defaultValue())
 					.containsExactly(tuple("mongo", "local"),
 							tuple("mongo-uri", "mongodb://localhost:" + port
 									+ "/opencelium"));
 		}
-		assertThat(step(noLocalServer, ANSWERS).questions().getFirst().defaultValue()).isEqualTo("uri");
-		assertThat(step(noLocalServer, ANSWERS).questions().getFirst().help()).contains("local", "uri")
+		assertThat(step(noLocalServer, ANSWERS).values().getFirst().defaultValue()).isEqualTo("uri");
+		assertThat(step(noLocalServer, ANSWERS).values().getFirst().help()).contains("local", "uri")
 				.doesNotContainIgnoringCase("docker");
 	}
 
@@ -470,7 +468,7 @@ class MongoStepTest {
 	 */
 	private String uriOfTheValuesWithDatabasePassword(String databasePassword) {
 		ScriptedConsoleIo typed = new ScriptedConsoleIo().type("2", "", "", "", "oc", databasePassword, "");
-		SetupContext run = new SetupContext();
+		SetupContext run = new SetupContext(ValueSources.typed());
 
 		step(noLocalServer, ANSWERS).run(run, new ConsolePrompter(typed));
 
@@ -479,8 +477,8 @@ class MongoStepTest {
 		return run.mongoUri().orElseThrow();
 	}
 
-	private static SetupContext batch(Map<ValueKey, String> values) {
-		return new SetupContext(new ValueSource(new SetupValues(values), Optional.of(FILE), true));
+	private static SetupContext batch(Map<String, String> values) {
+		return new SetupContext(ValueSources.file(FILE, values, true));
 	}
 
 	/** A ping that answers for each server except the one on {@code host}. */

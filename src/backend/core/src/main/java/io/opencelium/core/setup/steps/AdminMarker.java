@@ -16,8 +16,8 @@ import com.mongodb.client.model.ReplaceOptions;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
-import io.opencelium.core.setup.files.PlannedAction;
-import io.opencelium.core.setup.files.SetupActionException;
+import io.opencelium.startup.setup.files.PlannedAction;
+import io.opencelium.startup.setup.files.SetupActionException;
 
 public final class AdminMarker implements PlannedAction {
 

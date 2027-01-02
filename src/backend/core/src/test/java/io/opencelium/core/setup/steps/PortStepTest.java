@@ -8,16 +8,12 @@ import java.net.StandardProtocolFamily;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,7 +28,7 @@ class PortStepTest {
 
 	private final ScriptedConsoleIo console = new ScriptedConsoleIo();
 
-	private final SetupContext context = new SetupContext();
+	private final SetupContext context = new SetupContext(ValueSources.typed());
 
 	@Test
 	void runStoresDefaultWhenInputIsEmpty() throws IOException {
@@ -115,9 +111,8 @@ class PortStepTest {
 	void runAcceptsTheSetupFilePortWhenItGivesTheNumberOfTheVariable() throws IOException {
 		int free = freePort();
 		// 2 texts of 1 port: the step compares the numbers.
-		var fromBoth = new SetupContext(new ValueSource(new SetupValues(Map.of(ValueKey.PORT, "0" + free)),
-				Optional.of(Path.of("setup-values.yml")), true,
-				new EnvironmentSnapshot(Map.of("SERVER_PORT", String.valueOf(free)))));
+		var fromBoth = new SetupContext(ValueSources.file(Path.of("setup-values.yml"), Map.of("port", "0" + free), true,
+				Map.of("SERVER_PORT", String.valueOf(free))));
 
 		new PortStep(freePort()).run(fromBoth, prompter());
 

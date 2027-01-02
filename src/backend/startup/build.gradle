@@ -1,11 +1,15 @@
 plugins {
 	id 'java-library'
+	// The scripted console and the other fakes of the setup, which the tests of core use too.
+	id 'java-test-fixtures'
 }
 
 dependencies {
 	implementation project(':common')
 
 	implementation 'org.springframework.boot:spring-boot'
+	// The setup file and application.yml of the setup wizard.
+	implementation 'org.yaml:snakeyaml'
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	testImplementation 'org.assertj:assertj-core'

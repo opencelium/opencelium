@@ -14,17 +14,15 @@ import com.mongodb.ConnectionString;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
-import io.opencelium.core.setup.files.ConfigLocations;
-import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.mongo.MongoDetector;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.files.ConfigLocations;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.setup.steps.SummaryStep;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -175,7 +173,8 @@ class MongoStepEnvironmentTest {
 		console.type("y");
 
 		step(ANSWERS).run(context, prompter);
-		new SummaryStep(new ConfigLocations(tmp, tmp.resolve("etc/opencelium"))).run(context, prompter);
+		new SummaryStep<>(ValueSources.NAMES, new ConfigLocations(tmp, tmp.resolve("etc/opencelium"))).run(context,
+				prompter);
 
 		// The step line, the ping lines and the summary show the database username, never the database password.
 		assertThat(console.output()).contains("oc:****@db.example").doesNotContain("s3cret");
@@ -261,7 +260,7 @@ class MongoStepEnvironmentTest {
 	@Test
 	void runAcceptsTheSetupFileUriWhenItGivesTheSameConnection() {
 		// 1 connection in 2 forms: host-style variables, and a URI with the default port.
-		SetupContext context = batch(Map.of(ValueKey.MONGO, "uri", ValueKey.MONGO_URI,
+		SetupContext context = batch(Map.of("mongo", "uri", "mongo-uri",
 				"mongodb://db.example:27017/oc_same"), Map.of("SPRING_MONGODB_HOST", "db.example",
 						"SPRING_MONGODB_DATABASE", "oc_same"));
 
@@ -274,7 +273,7 @@ class MongoStepEnvironmentTest {
 
 	@Test
 	void runStopsWhenTheSetupFileUriGivesAnotherConnection() {
-		SetupContext context = batch(Map.of(ValueKey.MONGO, "uri", ValueKey.MONGO_URI,
+		SetupContext context = batch(Map.of("mongo", "uri", "mongo-uri",
 				"mongodb://oc:s3cret@db.example/oc_file"), Map.of("SPRING_MONGODB_URI",
 						"mongodb://oc:s3cret@db.example/oc_variable"));
 
@@ -290,7 +289,7 @@ class MongoStepEnvironmentTest {
 
 	@Test
 	void runStopsWhenTheSetupFileSaysLocalAndTheVariableGivesAnotherServer() {
-		SetupContext context = batch(Map.of(ValueKey.MONGO, "local"), Map.of("SPRING_MONGODB_URI",
+		SetupContext context = batch(Map.of("mongo", "local"), Map.of("SPRING_MONGODB_URI",
 				"mongodb://db.example/opencelium"));
 
 		SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class)
@@ -307,14 +306,12 @@ class MongoStepEnvironmentTest {
 
 	/** A terminal, no setup file, and these environment variables. */
 	private static SetupContext withVariables(Map<String, String> variables) {
-		return new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false,
-				new EnvironmentSnapshot(variables)));
+		return new SetupContext(ValueSources.environment(variables));
 	}
 
 	/** Batch mode with a setup file of these values, and these environment variables. */
-	private static SetupContext batch(Map<ValueKey, String> values, Map<String, String> variables) {
-		return new SetupContext(new ValueSource(new SetupValues(values), Optional.of(FILE), true,
-				new EnvironmentSnapshot(variables)));
+	private static SetupContext batch(Map<String, String> values, Map<String, String> variables) {
+		return new SetupContext(ValueSources.file(FILE, values, true, variables));
 	}
 
 }

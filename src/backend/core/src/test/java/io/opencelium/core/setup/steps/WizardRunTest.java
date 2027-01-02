@@ -34,20 +34,20 @@ import org.junit.jupiter.api.io.TempDir;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.secrets.keys.RootKeyGenerator;
 import io.opencelium.core.secrets.keys.StoredDataKeys;
-import io.opencelium.core.setup.SetupLauncher;
-import io.opencelium.core.setup.files.ConfigLocations;
+import io.opencelium.core.setup.CoreSetup;
 import io.opencelium.core.setup.mongo.MongoDetector;
-import io.opencelium.core.setup.prompt.ConsoleIo;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.SetupLauncher;
+import io.opencelium.startup.setup.files.ConfigLocations;
+import io.opencelium.startup.setup.prompt.ConsoleIo;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.steps.SummaryStep;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/// Whole runs of the setup, from the arguments of the command line to the files and the login box. Each run has 1
-/// expected file in the resources with the screen, both outputs, the arguments of the start and the files that exist
-/// after the run. A change of a text that a user sees changes an expected file.
-///
 /// The expected files have a name in `<>` for each text that is different on another machine or in another run. The
 /// right border of a box is left out, because it moves with the length of a path.
 @ExtendWith(LocalMongo.Cleanup.class)
@@ -275,13 +275,13 @@ class WizardRunTest {
 		var locations = new ConfigLocations(tmp, tmp.resolve("etc/opencelium"));
 		var standardError = new PrintWriter(err, true);
 		var guard = new MasterKeyGuard(connection -> Optional.empty(), (connection, key) -> StoredDataKeys.NONE);
-		List<SetupStep> steps = List.of(new DataDirStep(tmp.resolve("home/default"), tmp.resolve("home")),
+		List<SetupStep<SetupContext>> steps = List.of(new DataDirStep(tmp.resolve("home/default"), tmp.resolve("home")),
 				new PortStep(), new MongoStep(new MongoDetector("localhost", localMongoPort),
 						connection -> ping.apply(connection)),
 				new MasterKeyStep(guard, standardError::println, tmp.resolve("home")),
-				new AdminStep(connection -> adminExists), new SummaryStep(locations));
-		return new SetupLauncher(() -> true, environment, new Properties(), locations, steps, new Terminal(console),
-				new PrintWriter(out, true), standardError).launch(args, this::start);
+				new AdminStep(connection -> adminExists), new SummaryStep<>(ValueSources.NAMES, locations));
+		return new SetupLauncher<>(() -> true, environment, new Properties(), locations, new CoreSetup(steps),
+				new Terminal(console), new PrintWriter(out, true), standardError).launch(args, this::start);
 	}
 
 	/// The port listens from here on, as after a real start, so that the login box shows.
@@ -322,8 +322,8 @@ class WizardRunTest {
 		section(text, "Standard error", err.toString());
 		section(text, "Arguments of the start", String.join("\n", startArguments));
 		for (Path file : files()) {
-			String name = tmp.relativize(file) + " (" + PosixFilePermissions.toString(Files.getPosixFilePermissions(file))
-					+ ")";
+			String name = tmp.relativize(file) + " ("
+					+ PosixFilePermissions.toString(Files.getPosixFilePermissions(file)) + ")";
 			section(text, name, file.toString().endsWith(".key") ? "<a master key>" : Files.readString(file));
 		}
 

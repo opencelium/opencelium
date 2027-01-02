@@ -9,12 +9,14 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 import io.opencelium.common.text.TerminalText;
-import io.opencelium.core.setup.values.Question;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.prompt.Prompter;
+import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.startup.DataDirDefaults;
+import io.opencelium.startup.setup.prompt.Prompter;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.values.SetupProperty;
+import io.opencelium.startup.setup.values.SetupValue;
 
-public final class DataDirStep implements SetupStep {
+public final class DataDirStep implements SetupStep<SetupContext> {
 
 	private static final String HELP = """
 			Where OpenCelium keeps its local state, for example the master key.
@@ -42,18 +44,18 @@ public final class DataDirStep implements SetupStep {
 	}
 
 	@Override
-	public List<Question> questions() {
-		return List.of(question());
+	public List<SetupValue<?>> values() {
+		return List.of(dataDir());
 	}
 
-	private Question question() {
-		return new Question(ValueKey.DATA_DIR, "Data directory", HELP, abbreviated(defaultDir));
+	private SetupValue<Path> dataDir() {
+		return SetupValue.of("data-dir", "Data directory", HELP, abbreviated(defaultDir), this::check,
+				text -> absolute(expanded(text))).property(SetupProperty.path(OpenCeliumProperties.DATA_DIR));
 	}
 
 	@Override
 	public void run(SetupContext context, Prompter prompter) {
-		String value = context.values().text(question(), this::check, text -> absolute(expanded(text)), prompter);
-		context.setDataDir(absolute(expanded(value)));
+		context.setDataDir(context.ask(dataDir(), prompter));
 	}
 
 	Optional<String> check(String value) {

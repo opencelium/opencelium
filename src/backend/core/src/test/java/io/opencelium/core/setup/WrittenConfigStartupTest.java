@@ -26,17 +26,20 @@ import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
-import io.opencelium.core.setup.files.ConfigLocations;
 import io.opencelium.core.setup.steps.DataDirStep;
 import io.opencelium.core.setup.steps.MasterKeyGuard;
 import io.opencelium.core.setup.steps.MasterKeyStep;
 import io.opencelium.core.setup.steps.MongoStep;
 import io.opencelium.core.setup.steps.PortStep;
-import io.opencelium.core.setup.steps.SetupStep;
-import io.opencelium.core.setup.steps.SummaryStep;
+import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.SetupLauncher;
+import io.opencelium.startup.setup.files.ConfigLocations;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.steps.SummaryStep;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -91,22 +94,23 @@ class WrittenConfigStartupTest {
 		assertThat(output).doesNotContain("A new master key was generated");
 	}
 
-	private SetupLauncher launcher() {
+	private SetupLauncher<SetupContext> launcher() {
 		var locations = new ConfigLocations(workingDir, workingDir.resolve("etc/opencelium"));
-		return new SetupLauncher(() -> true, Map.of(), new Properties(), locations, steps(locations),
-				console, new PrintWriter(new StringWriter(), true), new PrintWriter(new StringWriter(), true));
+		return new SetupLauncher<>(() -> true, Map.of(), new Properties(), locations,
+				new CoreSetup(steps(locations)), console, new PrintWriter(new StringWriter(), true),
+				new PrintWriter(new StringWriter(), true));
 	}
 
 	/**
 	 * The standard steps, with a master key step that reads the database of this class; the launcher gives the
 	 * setup no variable.
 	 */
-	private List<SetupStep> steps(ConfigLocations locations) {
+	private List<SetupStep<SetupContext>> steps(ConfigLocations locations) {
 		var database = StaticMongoConnectionResolver.parseUri(LocalMongo.uriFor(WrittenConfigStartupTest.class));
 		var guard = new MasterKeyGuard(new MongoStartupPing()::check,
 				(connection, masterKey) -> WrappedDekProbe.check(database, masterKey));
 		return List.of(new DataDirStep(), new PortStep(), new MongoStep(), new MasterKeyStep(guard, line -> {
-		}, workingDir), new SummaryStep(locations));
+		}, workingDir), new SummaryStep<>(ValueSources.NAMES, locations));
 	}
 
 	/** Starts as the launcher would, plus the written directory as a location and the per-class database. */

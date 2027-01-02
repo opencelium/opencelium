@@ -11,27 +11,28 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
+import java.util.function.Function;
 
 import io.opencelium.common.text.TerminalText;
-import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.secrets.keys.RootKeyGenerator;
 import io.opencelium.core.secrets.keys.RootKeyResolver;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.files.PlannedAction;
-import io.opencelium.core.setup.files.SetupActionException;
-import io.opencelium.core.setup.prompt.Choice;
-import io.opencelium.core.setup.prompt.Prompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.Question;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.setup.values.ValueSource;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.files.PlannedAction;
+import io.opencelium.startup.setup.files.SetupActionException;
+import io.opencelium.startup.setup.prompt.Choice;
+import io.opencelium.startup.setup.prompt.Prompter;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.values.EnvironmentSnapshot;
+import io.opencelium.startup.setup.values.SetupValue;
+import io.opencelium.startup.setup.values.ValueSource;
 
-public final class MasterKeyStep implements SetupStep {
+public final class MasterKeyStep implements SetupStep<SetupContext> {
 
 	static final String QUESTION = "How do you give OpenCelium its master key?";
 
 	static final String BACKUP_QUESTION = "I have backed up the master key";
+
+	private static final String KEY = "master-key";
 
 	private static final String GENERATE = "generate";
 
@@ -94,12 +95,22 @@ public final class MasterKeyStep implements SetupStep {
 	}
 
 	@Override
-	public List<Question> questions() {
-		return List.of(question());
+	public List<SetupValue<?>> values() {
+		// The template needs no check, and the check of a run needs the answers of the earlier steps.
+		return List.of(masterKey(word -> Optional.empty()));
 	}
 
-	private static Question question() {
-		return new Question(ValueKey.MASTER_KEY, "Master key", String.join("\n", PURPOSE) + "\n" + WORDS, GENERATE);
+	@Override
+	public List<String> variables(EnvironmentSnapshot environment) {
+		List<String> variables = new ArrayList<>();
+		environment.value(SetupContext.MASTER_KEY_FILE).ifPresent(file -> variables.add(file.variable()));
+		environment.text(VARIABLE).ifPresent(key -> variables.add(VARIABLE));
+		return variables;
+	}
+
+	private static SetupValue<String> masterKey(Function<String, Optional<String>> check) {
+		return SetupValue.of(KEY, "Master key", String.join("\n", PURPOSE) + "\n" + WORDS, GENERATE, check,
+				Function.identity());
 	}
 
 	@Override
@@ -109,7 +120,7 @@ public final class MasterKeyStep implements SetupStep {
 		ValueSource values = context.values();
 		EnvironmentSnapshot environment = values.environment();
 		Optional<String> keyVariable = environment.text(VARIABLE);
-		Optional<EnvironmentSnapshot.Value> fileVariable = environment.value(OpenCeliumProperties.MASTER_KEY_FILE);
+		Optional<EnvironmentSnapshot.Value> fileVariable = environment.value(SetupContext.MASTER_KEY_FILE);
 		checkVariables(keyVariable, fileVariable, environment);
 		boolean dataKeys = guard.run(context.mongoConnection(), dataDir, environment);
 		Path dataDirKey = dataDir.resolve(RootKeyResolver.DATA_DIR_FILE_NAME);
@@ -123,9 +134,8 @@ public final class MasterKeyStep implements SetupStep {
 		fileVariable.ifPresent(variable -> agreeWithKeyFileVariable(values, variable));
 		boolean fromVariable = keyVariable.isPresent() || fileVariable.isPresent();
 		// A variable answers the question, so a setup file without the key is no missing value in batch mode.
-		Optional<String> word = fromVariable && values.fromFile(ValueKey.MASTER_KEY).isEmpty() ? Optional.empty()
-				: values.given(question(), value -> wordProblem(value, dataKeys, keep, keyVariable, context),
-						UnaryOperator.identity(), prompter);
+		Optional<String> word = fromVariable && values.fromFile(KEY).isEmpty() ? Optional.empty()
+				: values.given(masterKey(value -> wordProblem(value, dataKeys, keep, keyVariable, context)), prompter);
 		if (word.isPresent()) {
 			fromWord(word.get(), keep, dataDirKey, fileVariable, context, prompter);
 			return;
@@ -176,10 +186,10 @@ public final class MasterKeyStep implements SetupStep {
 	}
 
 	private void agreeWithKeyFileVariable(ValueSource values, EnvironmentSnapshot.Value variable) {
-		Optional<String> word = values.fromFile(ValueKey.MASTER_KEY)
+		Optional<String> word = values.fromFile(KEY)
 				.filter(text -> text.equals(GENERATE) || text.equals(ENV) || text.startsWith(FILE_PREFIX));
 		if (word.isPresent() && !sameKeyFile(word.get(), variable)) {
-			throw values.different(ValueKey.MASTER_KEY, List.of(variable.variable()));
+			throw values.different(KEY, List.of(variable.variable()));
 		}
 	}
 
@@ -227,7 +237,7 @@ public final class MasterKeyStep implements SetupStep {
 				case KEY_FILE -> {
 					String path = prompter.text("Key file", KEY_FILE_HELP, "",
 							answer -> keyFileProblem(answer, context));
-					keyFile(keyFilePath(path), context);
+					context.setMasterKeyFile(keyFilePath(path));
 					return;
 				}
 			}
@@ -251,7 +261,7 @@ public final class MasterKeyStep implements SetupStep {
 			keyFileVariable(fileVariable.get(), context, prompter);
 		}
 		else {
-			keyFile(keyFilePath(word.substring(FILE_PREFIX.length())), context);
+			context.setMasterKeyFile(keyFilePath(word.substring(FILE_PREFIX.length())));
 		}
 	}
 
@@ -305,11 +315,11 @@ public final class MasterKeyStep implements SetupStep {
 
 	private void generate(Path dataDirKey, SetupContext context, Prompter prompter) {
 		context.filePlan().add(new NewMasterKey(dataDirKey, context.values().batch(), prompter, standardError));
-		context.setMasterKey("a new master key in " + dataDirKey, Optional.empty());
+		context.setMasterKeyInDataDir("a new master key in " + dataDirKey);
 	}
 
 	private static void keep(Path dataDirKey, SetupContext context) {
-		context.setMasterKey("the master key in " + dataDirKey + " (kept)", Optional.empty());
+		context.setMasterKeyInDataDir("the master key in " + dataDirKey + " (kept)");
 	}
 
 	private static void variable(SetupContext context, Prompter prompter) {
@@ -324,10 +334,6 @@ public final class MasterKeyStep implements SetupStep {
 				"Set " + variable.variable() + " in the environment of the service too, with the same path.");
 		context.setMasterKeyFromVariable("the key file " + variable.text() + " from " + variable.variable(),
 				variable.variable());
-	}
-
-	private static void keyFile(Path file, SetupContext context) {
-		context.setMasterKey("the key file " + file, Optional.of(file));
 	}
 
 	private static Choice choice(Source source, Path dataDirKey) {

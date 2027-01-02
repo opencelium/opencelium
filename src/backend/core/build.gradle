@@ -65,5 +65,7 @@ dependencies {
 	testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
 	// The test proxy of the connector tests, the same fake as in the tests of the request client.
 	testImplementation(testFixtures(project(':execution')))
+	// The scripted console and the other fakes of the shared part of the setup wizard.
+	testImplementation(testFixtures(project(':startup')))
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

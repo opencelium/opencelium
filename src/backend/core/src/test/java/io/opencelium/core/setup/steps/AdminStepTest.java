@@ -1,12 +1,9 @@
 package io.opencelium.core.setup.steps;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
 
@@ -23,17 +20,15 @@ import com.mongodb.client.MongoClients;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.Wizard;
-import io.opencelium.core.setup.files.PlannedAction;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.SetupFile;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueSource;
+import io.opencelium.core.setup.CoreSetup;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.core.testsupport.fake.NamedStep;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.Wizard;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.files.PlannedAction;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.testsupport.fake.NamedStep;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -54,7 +49,7 @@ class AdminStepTest {
 
 	private final ConsolePrompter prompter = new ConsolePrompter(console);
 
-	private final SetupContext context = new SetupContext();
+	private final SetupContext context = new SetupContext(ValueSources.typed());
 
 	private final List<MongoConnection> asked = new ArrayList<>();
 
@@ -64,8 +59,7 @@ class AdminStepTest {
 	@Test
 	void applicableIsFalseWhenTheDatabaseOfTheEnvironmentHoldsAnAdmin() {
 		String uri = "mongodb://db.example/oc_variable";
-		var fromVariables = new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false,
-				new EnvironmentSnapshot(Map.of("SPRING_MONGODB_URI", uri))));
+		var fromVariables = new SetupContext(ValueSources.environment(Map.of("SPRING_MONGODB_URI", uri)));
 		fromVariables.setMongoConnection(StaticMongoConnectionResolver.parseUri(uri), List.of("SPRING_MONGODB_URI"));
 
 		// Only the database of the variable holds an admin: the start uses that database, so no second admin.
@@ -113,14 +107,15 @@ class AdminStepTest {
 
 	@Test
 	void runSkipsWhenAdminExists() {
-		var mongo = new NamedStep("MongoDB", (setup, prompts) -> setup.setMongoUri(URI));
+		var mongo = new NamedStep<SetupContext>("MongoDB", (setup, prompts) -> setup.setMongoUri(URI));
 		var admin = new AdminStep(connection -> {
 			asked.add(connection);
 			return true;
 		});
 
-		OptionalInt exitCode = new Wizard(prompter, ValueSource.PROMPTED, List.of(mongo, admin), environment -> {
-		}, Optional.empty()).run("requested with setup");
+		OptionalInt exitCode = new Wizard<>(new CoreSetup(List.of(mongo, admin)), prompter, ValueSources.typed(),
+				environment -> {
+				}).run("requested with setup");
 
 		// Nothing planned: no file, no marker, no start.
 		assertThat(exitCode).hasValue(0);
@@ -143,9 +138,9 @@ class AdminStepTest {
 	}
 
 	@Test
-	void runTakesTheUsernameFromTheSetupFile() throws IOException {
-		Path file = Files.writeString(tmp.resolve("setup-values.yml"), "admin-username: root\n");
-		var fromFile = new SetupContext(new ValueSource(SetupFile.load(file), Optional.of(file), true));
+	void runTakesTheUsernameFromTheSetupFile() {
+		Path file = Path.of("setup-values.yml");
+		var fromFile = new SetupContext(ValueSources.file(file, Map.of("admin-username", "root"), true));
 		fromFile.setMongoUri(URI);
 
 		new AdminStep(connection -> false).run(fromFile, prompter);
@@ -157,7 +152,7 @@ class AdminStepTest {
 	@Test
 	void runStopsNamingTheKeyWhenBatchAndTheUsernameIsAbsent() {
 		Path file = Path.of("setup-values.yml");
-		var batch = new SetupContext(new ValueSource(SetupValues.NONE, Optional.of(file), true));
+		var batch = new SetupContext(ValueSources.file(file, Map.of(), true));
 		batch.setMongoUri(URI);
 
 		SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class)
@@ -169,9 +164,9 @@ class AdminStepTest {
 	}
 
 	@Test
-	void questionsGiveTheTemplateTheUsernameAndItsDefault() {
-		assertThat(new AdminStep(connection -> false).questions()).singleElement().satisfies(question -> {
-			assertThat(question.key().word()).isEqualTo("admin-username");
+	void valuesGiveTheTemplateTheUsernameAndItsDefault() {
+		assertThat(new AdminStep(connection -> false).values()).singleElement().satisfies(question -> {
+			assertThat(question.key()).isEqualTo("admin-username");
 			assertThat(question.defaultValue()).isEqualTo("admin");
 			assertThat(question.help()).contains("1234", "/login");
 		});

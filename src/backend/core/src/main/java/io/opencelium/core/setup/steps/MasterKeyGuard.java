@@ -9,7 +9,6 @@ import java.util.function.Function;
 import com.mongodb.MongoException;
 
 import io.opencelium.core.config.DeploymentMode;
-import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.secrets.keys.KeyStartupException;
@@ -18,9 +17,9 @@ import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.secrets.keys.RootKeySource;
 import io.opencelium.core.secrets.keys.StoredDataKeys;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.values.EnvironmentSnapshot;
 
 public final class MasterKeyGuard {
 
@@ -109,14 +108,14 @@ public final class MasterKeyGuard {
 	private static String place(Optional<RootKeySource> found, Path dataDirKey, EnvironmentSnapshot environment) {
 		return switch (found.orElseThrow()) {
 			case ENV -> "the variable " + RootKeyResolver.ENV_VARIABLE;
-			case FILE -> environment.value(OpenCeliumProperties.MASTER_KEY_FILE)
+			case FILE -> environment.value(SetupContext.MASTER_KEY_FILE)
 					.map(file -> file.text() + " (from " + file.variable() + ")").orElseThrow();
 			case DATA_DIR, GENERATED -> dataDirKey.toString();
 		};
 	}
 
 	private static RootKeyResolver masterKey(Path dataDir, EnvironmentSnapshot environment) {
-		Optional<Path> keyFile = environment.value(OpenCeliumProperties.MASTER_KEY_FILE)
+		Optional<Path> keyFile = environment.value(SetupContext.MASTER_KEY_FILE)
 				.map(value -> Path.of(value.text()));
 		return new RootKeyResolver(DeploymentMode.SELF_HOST, name -> environment.text(name).orElse(null), keyFile,
 				dataDir, new RootKeyGenerator());
