@@ -12,6 +12,11 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 
 /// The RabbitMQ server of the tests: `OC_TEST_RABBITMQ_URI`, default `amqp://guest:guest@localhost:5672`, and its management
 /// API: `OC_TEST_RABBITMQ_MANAGEMENT_URI`, default `http://localhost:15672`, with the same login. Each test class makes its
@@ -31,6 +36,8 @@ public final class LocalRabbitMq implements AutoCloseable {
 
 	private static final String EACH_PERMISSION = """
 			{"configure": ".*", "write": ".*", "read": ".*"}""";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private static final int LONGEST_CONNECT_MILLIS = 5_000;
 
@@ -79,6 +86,34 @@ public final class LocalRabbitMq implements AutoCloseable {
 		return user;
 	}
 
+	public boolean hasExchange(String exchange) {
+		return isSuccess(answerTo("GET", "/exchanges/" + virtualHost + "/" + exchange, ""));
+	}
+
+	/// Gives the name of a new queue, which gets a copy of each later message of the exchange. Nobody sends a message with the
+	/// routing key of this queue, so only an exchange of the type fanout fills it.
+	public String newQueueOn(String exchange) {
+		String queue = nameFor("queue");
+		send("PUT", "/queues/" + virtualHost + "/" + queue, "{\"durable\": true}");
+		send("POST", "/bindings/" + virtualHost + "/e/" + exchange + "/q/" + queue, "{\"routing_key\": \"" + queue + "\"}");
+		return queue;
+	}
+
+	/// Takes the messages out of the queue, the oldest one first.
+	public List<byte[]> takeMessages(String queue) {
+		String answer = send("POST", "/queues/" + virtualHost + "/" + queue + "/get",
+				"{\"count\": 1000, \"ackmode\": \"ack_requeue_false\", \"encoding\": \"base64\"}");
+		try {
+			JsonNode messages = JSON.readTree(answer.substring(answer.indexOf("\r\n\r\n")));
+			return StreamSupport.stream(messages.spliterator(), false)
+				.map(message -> Base64.getDecoder().decode(message.required("payload").textValue()))
+				.toList();
+		}
+		catch (JsonProcessingException ex) {
+			throw new IllegalStateException("The management API at " + management + " gave no messages.", ex);
+		}
+	}
+
 	@Override
 	public void close() {
 		users.forEach(user -> send("DELETE", "/users/" + user.name(), ""));
@@ -117,29 +152,37 @@ public final class LocalRabbitMq implements AutoCloseable {
 		return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
 	}
 
+	private String send(String method, String path, String json) {
+		String answer = answerTo(method, path, json);
+		if (!isSuccess(answer)) {
+			throw new IllegalStateException("The management API at " + management + " refused " + method + " " + path + ": "
+					+ answer.lines().findFirst().orElse("no answer"));
+		}
+		return answer;
+	}
+
+	private static boolean isSuccess(String answer) {
+		return answer.startsWith("HTTP/1.1 2");
+	}
+
 	/// Without an HTTP client, because the build rules permit one only in the request client of the engine.
-	private void send(String method, String path, String json) {
+	private String answerTo(String method, String path, String json) {
 		byte[] body = json.getBytes(StandardCharsets.UTF_8);
 		String login = Base64.getEncoder()
 			.encodeToString((owner.name() + ":" + owner.password()).getBytes(StandardCharsets.UTF_8));
 		String head = method + " /api" + path + " HTTP/1.1\r\nHost: " + management.getAuthority()
 				+ "\r\nAuthorization: Basic " + login + "\r\nContent-Type: application/json\r\nContent-Length: " + body.length
 				+ "\r\nConnection: close\r\n\r\n";
-		String answer;
 		try (Socket socket = new Socket()) {
 			socket.connect(new InetSocketAddress(management.getHost(), management.getPort()), LONGEST_CONNECT_MILLIS);
 			socket.setSoTimeout(LONGEST_ANSWER_MILLIS);
 			socket.getOutputStream().write(head.getBytes(StandardCharsets.UTF_8));
 			socket.getOutputStream().write(body);
-			answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 		}
 		catch (IOException noAnswer) {
 			throw new IllegalStateException("The RabbitMQ server of the tests does not answer at " + management
 					+ ". Start it, or set " + SERVER_VARIABLE + " and " + MANAGEMENT_VARIABLE + ".", noAnswer);
-		}
-		if (!answer.startsWith("HTTP/1.1 2")) {
-			throw new IllegalStateException("The management API at " + management + " refused " + method + " " + path + ": "
-					+ answer.lines().findFirst().orElse("no answer"));
 		}
 	}
 

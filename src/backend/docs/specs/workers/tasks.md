@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The messages have the same public keys, a higher number and no private key. Only the owner can read the file.
 - **Size:** approximately 400 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): list the new workers
 - **Criteria:** WKR-01 without the add, WKR-09
