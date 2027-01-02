@@ -23,7 +23,7 @@
       },
       "script_1": {
         "type": "script",
-        "code": "throw new Error('Not converted: global-variable-write. Replace this script.');"
+        "code": "// #FFCFB5: tickets_read_1\nthrow new Error('Not converted: global-variable-write. Replace this script.');"
       },
       "loop_1": { "type": "loop", "items": "{#tickets_read_1.rs.body.$.result[*]}" },
       "objects_read_1": {

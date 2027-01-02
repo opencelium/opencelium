@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.legacy;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.COPY;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
@@ -58,6 +60,8 @@ class FieldBindingConversionTest {
 	private static final String BODY = "/draft/nodes/" + ALIAS + "/request/body";
 
 	private static final String TITLE = BODY + "/title";
+
+	private static final String MARKER = "Marker4711";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -326,7 +330,123 @@ class FieldBindingConversionTest {
 		assertThat(converted.stopScripts().get(TITLE)).as("the code").isEqualTo("""
 				// #FFCFB5.(response).body.$.id
 				// #FFCFB5.(response).body.$.name
+				// #FFCFB5: tickets_read_1
 				throw new Error('Not converted: unknown-source. Replace this script.');""");
+	}
+
+	@Test
+	void convertNamesTheNodeBelowTheOldReferenceWhenACopiedReferenceHasNoRule() {
+		String ofXml = "#E6A8D7.(response).body.$.name";
+		ObjectNode file = withSteps(tickets(), withXmlResponse(otherMethod("1")), target("2"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
+				fieldBindingFrom(List.of(ofXml), TARGET, "body.$.title", COPY), aCopyInto("body.$.id")));
+
+		assertStopScriptOnlyInTheTitle(converted);
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(TITLE))).startsWith("// " + ofXml)
+			.contains("// #E6A8D7: tickets_close_1");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("codesWithoutARule")
+	void convertNamesTheReferenceOfEachVariableAndTheNodeOfEachColorWhenTheOldCodeHasNoRule(String rule,
+			String language, String code) {
+		List<String> oldCode = code.lines().map(line -> "// " + line).toList();
+
+		List<String> comment = commentOfTheCode(
+				withLanguage(codeWith(code, OLD_REFERENCE, "#E6A8D7.(response).body.$.name"), language));
+
+		assertThat(comment).startsWith(oldCode.toArray(String[]::new));
+		assertThat(comment.subList(oldCode.size(), comment.size())).containsExactlyInAnyOrder(
+				"// VAR_0 = #FFCFB5.(response).body.$.id", "// VAR_1 = #E6A8D7.(response).body.$.name",
+				"// #FFCFB5: tickets_read_1", "// #E6A8D7: tickets_close_1");
+	}
+
+	static Stream<Arguments> codesWithoutARule() {
+		return Stream.of(arguments("another language", "python3", "text = VAR_0\nRESULT_VAR = text + VAR_1"),
+				arguments("a change of a global variable", "js", "set(\"limit\", VAR_0);\nRESULT_VAR = VAR_1;"),
+				arguments("a call of a variable", "js", "RESULT_VAR = VAR_1(VAR_0);"),
+				arguments("another form of ref", "js", "RESULT_VAR = ref(VAR_1) + VAR_0;"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("listsOfTheVariables")
+	void convertGivesTheReferencesThatTheOldEngineReadsWhenTheListOfTheVariablesHasOrHasNoLineForThem(String rule,
+			@Nullable String variables, List<String> lines) {
+		ObjectNode binding = codeWith("RESULT_VAR = VAR_0", OLD_REFERENCE, "#FFCFB5.(response).body.$.name");
+
+		List<String> comment = commentOfTheCode(withVariables(withLanguage(binding, "python3"), variables));
+
+		assertThat(comment).filteredOn(line -> line.startsWith("// VAR_")).containsExactlyInAnyOrderElementsOf(lines);
+	}
+
+	static Stream<Arguments> listsOfTheVariables() {
+		String result = "//var RESULT_VAR = #9EC798.(request).body.$.title;";
+		List<String> ofTheListFrom = List.of("// VAR_0 = #FFCFB5.(response).body.$.id",
+				"// VAR_1 = #FFCFB5.(response).body.$.name");
+		return Stream.of(arguments("null", null, ofTheListFrom), arguments("a blank list", " \n", ofTheListFrom),
+				arguments("only the line of the result", result, ofTheListFrom),
+				arguments("another reference than the list from", result + "\n//var VAR_0 = #FFCFB5.(response).status;",
+						List.of("// VAR_0 = #FFCFB5.(response).status")),
+				arguments("2 lines for 1 variable, of which the old engine reads the last one",
+						"//var VAR_0 = #FFCFB5.(response).body.$.id;\n//var VAR_0 = #FFCFB5.(response).body.$.team;",
+						List.of("// VAR_0 = #FFCFB5.(response).body.$.team")),
+				arguments("2 variables with the same reference",
+						"//var VAR_0 = #FFCFB5.(response).body.$.id;\n//var VAR_1 = #FFCFB5.(response).body.$.id;",
+						List.of("// VAR_0 = #FFCFB5.(response).body.$.id", "// VAR_1 = #FFCFB5.(response).body.$.id")),
+				arguments("a global variable and a webhook value",
+						"//var VAR_0 = {{global.limit.max}};\n//var VAR_1 = ${ticketId:string};",
+						List.of("// VAR_0 = {{global.limit.max}}", "// VAR_1 = ${ticketId:string}")));
+	}
+
+	/// A save accepts 50 inputs, but the comment has a line for each variable.
+	@Test
+	void convertNamesTheReferenceOfEachVariableAndTheNodeOnly1TimeWhenTheCodeHasMoreThan50Variables() {
+		List<String> references = IntStream.range(0, 60).mapToObj(i -> "#FFCFB5.(response).body.$.f" + i).toList();
+
+		List<String> comment = commentOfTheCode(codeWith(CODE, references.toArray(String[]::new)));
+
+		assertThat(comment).startsWith("// " + CODE)
+			.containsExactlyInAnyOrderElementsOf(Stream
+				.concat(Stream.of("// " + CODE, "// #FFCFB5: tickets_read_1"),
+						IntStream.range(0, 60).mapToObj(i -> "// VAR_" + i + " = " + references.get(i)))
+				.toList());
+	}
+
+	/// The step stands after the field that gets the code.
+	@Test
+	void convertNamesTheNodeOfTheReferenceInACallOfRefWhenTheOldCodeGetsAStopScript() {
+		ObjectNode file = withSteps(tickets(), target("1"), otherMethod("2"));
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(file,
+				codeWith("RESULT_VAR = VAR_0 + ref(\"#E6A8D7.(response).body.$.name\");", OLD_REFERENCE)),
+				EACH_CODE_CORRECT);
+
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(TITLE))).contains(
+				"// VAR_0 = #FFCFB5.(response).body.$.id", "// #FFCFB5: tickets_read_1", "// #E6A8D7: tickets_close_1");
+	}
+
+	/// The second line is in another form, so the code has no rule.
+	@Test
+	void convertNamesTheReferenceOfTheVariableWhenAnotherLineOfTheListHasAnotherForm() {
+		List<String> comment = commentOfTheCode(withVariables(codeWith(CODE, OLD_REFERENCE),
+				"//var VAR_0 = #FFCFB5.(response).body.$.team;\n//var total = #FFCFB5.(response).body.$.name;"));
+
+		assertThat(comment).contains("// VAR_0 = #FFCFB5.(response).body.$.team", "// #FFCFB5: tickets_read_1");
+	}
+
+	/// Such a text can be a credential.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { MARKER, MARKER + " {%#FFCFB5.(response).body.$.id%}",
+			"{%#FFCFB5.(response).body.$.id%}" + MARKER })
+	void convertShowsNoTextOfAVariableThatIsNoReferenceWhenTheOldCodeGetsAStopScript(String text) {
+		ObjectNode binding = withVariables(codeWith(CODE, OLD_REFERENCE),
+				"//var VAR_0 = " + text + ";\n//var VAR_1 = #FFCFB5.(response).body.$.name;");
+
+		List<String> comment = commentOfTheCode(binding);
+
+		assertThat(comment).contains("// VAR_1 = #FFCFB5.(response).body.$.name")
+			.noneMatch(line -> line.contains(MARKER));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -546,6 +666,19 @@ class FieldBindingConversionTest {
 		assertThat(converted.causes()).isEqualTo(Map.of(BODY + "/list", "other"));
 		assertThat(converted.warningTuples()).containsExactly(tuple(ALIAS, BODY + "/list", "stop-script"));
 		assertThat(converted.fieldsOfTheBody(ALIAS)).containsEntry("id", REFERENCE);
+	}
+
+	/// The comment of the stop script in the title. `#E6A8D7` is the color of `tickets_close_1`.
+	private static List<String> commentOfTheCode(ObjectNode binding) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withFieldBindings(
+				withSteps(tickets(), otherMethod("1"), target("2")), binding, aCopyInto("body.$.id")),
+				EACH_CODE_CORRECT);
+		assertStopScriptOnlyInTheTitle(converted);
+		return StopScripts.commentOf(converted.stopScripts().get(TITLE));
+	}
+
+	private static ObjectNode codeWith(String code, String... references) {
+		return fieldBindingFrom(List.of(references), TARGET, "body.$.title", code);
 	}
 
 	/// The copy into `id` shows that the stop script is only for the other field binding.

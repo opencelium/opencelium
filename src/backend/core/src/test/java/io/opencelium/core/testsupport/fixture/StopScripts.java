@@ -68,6 +68,11 @@ public final class StopScripts {
 		return code.substring(code.lastIndexOf('\n') + 1);
 	}
 
+	public static List<String> commentOf(String code) {
+		List<String> lines = code.lines().toList();
+		return lines.subList(0, lines.size() - 1);
+	}
+
 	public static String inAField(String code) {
 		ObjectNode value = JSON.createObjectNode();
 		value.putObject("$oc_script").put("code", code);

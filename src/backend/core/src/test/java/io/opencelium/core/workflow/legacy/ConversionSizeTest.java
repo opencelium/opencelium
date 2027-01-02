@@ -156,7 +156,7 @@ class ConversionSizeTest {
 
 	/// Only the last reference reads the XML response, and its cause is the first one of the table.
 	@Test
-	void convertGivesTheCauseInTimeWhenATextAndAConditionHaveVeryManyReferencesWithoutARule() {
+	void convertGivesTheCauseAndTheNodeInTimeWhenATextAndAConditionHaveVeryManyReferencesWithoutARule() {
 		String unknown = "{%#00AA11.(response).body.$.a%}";
 		String ofXml = "{%#E6A8D7.(response).body.$.a%}";
 		ObjectNode users = withXmlResponse(method("0", "users.read").put("color", "#E6A8D7"));
@@ -170,25 +170,52 @@ class ConversionSizeTest {
 		assertThat(text.causes())
 			.isEqualTo(Map.of("/draft/nodes/" + READER + "/request/body/title", "xml-response"));
 		assertThat(oldCondition.causes()).isEqualTo(Map.of("/draft/nodes/if_1/condition", "xml-response"));
+		assertThat(StopScripts.commentOf(text.stopScripts().get("/draft/nodes/" + READER + "/request/body/title")))
+			.containsExactly("// #E6A8D7: users_read_1");
+		assertThat(StopScripts.commentOf(oldCondition.stopScripts().get("/draft/nodes/if_1/condition"))).hasSize(2)
+			.contains("// #E6A8D7: users_read_1");
 	}
 
-	/// An examination of each variable for each target needs minutes. A save refuses so many scripts, but only after the
-	/// conversion.
+	/// The variables fill the comment of each stop script, so the size limit must stop the file after some hundred
+	/// targets.
 	@Test
-	void convertGivesTheCauseInTimeWhenAFieldBindingHasVeryManyVariablesAndVeryManyTargets() {
-		String variables = IntStream.range(0, 60_000)
-			.mapToObj(i -> "//var VAR_" + i + " = #00AA11.(response).body.$.a" + i + ";")
-			.collect(Collectors.joining("\n"));
-		ObjectNode binding = withVariables(fieldBindingFrom(List.of("#00AA11.(response).body.$.a"), "#9EC798",
-				"body.$.limit", "RESULT_VAR = VAR_0 + 1;"), variables);
+	void convertRefusesTheFileInTimeWhenAFieldBindingHasVeryManyVariablesAndVeryManyTargets() {
+		ObjectNode file = OldTemplateFiles.withManyTargets(20_000, withVeryManyVariables());
 
-		Measured conversion = convert(ConvertedTemplate.bodyOf(OldTemplateFiles.withManyTargets(20_000, binding)));
+		assertThat(convert(ConvertedTemplate.bodyOf(file)).result()).isInstanceOf(OldTemplateResult.TooLarge.class);
+	}
 
-		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class, result -> {
-			Map<String, String> codes = new ConvertedTemplate(result.body(), result.warnings()).stopScripts();
-			assertThat(codes.size()).as("the number of the stop scripts").isEqualTo(20_001);
-			assertThat(codes.values().stream().map(StopScripts::lastLineOf).distinct())
-				.containsExactly(StopScripts.lastLine("unknown-source"));
+	/// The codes of a draft have 500,000 characters or less together, and each of these 9 has almost 50,000.
+	@Test
+	void convertGivesTheCauseAndTheFirstVariablesInTimeWhenAFieldBindingHasVeryManyVariables() {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(OldTemplateFiles.withManyTargets(8, withVeryManyVariables()));
+
+		assertThat(converted.stopScripts()).hasSize(9).allSatisfy((_, code) -> {
+			assertThat(StopScripts.lastLineOf(code)).isEqualTo(StopScripts.lastLine("unknown-source"));
+			assertThat(StopScripts.commentOf(code)).contains("// VAR_0 = #00AA11.(response).body.$.a0",
+					"// VAR_999 = #00AA11.(response).body.$.a999");
+			assertThat(code.length()).as("the number of the characters").isLessThanOrEqualTo(50_000);
+		});
+	}
+
+	/// No stop script can stand in a name, so 1 stop script before the node is for all these parameters.
+	@Test
+	void convertNamesTheFirstMissingParametersInTimeWhenTheQueryHasVeryManyNamesWithAReference() {
+		String query = IntStream.range(0, 200_000)
+			.mapToObj(i -> "{%#00AA11.(response).body.$.a" + i + "%}=5")
+			.collect(Collectors.joining("&"));
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withEndpoint(method("0", "tickets.read"), "{url}/tickets?" + query)));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1").allSatisfy((_, code) -> {
+			assertThat(StopScripts.commentOf(code))
+				.startsWith("// Missing in tickets_read_1: /request/query/{%#00AA11.(response).body.$.a0%}",
+						"// Missing in tickets_read_1: /request/query/{%#00AA11.(response).body.$.a1%}",
+						"// Missing in tickets_read_1: /request/query/{%#00AA11.(response).body.$.a2%}")
+				.contains("// Missing in tickets_read_1: /request/query/{%#00AA11.(response).body.$.a500%}");
+			assertThat(code.length()).as("the number of the characters").isLessThanOrEqualTo(50_000);
 		});
 	}
 
@@ -306,6 +333,14 @@ class ConversionSizeTest {
 		long before = threads.getCurrentThreadAllocatedBytes();
 		OldTemplateResult result = OldTemplateConverter.convert(file, ConvertedTemplate.EACH_CODE_CORRECT);
 		return new Measured(result, threads.getCurrentThreadAllocatedBytes() - before);
+	}
+
+	private static ObjectNode withVeryManyVariables() {
+		String variables = IntStream.range(0, 60_000)
+			.mapToObj(i -> "//var VAR_" + i + " = #00AA11.(response).body.$.a" + i + ";")
+			.collect(Collectors.joining("\n"));
+		return withVariables(fieldBindingFrom(List.of("#00AA11.(response).body.$.a"), "#9EC798", "body.$.limit",
+				"RESULT_VAR = VAR_0 + 1;"), variables);
 	}
 
 	private static ObjectNode withAReferenceInALoop(String reference) {

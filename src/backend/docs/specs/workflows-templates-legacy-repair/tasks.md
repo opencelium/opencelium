@@ -29,4 +29,4 @@ Each task also changes the expected sample files of its parts.
   5. Each comment names the nodes, the variables and the missing header. The value is in no place.
 - **Size:** approximately 300 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work

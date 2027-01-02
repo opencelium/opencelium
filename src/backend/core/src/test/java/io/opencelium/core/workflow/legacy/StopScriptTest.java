@@ -28,6 +28,7 @@ import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.webhook;
@@ -36,6 +37,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withLanguage;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -159,6 +161,44 @@ class StopScriptTest {
 			});
 	}
 
+	/// The line for the missing header repeats its name. The file holds each character as a JSON escape.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "X\\nreturn 5;//\\u0000", "X\\rreturn 5;//\\u0000", "X\\u2028return 5;//\\u0000",
+			"X\\u2029return 5;//\\u0000", "\\nAuthorization", "\\rAuthorization", "\\u2028Authorization",
+			"\\u2029Authorization" })
+	void aStopScriptNamesTheMissingHeaderAndStopsWhenTheNameOfTheHeaderHasAnEndOfALine(String name) {
+		String file = withSteps(withHeader(method("0", "tickets.read"), "{ \"" + MARKER + "\": \"return 5;\" }"))
+			.toString()
+			.replace(MARKER, name);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1").allSatisfy((_, code) -> {
+			assertThat(code).startsWith("// Missing in tickets_read_1: /request/header/");
+			assertStopsWithAnError(code);
+		});
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\n", "\r", "\u2028", "\u2029" })
+	void aStopScriptNamesTheVariableAndTheNodeAndStopsWhenTheReferenceOfTheVariableHasAnEndOfALine(
+			String lineEnd) {
+		ObjectNode file = withSteps(method("0", "tickets.read").put("color", "#FFCFB5"),
+				withFields(method("1", "objects.make").put("color", "#9EC798"), "{ \"title\": \"a\" }"));
+		ObjectNode binding = fieldBindingFrom(List.of("#FFCFB5.(response).body.$['a" + lineEnd + "return 5;//']"),
+				"#9EC798", "body.$.title", "RESULT_VAR = VAR_0");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withFieldBindings(file, withVariables(withLanguage(binding, "python3"), null)), Optional.of(ENGINE));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/objects_make_1/request/body/title")
+			.allSatisfy((_, code) -> {
+				assertThat(code).contains("// VAR_0 = #FFCFB5.(response).body.$['a",
+						"// #FFCFB5: tickets_read_1\n");
+				assertStopsWithAnError(code);
+			});
+	}
+
 	/// Each old text would end the run of the script without an error when its second line is no comment.
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("oldTexts")
@@ -238,10 +278,11 @@ class StopScriptTest {
 		assertThat(converted.causes()).isEqualTo(Map.of(ITEMS, "list"));
 	}
 
-	/// An old text can be a credential, and core looks for none in the code of a script.
+	/// An old text can be a credential, and core looks for none in the code of a script. Only the alias of the node and the
+	/// name of its header are in the code.
 	@Test
-	void aStopScriptHoldsNoOtherTextOfTheFileWhenItStandsForAStepOrAJump() {
-		ObjectNode method = withTheMarker(method("0", MARKER)).put("jump", MARKER);
+	void aStopScriptHoldsNoOtherTextOfTheFileWhenItStandsForAStepAHeaderOrAJump() {
+		ObjectNode method = withTheMarker(method("0", "tickets.read")).put("jump", MARKER);
 		method.putObject("globalWrites").put("global." + MARKER, MARKER);
 		ObjectNode file = withSteps(method, withTheMarker(webhook("1", MARKER))).put("name", MARKER)
 			.put("description", MARKER);
@@ -249,7 +290,9 @@ class StopScriptTest {
 		ConvertedTemplate converted = ConvertedTemplate.of(file);
 
 		assertThat(converted.stopScripts()).hasSizeGreaterThanOrEqualTo(3)
-			.allSatisfy((_, code) -> assertThat(code).isNotBlank().doesNotContain(MARKER));
+			.allSatisfy((_, code) -> assertThat(code).isNotBlank().doesNotContain(MARKER))
+			.containsValue("// Missing in tickets_read_1: /request/header/Authorization\n"
+					+ StopScripts.lastLine("credential"));
 	}
 
 	private static ObjectNode withTheMarker(ObjectNode method) {
