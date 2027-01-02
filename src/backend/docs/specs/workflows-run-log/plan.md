@@ -17,6 +17,7 @@ The engine makes each report before a secret gets into the request, and writes i
 | `core.monitoring.record` (new) | The run record |
 | `core.monitoring.log` (new) | The log collector: the blocks, the drafts, the download |
 | `core.monitoring.life` (new) | The hourly examination |
+| `core.tenant.due` (new) | The timer and the list of the due tenants |
 | `core.secrets.run` | The key of a run log, the encryption of the data |
 | `core.dispatch` | The mark of a test run, the limits, the draft at the turn |
 | `core.workflow`, `core.connector`, `core.variables` | The draft, the names, the revision numbers |
@@ -26,23 +27,23 @@ The 2 deployment shapes make the reports, so they are in `execution`. Only core 
 
 In `core.monitoring`, `life` uses `log` and `record`, and `log` uses `record`. `record` declares a contract for the first run of a tenant. `life` implements it and keeps `run_log_tenants`.
 
-**The order.** 1 `refactor` PR comes before task 1 and moves the run record to `core.monitoring.record` (design guide rule 12). The `refactor` PR of the [workers-runs plan](../workers-runs/plan.md) changes the same classes, so 1 of them waits for the other.
+**The order.** 1 `refactor` PR comes before task 1 and moves the run record to `core.monitoring.record` (design guide rule 12). The `refactor` PR in the [workers-runs tasks](../workers-runs/tasks.md) changes the same classes, so 1 of them waits. A second one comes before task 7. It moves the timer of the schedules from `core.trigger.due` to `core.tenant.due`, and each feature keeps its own collection.
 
 ## Decisions
 
 1. **The source of the request in a report.** Options: (a) the filled node, before a secret gets into the request. (b) the request that goes out, with a search for each secret value. Recommended: (a). The search in (b) does not find a secret in another form, for example in Base64 or percent-encoded.
    Held by: test WLG-04, with each kind of secret at each place and in each form.
-2. **The draft of a run.** Which side gives it? Options: (a) core keeps it at the turn and adds it to `run-started` in the download. (b) the job message holds it, and the engine gives it back in a report. Recommended: (a). A draft can have 15 MB, and the engine has no use for its layout. With (b), each run sends it 2 times.
+2. **The draft of a run.** Options: (a) core keeps it at the turn and adds it to `run-started` in the download. (b) the job message holds it, and the engine gives it back in a report. Recommended: (a). A draft can have 15 MB, and the engine has no use for its layout. With (b), each run sends it 2 times.
    Held by: test WLG-05.2, and a test of 2 runs with 1 revision number.
-3. **The write of a report.** When does it get into the working file? Options: (a) in the same write as its step. (b) from a queue in memory, each second. Recommended: (a). After a crash, the run log and the saved steps agree. With (b), the log can miss steps. The price: larger writes.
+3. **The write of a report** into the working file. Options: (a) in the same write as its step. (b) from a queue in memory, each second. Recommended: (a). After a crash, the run log and the saved steps agree. With (b), the log can miss steps. The price: larger writes.
    Held by: test WLG-01.4 with a killed process.
 4. **A large value.** A document of MongoDB has 16 MB or less, and a body of a test run can have more. Options: (a) core divides the data of a block into parts of 1 MB and encrypts each part in its own document. (b) GridFS, the file storage of MongoDB. Recommended: (a). GridFS does not go through the tenant-document access (decision 15).
    Held by: build, the rule for the tenant documents, and test WLG-06.1 with a body of 20 MB.
 5. **The delete of the data.** Options: (a) the run record holds the encrypted key of the run log. 1 write removes this key and sets `logData` to `deleted`. Then core deletes the blocks. (b) core deletes the blocks first. Recommended: (a). After 1 write, nobody can read the data, also after a crash. With (b), a download can show a part of the data as complete.
    Held by: a test that stops core between the 2 steps.
-6. **The tenants of the examination.** How does core find them? Options: (a) a new list, `run_log_tenants`, with the next time of each tenant. (b) the list `run_queues`. Recommended: (a), as for the schedules. 1 conditional write gives a tenant to 1 core instance. With (b), each look into the run queue asks more databases.
+6. **The tenants of the examination.** Options to find them: (a) a new list, `run_log_tenants`, with the next time of each tenant. (b) the list `run_queues`. Recommended: (a), with the timer of the schedules. 1 conditional write gives a tenant to 1 core instance. With (b), each look into the run queue asks more databases.
    Held by: a test with 2 tenants and 2 core instances.
-7. **The runs of a deleted workflow.** Who deletes them? Options: (a) the examination: it finds each run without a workflow. (b) the delete of the workflow, at once. Recommended: (a). 1 path then covers an ended run, an open run and a crash. With (b), 1 request deletes up to 500 MB, and the features make a dependency cycle without 1 more contract. The price: the encrypted data stays until the next examination. Each read gives 404.
+7. **The runs of a deleted workflow.** Options to delete them: (a) the examination: it finds each run without a workflow. (b) the delete of the workflow, at once. Recommended: (a). 1 path then covers each run, also after a crash. With (b), 1 request deletes up to 500 MB, and 1 more contract is necessary. The price: the encrypted data stays until the next examination, but each read gives 404.
    Held by: test WLG-09.
 
 ## Interfaces and contracts
@@ -101,7 +102,7 @@ The encryption authenticates the tenant ID, the run ID, the numbers and the part
 | `POST /api/workflows/{key}/runs` | `execute`, for a test run `edit` | The body is optional. A body other than `{"test": true}` or `{"test": false}` gets 400 with `invalid-run-body`. |
 | `GET /api/runs/{run}/log` | `view`, for the data `edit` | The media type `application/x-ndjson`, as a file, with `Cache-Control: no-store`. The errors are those of the read of a run record. |
 
-Core holds only 1 block of a download in memory. After an error in the middle, it breaks the HTTP connection. Thus the HTTP client does not keep a part as the full file.
+Core holds only 1 block of a download in memory. After an error in the middle, it breaks the HTTP connection. Thus no part looks like the full file.
 
 **The settings.** The 4 settings are runtime settings (architecture 6.4). They give no access, and core can reach the database without them. `core.dispatch` declares the first 3, and `core.monitoring.life` declares `runs.max-workflow-logs-mb`.
 
@@ -116,7 +117,7 @@ Core holds only 1 block of a download in memory. After an error in the middle, i
 | WLG-07 | Full-application tests with the relay before MongoDB, also with a restart of core |
 | WLG-08, WLG-09, WLG-10 | Unit tests of the rules. Full-application tests with the moved clock |
 
-No new fake is necessary. More tests:
+More tests:
 
 - **A repeated block with more reports:** core stores each number 1 time.
 - **A defect in a report:** the run does not change.

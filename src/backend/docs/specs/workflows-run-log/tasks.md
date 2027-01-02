@@ -106,8 +106,8 @@ When a task is done, its PR replaces the task with its done stub.
   3. After the end of the run, set the next time in `run_log_tenants` to the past.
   4. Read the runs of the 2 workflows after 1 minute.
   5. Only the newest run of A stays, with `logData` `deleted`. The runs of B give 404, and MongoDB has no document of them.
-- **Size:** approximately 600 lines. The 2 criteria use 1 examination and 1 delete.
-- **Depends on:** task 5
+- **Size:** approximately 400 lines. The 2 criteria use 1 examination and 1 delete.
+- **Depends on:** task 5, and a `refactor` PR outside this list that moves the timer of the schedules to `core.tenant.due`
 - **Status:** open
 
 ## Task 8: feat(core): delete the old data of the runs of a workflow
