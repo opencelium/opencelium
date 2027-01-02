@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.rules;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.core.workflow.OpenPlace;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.execution.ocel.ExpressionReader;
 import io.opencelium.execution.ocel.PatternBudget;
@@ -210,7 +211,7 @@ public enum CheckCode {
 			+ " another global variable can read its value."),
 
 	/** Each warning with this code has the message of its cause. */
-	STOP_SCRIPT("stop-script"),
+	STOP_SCRIPT(OpenPlace.CODE),
 
 	PART_REMOVED("part-removed", "The conversion of the old template file removed this part, because a workflow has no"
 			+ " equal part.");

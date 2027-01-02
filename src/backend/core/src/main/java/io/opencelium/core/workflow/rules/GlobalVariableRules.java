@@ -97,9 +97,7 @@ final class GlobalVariableRules {
 			String alias = (String) node.step();
 			List<String> steps = text.text().steps();
 			String path;
-			// The length of the keys decides, so that core makes no JSON Pointer with megabytes for each text.
-			if (steps.stream().mapToInt(String::length).sum() > MAX_PATH_CHARACTERS
-					|| characters > MAX_CHARACTERS_OF_ALL_PATHS) {
+			if (hasKeysTooLongForARun(steps) || characters > MAX_CHARACTERS_OF_ALL_PATHS) {
 				path = pathsOfNodes.computeIfAbsent(alias, _ -> Findings.pointer(node.steps()));
 			}
 			else {
@@ -113,6 +111,11 @@ final class GlobalVariableRules {
 				.forEach(name -> references.add(new GlobalVariableReference(name, alias, path)));
 		}
 		return references;
+	}
+
+	/** The length of the keys decides, so that core makes no JSON Pointer with megabytes for each part. */
+	static boolean hasKeysTooLongForARun(List<String> steps) {
+		return steps.stream().mapToInt(String::length).sum() > MAX_PATH_CHARACTERS;
 	}
 
 	private static Map<Object, Optional<String>> addressesByAlias(List<GlobalVariableText> texts) {

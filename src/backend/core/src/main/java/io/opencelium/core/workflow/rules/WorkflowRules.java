@@ -231,7 +231,7 @@ public final class WorkflowRules {
 	}
 
 	public static List<OpenPlace> openPlacesOf(Map<String, ?> storedNodes) {
-		throw new UnsupportedOperationException();
+		return OpenPlaceRules.openPlacesOf(DraftScripts.of(draftWith(storedNodes)));
 	}
 
 	private static JsonPart draftWith(Map<String, ?> storedNodes) {
