@@ -244,6 +244,9 @@ class BuildRulesTest {
 	/** The repository of the tenant of each webhook key, which is data of the installation. */
 	private static final String WEBHOOK_TENANTS = "io.opencelium.core.trigger.webhook.WebhookTenantsRepository";
 
+	/** The repository of the worker list, which is data of the installation. */
+	private static final String WORKERS = "io.opencelium.core.workers.list.WorkersRepository";
+
 	/**
 	 * The classes outside the rule for the tenant documents: the tenant-document access itself, the MongoDB connection,
 	 * which reads no document, the classes of the data of the installation, which belongs to no tenant, and the 3
@@ -259,7 +262,7 @@ class BuildRulesTest {
 			// the data of the installation
 			"io.opencelium.core.settings.SettingsRepository", "io.opencelium.core.secrets.MongoSecretStorage",
 			"io.opencelium.core.secrets.keys.DekAccess", "io.opencelium.core.secrets.keys.JobMessageKeysLoader",
-			RUN_QUEUES, SCHEDULE_TIMES, WEBHOOK_TENANTS,
+			RUN_QUEUES, SCHEDULE_TIMES, WEBHOOK_TENANTS, WORKERS,
 			// the start checks of the root key and the signing-key loader
 			"io.opencelium.core.secrets.keys.WrappedDekRepository", "io.opencelium.core.secrets.keys.SigningKeyLoader",
 			// the setup wizard with its own MongoDB client, and the admin marker of the completion runner
@@ -695,6 +698,16 @@ class BuildRulesTest {
 			.extracting(JavaClass::getName)
 			.as("the classes of the triggers outside the rule")
 			.containsExactlyInAnyOrder(SCHEDULE_TIMES, WEBHOOK_TENANTS);
+	}
+
+	@Test
+	void tenantDocumentsOnlyThroughTheAccessNamesOnlyTheRepositoryOfTheListWhenTheCodeOfTheWorkersIsImported() {
+		assertThat(CORE.contain(WORKERS)).as("the repository in the code of core").isTrue();
+		assertThat(CORE).filteredOn(type -> type.getPackageName().startsWith("io.opencelium.core.workers"))
+			.filteredOn(NAMED)
+			.extracting(JavaClass::getName)
+			.as("the classes of the workers outside the rule")
+			.containsExactly(WORKERS);
 	}
 
 	@Test

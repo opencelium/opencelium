@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.core.secrets.keys.CorePublicKey;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.execution.transport.amqp.AmqpConnectionTimer;
 
@@ -11,8 +12,9 @@ import io.opencelium.execution.transport.amqp.AmqpConnectionTimer;
 class BrokerConfig {
 
 	@Bean
-	BrokerConnectionService brokerConnectionService(SettingReader settings, SecretProvider secrets) {
-		return new BrokerConnectionService(settings, secrets);
+	BrokerConnectionService brokerConnectionService(SettingReader settings, SecretProvider secrets,
+			CorePublicKey corePublicKey, HeartbeatListener heartbeats) {
+		return new BrokerConnectionService(settings, secrets, corePublicKey, heartbeats);
 	}
 
 	@Bean

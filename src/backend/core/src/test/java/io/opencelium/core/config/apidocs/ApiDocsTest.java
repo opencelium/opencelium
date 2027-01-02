@@ -56,6 +56,10 @@ class ApiDocsTest {
 
 	private static final String ACCESS_KEY_HEADER = "X-Webhook-Access-Key";
 
+	private static final String EACH_CAUSE = ": credential, refused, xml-response, xml-request, global-variable-write,"
+			+ " other-language, unknown-source, unknown-round, two-lists, dates, condition, list, code, jump, webhook-step,"
+			+ " unknown-step or other.";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	@TempDir
@@ -377,9 +381,18 @@ class ApiDocsTest {
 
 		assertThat(fields.path("repair").path("description").asString()).as("the description of repair").isNotBlank();
 		assertThat(fields.path("cause").path("description").asString()).as("the description of cause")
-			.contains(": credential, refused, xml-response, xml-request, global-variable-write, other-language,"
-					+ " unknown-source, unknown-round, two-lists, dates, condition, list, code, jump, webhook-step,"
-					+ " unknown-step or other.");
+			.contains(EACH_CAUSE);
+	}
+
+	@Test
+	void theOpenApiDocumentDescribesTheCauseAndTheRepairOfAnErrorOfARunAndNamesEachCause() {
+		JsonNode fields = document().path("components").path("schemas").path("RunError").path("properties");
+
+		assertThat(fields.path("code").path("description").asString()).as("the description of code")
+			.contains("stop-script");
+		assertThat(fields.path("repair").path("description").asString()).as("the description of repair").isNotBlank();
+		assertThat(fields.path("cause").path("description").asString()).as("the description of cause")
+			.contains(EACH_CAUSE);
 	}
 
 	@Test

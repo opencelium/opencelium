@@ -22,6 +22,7 @@ import io.opencelium.core.variables.runs.RunGlobalVariable;
 import io.opencelium.core.variables.runs.RunGlobalVariables;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.GlobalVariableReference;
+import io.opencelium.core.workflow.OpenPlace;
 import io.opencelium.core.workflow.WorkflowForStart;
 
 @Service
@@ -95,6 +96,7 @@ class RunChecks {
 		var run = new RunGathering(owner, operations, JobMessageSeal.MAX_DATA_BYTES);
 		Map<String, RunConnector> connectorsOfTheRun = examineConnectors(run, workflow.connectors(), errors);
 		Map<String, RunGlobalVariable> variablesOfTheRun = examineGlobalVariables(run, owner, workflow, errors);
+		examineOpenPlaces(workflow.openPlaces(), errors);
 		if (errors.isEmpty() && (hasOneOf(RunConnector.AboveLimit.class, connectorsOfTheRun)
 				|| hasOneOf(RunGlobalVariable.AboveLimit.class, variablesOfTheRun))) {
 			errors.add(DATA_TOO_LARGE);
@@ -168,6 +170,17 @@ class RunChecks {
 			.toList()
 			.forEach(errors::add);
 		return found;
+	}
+
+	/**
+	 * Also an open place that the run possibly does not reach: an external system must not get only a part of the data.
+	 */
+	private static void examineOpenPlaces(List<OpenPlace> openPlaces, List<RunError> errors) {
+		openPlaces.stream()
+			.limit(MAX_ERRORS - errors.size())
+			.map(place -> new RunError(OpenPlace.CODE, place.message(), place.alias(), place.path(), place.cause(),
+					place.repair()))
+			.forEach(errors::add);
 	}
 
 	private static boolean hasOneOf(Class<?> type, Map<String, ?> results) {

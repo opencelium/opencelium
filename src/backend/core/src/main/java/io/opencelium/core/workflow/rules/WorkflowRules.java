@@ -13,6 +13,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.GlobalVariableReference;
+import io.opencelium.core.workflow.OpenPlace;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.StoredDraft;
 import io.opencelium.core.workflow.shared.WorkflowBody;
@@ -227,6 +228,10 @@ public final class WorkflowRules {
 		DraftScripts scripts = DraftScripts.of(draft);
 		CorrectExpressions expressions = ExpressionRules.examine(draft, scripts, Findings.ofAStoredWorkflow());
 		return GlobalVariableRules.referencesOf(ReferenceRules.globalVariableTexts(draft, scripts, expressions));
+	}
+
+	public static List<OpenPlace> openPlacesOf(Map<String, ?> storedNodes) {
+		return OpenPlaceRules.openPlacesOf(DraftScripts.of(draftWith(storedNodes)));
 	}
 
 	private static JsonPart draftWith(Map<String, ?> storedNodes) {

@@ -264,7 +264,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - a feature uses a feature that its list does not name
   - the features make a dependency cycle
   - a feature uses a type of a sub-package of another feature, and the type has no name
-  - a feature other than `auth` lists `secrets::token-signature`, a feature other than `setup` lists `secrets::root-key`, a feature other than `dispatch` lists `secrets::job-message` or `secrets::start-data`, or a feature other than `trigger` lists `secrets::call-signature`
+  - a feature other than `auth` lists `secrets::token-signature`, a feature other than `setup` lists `secrets::root-key`, a feature other than `dispatch` lists `secrets::job-message` or `secrets::start-data`, a feature other than `trigger` lists `secrets::call-signature`, or a feature other than `workers` lists `secrets::core-public-key`
 - Code explains itself. Comments and Javadoc state only facts that the code cannot show, for example a security reason or a measured limit, in at most 3 lines. Comments and Javadoc never reference `docs/architecture.md`, its decision numbers, or Jira tickets. The document can change or get lost, the code must stand alone.
 - New code comes with tests — see below.
 

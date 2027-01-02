@@ -262,14 +262,15 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
 			+ " level execute on the connector), values-missing (a required item of the"
-			+ " connector has no value) or global-variable-not-usable (no global variable has a name that the node uses, the"
+			+ " connector has no value), global-variable-not-usable (no global variable has a name that the node uses, the"
 			+ " owner of the workflow does not have the access level execute on it, or its workflow limit does not have the"
 			+ " workflow; the message has the name. Or a value of the connector of the node has a reference to a global"
 			+ " variable that the owner of the connector cannot use, or that breaks another rule of a reference or of the"
 			+ " protection of a secret; the"
 			+ " message has the name of the item, if the errors of the run have space for it, and the name of the"
-			+ " global variable, if the reference is correct). For 1 node, from the examination of the engine before the"
-			+ " first request:"
+			+ " global variable, if the reference is correct) or stop-script (the node is a stop script of the"
+			+ " conversion of an old template file, or a field of the node has one; the run does not start before its"
+			+ " repair). For 1 node, from the examination of the engine before the first request:"
 			+ " incorrect-value, wrong-type, no-address or"
 			+ " unknown-format (a field of the request, or an authentication step that the node needs, is incorrect, or an"
 			+ " input of a script has a number with more than 1,000 digits, which gives incorrect-value);"
@@ -308,7 +309,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " no-address, new-address or"
 			+ " unknown-format, as in the examination, for a field or an input of a script with a value of the run or of the"
 			+ " connector.") String code,
-			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text.")
+			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text. For"
+					+ " stop-script, it is the fixed text of the cause.")
 			String message,
 			@Schema(description = "Only for a reason at a node: the alias of the node.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String alias,
@@ -359,12 +361,20 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer request,
 			@Schema(description = "Only for an error of an element of the list of a node with split: the number of the"
 					+ " element in the list. The first element is 0.")
-			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer element) {
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer element,
+			@Schema(description = "Only for the code stop-script: why the stop script is there. It is 1 of these causes:"
+					+ " credential, refused, xml-response, xml-request, global-variable-write, other-language,"
+					+ " unknown-source, unknown-round, two-lists, dates, condition, list, code, jump, webhook-step,"
+					+ " unknown-step or other.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String cause,
+			@Schema(description = "Only for the code stop-script: the fixed text of the cause that says how to repair the"
+					+ " part.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String repair) {
 
 		static Reason of(RunError error) {
 			return new Reason(error.code(), error.message(), error.alias(), error.path(), error.position(),
 					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
-					error.missing(), error.rounds(), error.request(), error.element());
+					error.missing(), error.rounds(), error.request(), error.element(), error.cause(), error.repair());
 		}
 
 	}

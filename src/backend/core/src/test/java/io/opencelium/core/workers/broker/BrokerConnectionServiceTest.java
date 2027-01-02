@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.secrets.keys.CorePublicKey;
 import io.opencelium.core.settings.SettingReader;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +26,9 @@ class BrokerConnectionServiceTest {
 		when(settings.optionalInteger("broker.port")).thenReturn(Optional.of(5672));
 		when(settings.text("broker.virtual-host")).thenReturn(Optional.of("/"));
 		when(settings.text("broker.username")).thenReturn(Optional.of("oc"));
-		BrokerConnectionService broker = new BrokerConnectionService(settings, mock(SecretProvider.class));
+		BrokerConnectionService broker = new BrokerConnectionService(settings, mock(SecretProvider.class),
+				mock(CorePublicKey.class), _ -> {
+				});
 
 		broker.check();
 

@@ -9,7 +9,6 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -141,7 +140,8 @@ class WorkerHeartbeatTest {
 		}
 
 		List<String> texts = messages.stream().map(message -> new String(message, UTF_8)).toList();
-		List<String> privateKeys = privateKeysIn(keyFile(), heartbeatOf(messages.getFirst()).heartbeat().publicKeys());
+		List<String> privateKeys = KeyTexts.ofThePrivateKeysIn(keyFile(),
+				heartbeatOf(messages.getFirst()).heartbeat().publicKeys());
 		assertThat(privateKeys).as("the private keys in the file").hasSizeGreaterThanOrEqualTo(2);
 		assertThat(output.getAll()).contains("DEBUG").doesNotContain(user.password());
 		assertThat(texts).as("the heartbeats").noneMatch(text -> text.contains(user.password()));
@@ -221,16 +221,6 @@ class WorkerHeartbeatTest {
 				.lines()
 				.filter(line -> line.contains("The state of the broker connection is not-reachable"))
 				.count() == times);
-	}
-
-	private static List<String> privateKeysIn(Path keyFile, WorkerPublicKeys publicKeys) {
-		Base64.Encoder base64 = Base64.getEncoder();
-		List<String> ofTheHeartbeat = List.of(base64.encodeToString(publicKeys.encryptionKey()),
-				base64.encodeToString(publicKeys.signatureKey()));
-		return KeyTexts.in(keyFile)
-			.stream()
-			.filter(key -> ofTheHeartbeat.stream().noneMatch(text -> text.contains(key)))
-			.toList();
 	}
 
 	private static boolean hasACorrectSignature(ReceivedHeartbeat received) {

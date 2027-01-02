@@ -7,6 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.transport.KeyId;
+import io.opencelium.core.secrets.keys.CorePublicKey;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.execution.transport.amqp.AmqpConnection;
 import io.opencelium.execution.transport.amqp.AmqpConnectionState;
@@ -21,13 +23,20 @@ public final class BrokerConnectionService {
 
 	private final SecretProvider secrets;
 
+	private final CorePublicKey corePublicKey;
+
+	private final HeartbeatListener heartbeats;
+
 	private volatile @Nullable AmqpConnection connection;
 
 	private @Nullable Target target;
 
-	BrokerConnectionService(SettingReader settings, SecretProvider secrets) {
+	BrokerConnectionService(SettingReader settings, SecretProvider secrets, CorePublicKey corePublicKey,
+			HeartbeatListener heartbeats) {
 		this.settings = settings;
 		this.secrets = secrets;
+		this.corePublicKey = corePublicKey;
+		this.heartbeats = heartbeats;
 	}
 
 	/// Does not wait for a try to connect.
@@ -82,7 +91,8 @@ public final class BrokerConnectionService {
 			return;
 		}
 		// The password of this reference, not of a later read: a later password can belong to another address.
-		connection = new AmqpConnection(next.values(), () -> passwordOf(next.password()));
+		connection = new AmqpConnection(next.values(), () -> passwordOf(next.password()),
+				KeyId.of(corePublicKey.encoded()), heartbeats::read);
 	}
 
 	private byte[] passwordOf(@Nullable SecretReference reference) {

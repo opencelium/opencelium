@@ -11,19 +11,7 @@ Each task also changes the expected sample files of its parts. Until task 3, a p
 - **Criteria:** WLR-01, WLR-02, WLR-08. **Status:** done
 
 ## Task 2: feat(core): start no run before the repair of each part
-- **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-run-log.
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the open place, the error of a run), Test strategy (WLR-06, WLR-07), Definition of done; architecture: 3.4, 6.8, decisions 36, 73, 82; engine document: 2
-- **Function:** A run of a workflow with an open place fails at its turn and sends no request. The run record names each open place with its cause and its repair text.
-- **Tests:** `RunChecksTest`, `GlobalVariableReferencesTest` (unit); `RunOpenPlaceIntegrationTest`, `LegacyTemplateRunIntegrationTest`, `ApiDocsTest` (full application)
-- **Hand test:**
-  1. Make a workflow from an old file with 2 open places, 1 of them in a branch of an IF.
-  2. Start it, and read the run record.
-  3. Make a webhook for it, call the webhook, and read the run record.
-  4. Repair the 2 places, and start the workflow again.
-  5. The first 2 runs are `failed` and name the 2 places, without a request. The last run sends its requests.
-- **Size:** approximately 150 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-run-log. **Status:** done
 
 ## Task 3: feat(core): give each part to repair its exact cause
 - **Criteria:** WLR-03

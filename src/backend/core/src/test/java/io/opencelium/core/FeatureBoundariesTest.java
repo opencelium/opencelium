@@ -44,7 +44,8 @@ class FeatureBoundariesTest {
 
 	/** Each name that opens types of the secrets, and the 1 feature that can have that name in its list. */
 	private static final Map<String, String> KEY_GROUPS = Map.of("token-signature", "auth", "root-key", "setup",
-			"job-message", "dispatch", "start-data", "dispatch", "call-signature", "trigger");
+			"job-message", "dispatch", "start-data", "dispatch", "call-signature", "trigger", "core-public-key",
+			"workers");
 
 	private static final String INVOKERS = "invoker";
 
@@ -161,6 +162,12 @@ class FeatureBoundariesTest {
 	@CsvSource({ "trigger, true", "dispatch, false", "workflow, false", "connector, false", "auth, false" })
 	void onlyTheTriggersCanNameTheComparisonOfTheSignatureOfACall(String feature, boolean permitted) {
 		assertThat(canName(feature, "secrets::call-signature")).isEqualTo(permitted);
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource({ "workers, true", "dispatch, false", "trigger, false", "auth, false" })
+	void onlyTheWorkersCanNameThePublicKeyOfCore(String feature, boolean permitted) {
+		assertThat(canName(feature, "secrets::core-public-key")).isEqualTo(permitted);
 	}
 
 	/**

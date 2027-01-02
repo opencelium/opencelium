@@ -18,19 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WKR-09.2 for the worker. **Status:** done
 
 ## Task 5: feat(core): list the new workers
-- **Criteria:** WKR-01 without the add, WKR-09
-- **Read:** plan: Approach, Interfaces and contracts (the names on the broker, the check of a heartbeat, the endpoints, the collection), Test strategy (the limits, the logs), Risks, decision 3; architecture: 3.4, 6.6, 6.9, decisions 20, 22, 36
-- **Function:** Each worker with a correct heartbeat shows in the list as `new`, in each core instance. Core ignores a false heartbeat. The PR corrects architecture 6.9.
-- **Tests:** `HeartbeatCheckTest`, `HeartbeatReaderTest`, `BuildRulesTest` (unit); `WorkerListIntegrationTest`, `WorkerListInstancesTest`, `FalseHeartbeatIntegrationTest`, `NewWorkerLimitTest`, `WorkersEndpointTest` (full application)
-- **Hand test:**
-  1. Start core and 2 workers with the same name and 2 data directories.
-  2. Read `GET /api/workers`.
-  3. In the management page of RabbitMQ, publish a copy of a heartbeat with another name.
-  4. Read the list again.
-  5. The list has 2 entries with the state `new`, the version and the time. The false name does not show.
-- **Size:** approximately 400 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** WKR-01 without the add, WKR-09. **Status:** done
 
 ## Task 6: feat(core): add and remove a worker
 - **Criteria:** WKR-01.2 for the add, WKR-02, WKR-03, WKR-04, WKR-05 for the add and the remove, WKR-08
