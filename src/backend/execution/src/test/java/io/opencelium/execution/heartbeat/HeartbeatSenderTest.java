@@ -121,7 +121,8 @@ class HeartbeatSenderTest {
 		assertThat(lines.stream().filter(line -> line.contains(UncheckedIOException.class.getName())).toList())
 			.as("the log lines about the 2 sequences of failures")
 			.hasSize(2)
-			.allMatch(line -> line.startsWith("WARN ") || line.startsWith("ERROR "));
+			.allMatch(line -> line.startsWith("WARN ") || line.startsWith("ERROR "))
+			.allMatch(line -> line.contains(IOException.class.getName()), "has the class of the cause");
 		assertThat(lines).as("the application log").noneMatch(line -> line.contains(TEXT_OF_THE_FAILURE));
 	}
 

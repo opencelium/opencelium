@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The form of a heartbeat on the broker. Core and the worker can have different versions, so the names of the fields, the
-/// label of the signature and the worker ID are fixed here.
+/// signed bytes and the worker ID are fixed here.
 class HeartbeatMessageTest {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();

@@ -1,7 +1,6 @@
 package io.opencelium.execution.heartbeat;
 
 import java.io.IOException;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -16,10 +15,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
+import io.opencelium.execution.testsupport.fixture.FilePermissions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Core ignores a heartbeat whose number is not higher than the last one of the worker.
 class HeartbeatNumberTest {
@@ -93,7 +92,7 @@ class HeartbeatNumberTest {
 
 	@Test
 	void constructorStopsTheStartAndKeepsTheFileWhenTheSystemUserCannotReadTheState() throws IOException {
-		assumeTrue(posixAndNotRoot(), "needs POSIX permissions and a user that they apply to");
+		FilePermissions.assumeThatTheyApply();
 		Files.writeString(state(), "a state of another system user");
 		Files.setPosixFilePermissions(state(), Set.of());
 
@@ -125,11 +124,6 @@ class HeartbeatNumberTest {
 	private void assertStopsTheStart() {
 		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> new HeartbeatNumber(tmp, clock))
 			.withMessageContaining(state().toString());
-	}
-
-	private static boolean posixAndNotRoot() {
-		return FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
-				&& !"root".equals(System.getProperty("user.name"));
 	}
 
 }

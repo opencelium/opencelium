@@ -86,6 +86,16 @@ public final class LocalRabbitMq implements AutoCloseable {
 		return user;
 	}
 
+	/// Takes 1 permission of OpenCelium away: `configure`, `write` or `read`. The broker closes the connections of the user.
+	public void refuse(BrokerUser user, String permission) {
+		send("PUT", permissionsOf(user),
+				PERMISSIONS_OF_OPENCELIUM.replaceAll("\"" + permission + "\": \"[^\"]*\"", "\"" + permission + "\": \"\""));
+	}
+
+	public void deleteExchange(String exchange) {
+		send("DELETE", "/exchanges/" + virtualHost + "/" + exchange, "");
+	}
+
 	public boolean hasExchange(String exchange) {
 		return isSuccess(answerTo("GET", "/exchanges/" + virtualHost + "/" + exchange, ""));
 	}
@@ -93,8 +103,18 @@ public final class LocalRabbitMq implements AutoCloseable {
 	/// Gives the name of a new queue, which gets a copy of each later message of the exchange. Nobody sends a message with the
 	/// routing key of this queue, so only an exchange of the type fanout fills it.
 	public String newQueueOn(String exchange) {
+		return newQueueOn(exchange, "{\"durable\": true}");
+	}
+
+	/// A queue without a place for a message, so the broker refuses each later message of the exchange.
+	public void newFullQueueOn(String exchange) {
+		newQueueOn(exchange, """
+				{"durable": true, "arguments": {"x-max-length": 0, "x-overflow": "reject-publish"}}""");
+	}
+
+	private String newQueueOn(String exchange, String properties) {
 		String queue = nameFor("queue");
-		send("PUT", "/queues/" + virtualHost + "/" + queue, "{\"durable\": true}");
+		send("PUT", "/queues/" + virtualHost + "/" + queue, properties);
 		send("POST", "/bindings/" + virtualHost + "/e/" + exchange + "/q/" + queue, "{\"routing_key\": \"" + queue + "\"}");
 		return queue;
 	}

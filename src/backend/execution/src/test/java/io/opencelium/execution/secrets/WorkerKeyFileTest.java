@@ -6,7 +6,6 @@ import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -27,12 +26,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.transport.WorkerPublicKeys;
 import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.execution.testsupport.fixture.FilePermissions;
 import io.opencelium.execution.testsupport.fixture.KeyTexts;
 
 import static io.opencelium.execution.testsupport.assertion.SignatureAssertions.isSignatureOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// The keys identify a worker. So the file with them must never get new keys, and no other system user may read it.
 class WorkerKeyFileTest {
@@ -144,7 +143,7 @@ class WorkerKeyFileTest {
 	/// For example a start with another system user.
 	@Test
 	void loadOrCreateStopsTheStartAndKeepsTheFileWhenTheSystemUserCannotReadIt() throws IOException {
-		assumeTrue(posixAndNotRoot(), "needs POSIX permissions and a user that they apply to");
+		FilePermissions.assumeThatTheyApply();
 		new WorkerKeyFile(tmp).loadOrCreate();
 		String content = Files.readString(file());
 		List<String> keys = KeyTexts.in(file());
@@ -175,11 +174,6 @@ class WorkerKeyFileTest {
 		StringWriter trace = new StringWriter();
 		failure.printStackTrace(new PrintWriter(trace, true));
 		return trace.toString();
-	}
-
-	private static boolean posixAndNotRoot() {
-		return FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
-				&& !"root".equals(System.getProperty("user.name"));
 	}
 
 	private static String permissionsOf(Path file) {
