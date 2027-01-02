@@ -31,6 +31,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFieldB
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -97,8 +98,9 @@ class LoopReferenceTest {
 	/// A path of a workflow has 500 characters or less, with its start `body.$`. So only a save refuses the shorter
 	/// name.
 	@ParameterizedTest(name = "{0} characters")
-	@ValueSource(ints = { 495, 600 })
-	void convertGivesAStopScriptOnlyInTheItemsWithTheLongNameWhenLoopsGoThroughWebhookValues(int length) {
+	@CsvSource({ "495, refused", "600, unknown-source" })
+	void convertGivesAStopScriptOnlyInTheItemsWithTheLongNameWhenLoopsGoThroughWebhookValues(int length,
+			String cause) {
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(loopOver("0", "i", "${ids:array}"), notes("0_0", "{ \"title\": \"New\" }"),
 					loopOver("1", "i", "${" + "a".repeat(length) + ":array}"), notes("1_0", "{ \"title\": \"New\" }")));
@@ -108,6 +110,7 @@ class LoopReferenceTest {
 		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/loop_2/items");
 		assertThat(converted.warningTuples())
 			.containsExactly(tuple("loop_2", "/draft/nodes/loop_2/items", "stop-script"));
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/loop_2/items", cause));
 	}
 
 	@Test
@@ -148,6 +151,7 @@ class LoopReferenceTest {
 
 		assertThat(converted.node("loop_1")).containsEntry("items", "{#tickets_read_1.rs.body.$.result[*]}");
 		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/loop_2/items");
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/loop_2/items", "unknown-source"));
 	}
 
 	@Test
@@ -626,6 +630,93 @@ class LoopReferenceTest {
 		assertThat(converted.scripts().get(TITLE)).containsEntry("inputs", Map.of("VAR_0", "{#loop_1.item.$.key}", "VAR_1",
 				"{#loop_1.item.$.value.name}", "VAR_2", "{#loop_2.item}"));
 		assertThat(converted.warnings()).isEmpty();
+	}
+
+	/// `#7A7A7A` is the color of a method that answers XML, and `#9EC798` that of a method in a finished LOOP.
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			xml-response   | for #7A7A7A.(response).body.$.result[]
+			xml-response   | forin {%#7A7A7A.(response).body.$.fields%}
+			xml-response   | {%#7A7A7A.(response).body.$.names%} SplitString ';'
+			unknown-source | for #00AA11.(response).body.$.result[]
+			unknown-source | forin {%#00AA11.(response).body.$.fields%}
+			unknown-source | {%#00AA11.(response).body.$.names%} SplitString ';'
+			unknown-round  | for #9EC798.(response).body.$.result[]
+			unknown-round  | for #FFCFB5.(response).body.$.result[k].items[]
+			list           | for 5
+			list           | for ${ids:string}
+			list           | forin ${fields:number}
+			list           | forin {%#FFCFB5.(response).body.$.fields%} or more
+			list           | {%#FFCFB5.(response).body.$.names%} SplitString '.'
+			list           | 'a;b' SplitString ';'
+			""")
+	void convertGivesTheCauseInTheItemsWhenTheOldLoopHasNoRule(String cause, String expression) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(tickets(), withXmlResponse(method("1", "tickets.find").put("color", "#7A7A7A")),
+					loopOver("2", "i", LIST), close("2_0"), loop("3").put("iterator", "k").put("expression", expression),
+					notes("3_0", NEW_NOTE)));
+
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/loop_2/items", cause));
+	}
+
+	@Test
+	void convertGivesTheCauseListWhenTheExpressionOfTheLoopIsNoText() {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(loop("0").put("expression", 5), notes("0_0", NEW_NOTE)));
+
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/loop_1/items", "list"));
+	}
+
+	@Test
+	void convertGivesTheCauseXmlResponseInTheLoopWhenTheLoopAndTheReferenceReadAnXmlResponse() {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(withXmlResponse(tickets()),
+				loopOver("1", "i", LIST), loopOverFields("1_0", "k", OBJECT), loopOverParts("1_0_0", "s", TEXT, ";"),
+				notes("1_0_0_0", """
+						{ "id": "#FFCFB5.(response).body.$.result[i].id",
+						  "key": "#FFCFB5.(response).body.$.fields['k']~",
+						  "name": "#FFCFB5.(response).body.$.names[s]~", "title": "New" }""")));
+
+		String body = "/draft/nodes/" + READER + "/request/body";
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/loop_1/items", "xml-response",
+				"/draft/nodes/loop_2/items", "xml-response", "/draft/nodes/loop_3/items", "xml-response", body + "/id",
+				"xml-response", body + "/key", "xml-response", body + "/name", "xml-response"));
+	}
+
+	/// `k` is the letter of the LOOP with `forin`, `s` that of the LOOP with `SplitString`, and `i` that of the LOOP with
+	/// `for`.
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			an unknown letter                | #FFCFB5.(response).body.$.result[x].id
+			the letter of an object          | #FFCFB5.(response).body.$.result[k].id
+			the letter of a text             | #FFCFB5.(response).body.$.result[s].id
+			the name in another object       | #FFCFB5.(response).body.$.others['k']~
+			the value in another object      | #FFCFB5.(response).body.$.others['k'].id
+			the object of the request        | #FFCFB5.(request).body.$.fields['k']
+			the object of another method     | #7A7A7A.(response).body.$.fields['k']
+			a global variable                | {{global.fields['k']}}
+			a part of another text           | #FFCFB5.(response).body.$.others[s]~
+			the name with an unknown letter  | #FFCFB5.(response).body.$.fields['x']~
+			the value with an unknown letter | #FFCFB5.(response).body.$.fields['x']
+			the part with an unknown letter  | #FFCFB5.(response).body.$.names[x]~
+			""")
+	void convertGivesTheCauseUnknownRoundWhenTheLetterIsUnknownOrItsLoopGoesThroughOtherData(String rule,
+			String old) {
+		assertThat(ConvertedTemplate.of(withAReaderInTheLoops(old)).causes()).isEqualTo(Map.of(TITLE, "unknown-round"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("readersWithoutALoopAtTheSameDepth")
+	void convertGivesTheCauseUnknownRoundWhenTheLoopOfTheMethodIsNotAroundTheReader(String rule, ObjectNode file) {
+		assertThat(ConvertedTemplate.of(file).causes()).isEqualTo(Map.of(TITLE, "unknown-round"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "#FFCFB5.(response).body.$.result[i].id", "#FFCFB5.(response).body.$.fields['k'].name" })
+	void convertGivesTheCauseUnknownRoundWhenTheLoopOfTheLetterIsNotAroundTheReader(String old) {
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(tickets(), loopOver("1", "i", LIST),
+				loopOverFields("1_0", "k", OBJECT), close("1_0_0"), notes("2", "{ \"title\": \"" + old + "\" }")));
+
+		assertThat(converted.causes()).isEqualTo(Map.of(TITLE, "unknown-round"));
 	}
 
 	private static ObjectNode withAReaderInTheLoops(String title) {

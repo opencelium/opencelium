@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.legacy;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -20,14 +21,18 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBindingFrom;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.method;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withEndpoint;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -149,6 +154,44 @@ class ConversionSizeTest {
 		assertIsTheTitle("{#tickets_read_1.rs.body.$.a}".repeat(330_000), converted);
 	}
 
+	/// Only the last reference reads the XML response, and its cause is the first one of the table.
+	@Test
+	void convertGivesTheCauseInTimeWhenATextAndAConditionHaveVeryManyReferencesWithoutARule() {
+		String unknown = "{%#00AA11.(response).body.$.a%}";
+		String ofXml = "{%#E6A8D7.(response).body.$.a%}";
+		ObjectNode users = withXmlResponse(method("0", "users.read").put("color", "#E6A8D7"));
+		ObjectNode reader = method("1", "objects.make");
+		((ObjectNode) reader.at("/request/body/fields")).put("title", unknown.repeat(300_000) + ofXml);
+
+		ConvertedTemplate text = ConvertedTemplate.of(withSteps(users, reader));
+		ConvertedTemplate oldCondition = ConvertedTemplate
+			.of(withSteps(users, condition("1", (unknown + " = 1 || ").repeat(200_000) + ofXml + " = 1")));
+
+		assertThat(text.causes())
+			.isEqualTo(Map.of("/draft/nodes/" + READER + "/request/body/title", "xml-response"));
+		assertThat(oldCondition.causes()).isEqualTo(Map.of("/draft/nodes/if_1/condition", "xml-response"));
+	}
+
+	/// An examination of each variable for each target needs minutes. A save refuses so many scripts, but only after the
+	/// conversion.
+	@Test
+	void convertGivesTheCauseInTimeWhenAFieldBindingHasVeryManyVariablesAndVeryManyTargets() {
+		String variables = IntStream.range(0, 60_000)
+			.mapToObj(i -> "//var VAR_" + i + " = #00AA11.(response).body.$.a" + i + ";")
+			.collect(Collectors.joining("\n"));
+		ObjectNode binding = withVariables(fieldBindingFrom(List.of("#00AA11.(response).body.$.a"), "#9EC798",
+				"body.$.limit", "RESULT_VAR = VAR_0 + 1;"), variables);
+
+		Measured conversion = convert(ConvertedTemplate.bodyOf(OldTemplateFiles.withManyTargets(20_000, binding)));
+
+		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class, result -> {
+			Map<String, String> codes = new ConvertedTemplate(result.body(), result.warnings()).stopScripts();
+			assertThat(codes.size()).as("the number of the stop scripts").isEqualTo(20_001);
+			assertThat(codes.values().stream().map(StopScripts::lastLineOf).distinct())
+				.containsExactly(StopScripts.lastLine("unknown-source"));
+		});
+	}
+
 	/// A selector with the letter becomes 6 times as long. A selector with a number shows the work without this growth.
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "#FFCFB5.(response).body.$.a<selectors>", "{{global.a<selectors>}}", "${a<selectors>}" })
@@ -216,6 +259,21 @@ class ConversionSizeTest {
 				arguments("6,000 `!` in each other", "!(".repeat(6_000) + correct + ")".repeat(6_000)),
 				arguments("19,000 `!`", "!".repeat(19_000) + "<active>"),
 				arguments("2,000 comparisons in each other", correct + " = 'true'".repeat(2_000)));
+	}
+
+	/// The expression of each comparison has the left value 50 times, and each ` = 1` would copy it.
+	@Test
+	void convertReadsOnlyTheReferencesWhenAVeryLongConditionHasVeryManyComparisonsWithALongExpression() {
+		String comparison = "{%#FFCFB5.(response).body.$." + "a".repeat(126) + "%} AllowList '" + "a,".repeat(49) + "a'"
+				+ "=1".repeat(190);
+
+		Measured conversion = convert(ConvertedTemplate
+			.bodyOf(ConvertedCondition.fileWith((comparison + " || ").repeat(14_000) + "{token} = 1")));
+
+		assertThat(conversion.result()).isInstanceOfSatisfying(OldTemplateResult.Converted.class,
+				result -> assertThat(new ConvertedTemplate(result.body(), result.warnings()).causes())
+					.isEqualTo(Map.of("/draft/nodes/if_1/condition", "condition")));
+		assertThat(conversion.allocatedBytes()).as("the bytes that the conversion allocates").isLessThan(10L * LIMIT);
 	}
 
 	/// The expression has the left value 1 time for each part, so a long path makes it many times as long.

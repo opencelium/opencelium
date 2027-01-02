@@ -32,7 +32,7 @@ final class RequestConversion {
 
 	private static final String QUERY = "query";
 
-	private static final String HEADER = "header";
+	static final String HEADER = "header";
 
 	private static final String BODY = "body";
 
@@ -97,10 +97,14 @@ final class RequestConversion {
 	private Object urlOf(String address) {
 		// No part of a path can be removed, because the request would go to another URL.
 		if (ValueConversion.isPaging(address)) {
-			return StopScript.field(OpenPlaceCause.OTHER, null);
+			return StopScript.field(references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(address)), null);
 		}
-		String url = references.textOf(address, true);
-		return url != null ? withEscapedColons(url) : StopScript.ofAReference(address);
+		try {
+			return withEscapedColons(references.textOf(address, true));
+		}
+		catch (NoRuleException _) {
+			return StopScript.ofAReference(address, references);
+		}
 	}
 
 	/// A colon in the path starts a path parameter, but not in braces.
@@ -168,7 +172,9 @@ final class RequestConversion {
 	private @Nullable Object queryValueOf(OldQuery.Pair pair) {
 		String value = valueOf(pair);
 		return hasAnEncodedReferenceOrBrace(pair.oldValue(), value)
-				? size.add(StopScript.field(OpenPlaceCause.OTHER, null)) : ValueConversion.whole(value, references);
+				? size.add(StopScript.field(
+						references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(pair.oldValue())), null))
+				: ValueConversion.whole(value, references);
 	}
 
 	/// The old engine fills the URL, and the text is decoded after that. A `{%` is no correct sequence, so a decoding

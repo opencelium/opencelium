@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.legacy;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -11,12 +12,15 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.workflow.rules.CheckCode;
 import io.opencelium.core.workflow.rules.CheckResult;
+import io.opencelium.core.workflow.rules.Finding;
 import io.opencelium.core.workflow.rules.OpenPlaceCause;
 import io.opencelium.core.workflow.rules.StopScriptPlace;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.ScriptForm;
 
 /// Puts a stop script at each part of the draft that a save refuses, so that the converter has no copy of a rule of a
 /// save. 1 object is for 1 draft.
@@ -38,11 +42,11 @@ final class RefusedParts {
 		RefusedParts parts = new RefusedParts(draft, content);
 		for (int examination = 1; examination < MAX_EXAMINATIONS; examination++) {
 			// 2 errors of 1 script have 1 place, and a second repair of it would lose the old code.
-			List<StopScriptPlace> places = examine(draft, scriptEngine).errors()
-				.stream()
-				.flatMap(error -> StopScriptPlace.of(draft, error.path()).stream())
-				.distinct()
-				.toList();
+			Map<StopScriptPlace, OpenPlaceCause> places = new LinkedHashMap<>();
+			for (Finding error : examine(draft, scriptEngine).errors()) {
+				StopScriptPlace.of(draft, error.path())
+					.ifPresent(place -> places.merge(place, causeOf(error.code(), place), OpenPlaceCause::first));
+			}
 			if (places.isEmpty()) {
 				return;
 			}
@@ -56,24 +60,33 @@ final class RefusedParts {
 				: TemplateDraftRules.examineWithEachCodeCorrect(draft);
 	}
 
+	private static OpenPlaceCause causeOf(CheckCode error, StopScriptPlace place) {
+		return switch (error) {
+			// A password in a URL is no typed credential of a header.
+			case CLEAR_TEXT_CREDENTIAL -> place.steps().contains(RequestConversion.HEADER) ? OpenPlaceCause.CREDENTIAL
+					: OpenPlaceCause.REFUSED;
+			// Only a stop script of the converter stands at such a place, and its own cause counts.
+			case SCRIPT_NOT_PERMITTED -> OpenPlaceCause.OTHER;
+			default -> OpenPlaceCause.REFUSED;
+		};
+	}
+
 	/// Changes the order 1 time for all places: an insert into a list for each place would take too long.
-	private void putStopScripts(List<StopScriptPlace> places) {
+	private void putStopScripts(Map<StopScriptPlace, OpenPlaceCause> places) {
 		Map<String, String> scriptsBefore = new HashMap<>();
 		Set<String> removedNodes = new HashSet<>();
-		for (StopScriptPlace place : places) {
+		places.forEach((place, cause) -> {
 			Map<String, Object> node = content.nodes().get(place.alias());
 			switch (place.kind()) {
-				case VALUE -> replace(node, place);
-				case BEFORE_NODE -> {
-					stopBefore(place.alias(), scriptsBefore);
-					remove(node, place.steps());
-				}
+				case VALUE -> replace(node, place, cause);
+				case BEFORE_NODE ->
+					stopBefore(place.alias(), firstCauseIn(remove(node, place.steps()), cause), scriptsBefore);
 				case NODE -> {
-					stopBefore(place.alias(), scriptsBefore);
+					stopBefore(place.alias(), firstCauseIn(node, cause), scriptsBefore);
 					removedNodes.add(place.alias());
 				}
 			}
-		}
+		});
 		removedNodes.forEach(alias -> {
 			content.size().remove(alias);
 			content.size().remove(content.nodes().remove(alias));
@@ -82,8 +95,26 @@ final class RefusedParts {
 				orderWith((List<?>) draft.get(WorkflowRules.ORDER), scriptsBefore, removedNodes));
 	}
 
-	private void stopBefore(String alias, Map<String, String> scriptsBefore) {
-		content.addStopScriptBefore(alias).ifPresent(script -> scriptsBefore.put(alias, script));
+	private void stopBefore(String alias, OpenPlaceCause cause, Map<String, String> scriptsBefore) {
+		content.addStopScriptBefore(alias, cause).ifPresent(script -> scriptsBefore.put(alias, script));
+	}
+
+	private static OpenPlaceCause firstCauseIn(@Nullable Object value, OpenPlaceCause known) {
+		if (value instanceof Map<?, ?> object && object.get(ScriptForm.KEY) instanceof Map<?, ?> script) {
+			return OpenPlaceCause.ofStopScript(script.get(StopScript.CODE))
+				.map(cause -> OpenPlaceCause.first(known, cause))
+				.orElse(known);
+		}
+		Collection<?> children = switch (value) {
+			case Map<?, ?> object -> object.values();
+			case List<?> list -> list;
+			case null, default -> List.of();
+		};
+		OpenPlaceCause first = known;
+		for (Object child : children) {
+			first = firstCauseIn(child, first);
+		}
+		return first;
 	}
 
 	private static List<Object> orderWith(List<?> order, Map<String, String> scriptsBefore, Set<String> removedNodes) {
@@ -107,32 +138,38 @@ final class RefusedParts {
 
 	/// The replaced value leaves the count of the size, so that a repaired part does not count 2 times.
 	@SuppressWarnings("unchecked") // Each object and each list around a place is of the converter, and it can change.
-	private void replace(Map<String, Object> node, StopScriptPlace place) {
+	private void replace(Map<String, Object> node, StopScriptPlace place, OpenPlaceCause cause) {
 		String last = place.steps().getLast();
 		Object parent = parentOf(node, place.steps());
 		if (parent instanceof Map<?, ?> object && object.containsKey(last)) {
-			Object script = stopScriptFor(place.alias(), object.get(last));
+			Object script = stopScriptFor(place.alias(), object.get(last), cause);
 			content.size().remove(((Map<String, Object>) object).put(last, script));
 			content.size().add(script);
 		}
 		else if (parent instanceof List<?> list) {
 			int i = Integer.parseInt(last);
-			Object script = stopScriptFor(place.alias(), list.get(i));
+			Object script = stopScriptFor(place.alias(), list.get(i), cause);
 			content.size().remove(((List<Object>) list).set(i, script));
 			content.size().add(script);
 		}
 	}
 
-	private Object stopScriptFor(String alias, @Nullable Object refused) {
-		return StopScript.field(OpenPlaceCause.OTHER, content.oldTextOf(alias, refused));
+	private Object stopScriptFor(String alias, @Nullable Object refused, OpenPlaceCause cause) {
+		// A converted code that a save refuses has its own cause, also for a name or a path in an input of it.
+		OpenPlaceCause named = content.isConvertedCode(refused) ? OpenPlaceCause.CODE : firstCauseIn(refused, cause);
+		return StopScript.field(named, content.oldTextOf(alias, refused));
 	}
 
-	private void remove(Map<String, Object> node, List<String> steps) {
+	/// The removed value, or `null` when another place of the same examination removed it already.
+	private @Nullable Object remove(Map<String, Object> node, List<String> steps) {
 		String last = steps.getLast();
 		if (parentOf(node, steps) instanceof Map<?, ?> object && object.containsKey(last)) {
 			content.size().remove(last);
-			content.size().remove(object.remove(last));
+			Object removed = object.remove(last);
+			content.size().remove(removed);
+			return removed;
 		}
+		return null;
 	}
 
 	/// `null` when another place of the same examination replaced or removed a value on the path.

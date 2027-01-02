@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.legacy;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -200,6 +201,45 @@ class ConditionConversionTest {
 		ConvertedCondition.assertIsAStopScriptWithTheOldText(old);
 	}
 
+	/// `#E6A8D7` is the color of a method that answers XML.
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			xml-response   ; {%#E6A8D7.(response).body.$.state%} = 'open'
+			xml-response   ; {%#E6A8D7.(response).success.state%} NotNull
+			xml-response   ; <state> Like "%{%#E6A8D7.(response).body.$.state%}%"
+			unknown-source ; {%#00AA11.(response).body.$.state%} = 'open'
+			unknown-source ; <state> Like "%{%#00AA11.(response).body.$.state%}%"
+			unknown-source ; <state> = 'open' || ${ticket id:string} = 'open'
+			unknown-source ; {%#FFCFB5.(response).body.$.result[*].["Host address"]%} Contains 'a'
+			unknown-round  ; {%#FFCFB5.(response).body.$.result[i].id%} = 5
+			two-lists      ; <tags[*]> Contains <vips[*]>
+			two-lists      ; <tags[*]> NotContains <vips[]>
+			two-lists      ; ${ids:array} Contains <vips[*]>
+			two-lists      ; <tags[*]> ContainsSubStr <vips[*]>
+			two-lists      ; <state> ContainsSubStr <vips[*]>
+			two-lists      ; <state> NotContainsSubStr <vips[]>
+			dates          ; <due> > current_date()
+			dates          ; <due> = current_date('Europe/Berlin')
+			dates          ; <state> = 'open' && <due> < current_date_time()
+			dates          ; current_time_mills() > 5
+			dates          ; <due> > date_parse('2026-12-24', 'yyyy-MM-dd')
+			dates          ; <due> >= "2026-12-24"
+			dates          ; '2026-12-24' < <due>
+			dates          ; <due> <= '2026-12-24T10:00:00'
+			condition      ; <state> > 'open'
+			condition      ; {%#FFCFB5.(response).fail.message%} > 'open'
+			condition      ; {token} = 'open'
+			condition      ; <state> = {token}
+			condition      ; <state> IsTypeOf 'OBJ'
+			condition      ; <state> AllowList ['open', 'new']
+			condition      ; <state> AllowList ','
+			condition      ; <state> AllowList <other>
+			condition      ; <state> DenyList ${states}
+			""")
+	void convertGivesTheCauseOfThePartWithoutARuleWhenTheConditionGetsAStopScript(String cause, String old) {
+		assertThat(ConvertedCondition.causeOf(old)).isEqualTo(cause);
+	}
+
 	@Test
 	void convertGivesAStopScriptWhenTheConditionIsNoText() {
 		ObjectNode file = ConvertedCondition.fileWith("<state> = 'open'");
@@ -207,8 +247,11 @@ class ConditionConversionTest {
 		ObjectNode withoutACondition = ConvertedCondition.fileWith("<state> = 'open'");
 		((ObjectNode) withoutACondition.at("/connection/fromConnector/operators/0")).remove("expression");
 
-		ConvertedCondition.assertIsTheOnlyStopScript(ConvertedTemplate.of(file));
-		ConvertedCondition.assertIsTheOnlyStopScript(ConvertedTemplate.of(withoutACondition));
+		for (ObjectNode withoutAText : List.of(file, withoutACondition)) {
+			ConvertedTemplate converted = ConvertedTemplate.of(withoutAText);
+			ConvertedCondition.assertIsTheOnlyStopScript(converted);
+			assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/if_1/condition", "condition"));
+		}
 	}
 
 	/// An `exists` or `empty` accepts a missing value, so a webhook value has no function of its type there.

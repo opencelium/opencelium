@@ -70,7 +70,7 @@
             "reference": "{#ticket_read_1[{#loop_2.index}].rs.body.$.reference?}",
             "summary": {
               "$oc_script": {
-                "code": "// #FFCFB5.(response).body.$.result[i].title\n// #E6A8D7.(response).body.$.reference\nthrow new Error('Not converted: other. Replace this script.');"
+                "code": "// #FFCFB5.(response).body.$.result[i].title\n// #E6A8D7.(response).body.$.reference\nthrow new Error('Not converted: unknown-source. Replace this script.');"
               }
             },
             "owner": {
@@ -113,7 +113,7 @@
             "request": "{#tickets_list_1.rs.header.$.X-Request-Id}",
             "last": {
               "$oc_script": {
-                "code": "// #F5D491.(response).body.$.id\nthrow new Error('Not converted: other. Replace this script.');"
+                "code": "// #F5D491.(response).body.$.id\nthrow new Error('Not converted: unknown-round. Replace this script.');"
               }
             }
           }

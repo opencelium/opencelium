@@ -86,10 +86,20 @@ final class ValueConversion {
 	}
 
 	/// Each reference is a text of its own for each target: the LOOPs around the reader change it.
-	private @Nullable Object boundValueOf(FieldBindings.Target target) {
+	private Object boundValueOf(FieldBindings.Target target) {
 		OldFieldBinding binding = target.binding();
-		Object value = binding == null ? null : binding.valueFor(references::valueOf);
-		return value != null ? value : target.stopScript();
+		if (binding != null) {
+			try {
+				Object value = binding.valueFor(references::valueOf);
+				if (value != null) {
+					return value;
+				}
+			}
+			catch (NoRuleException _) {
+				// The stop script examines each reference of the binding.
+			}
+		}
+		return references.stopScriptOf(target.lastBinding());
 	}
 
 	private Object objectOf(Map<?, ?> object, FieldBindings.@Nullable Target target) {
@@ -125,7 +135,7 @@ final class ValueConversion {
 			if (value == PAGING) {
 				size.resetTo(before);
 				// Without the list, the field of a binding in it would be lost.
-				return target == null ? PAGING : size.add(target.stopScript());
+				return target == null ? PAGING : size.add(references.stopScriptOf(target.lastBinding()));
 			}
 			converted.add(value);
 		}
@@ -136,8 +146,14 @@ final class ValueConversion {
 		if (isPaging(text)) {
 			return PAGING;
 		}
-		Object converted = references.valueOf(text);
-		return size.add(converted != null ? converted : StopScript.ofAReference(text));
+		Object converted;
+		try {
+			converted = references.valueOf(text);
+		}
+		catch (NoRuleException _) {
+			converted = StopScript.ofAReference(text, references);
+		}
+		return size.add(converted);
 	}
 
 }

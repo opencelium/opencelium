@@ -183,6 +183,41 @@ class OldScriptConversionTest {
 				arguments("null", withLanguage(bindingWith(code), null)), arguments("no language", withoutTheField));
 	}
 
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("codesWithoutARule")
+	void convertGivesTheCauseOfTheCodeWhenTheOldCodeHasNoRule(String cause, String rule, ObjectNode binding) {
+		assertThat(ConvertedScript.causeOf(binding, EACH_CODE_CORRECT)).isEqualTo(cause);
+	}
+
+	static Stream<Arguments> codesWithoutARule() {
+		String code = "RESULT_VAR = VAR_0 + VAR_1;";
+		ObjectNode withoutALanguage = bindingWith(code);
+		((ObjectNode) withoutALanguage.get("enhancement")).remove("language");
+		return Stream.of(
+				arguments("global-variable-write", "set", bindingWith("set(\"limit\", VAR_0);\nRESULT_VAR = VAR_1;")),
+				arguments("other-language", "ruby", withLanguage(bindingWith(code), "ruby")),
+				arguments("other-language", "null as the language", withLanguage(bindingWith(code), null)),
+				arguments("other-language", "no language", withoutALanguage),
+				arguments("unknown-source", "an unknown color in ref",
+						bindingWith("RESULT_VAR = ref(\"#00AA11.(response).body.$.team\");")),
+				arguments("unknown-round", "an unknown letter in ref",
+						bindingWith("RESULT_VAR = ref(\"#FFCFB5.(response).body.$.result[x].id\");")),
+				arguments("code", "ref with a variable", bindingWith("RESULT_VAR = ref(VAR_1);")),
+				arguments("code", "ref without a text", bindingWith("RESULT_VAR = ref();")),
+				arguments("code", "ref with other quotes",
+						bindingWith("RESULT_VAR = ref('#FFCFB5.(response).body.$.team');")),
+				arguments("code", "ref with a part of a text",
+						bindingWith("RESULT_VAR = ref(\"#FFCFB5.(response).body.$.\" + VAR_1);")),
+				arguments("code", "a call of a global variable",
+						withVariables(bindingWith("RESULT_VAR = VAR_1(VAR_0, 'dd.MM');"), """
+								//var VAR_0 = #FFCFB5.(response).body.$.id;
+								//var VAR_1 = {{global.formatDate}};""")),
+				arguments("code", "a line with a space",
+						withVariables(bindingWith(code), "// var VAR_0 = #FFCFB5.(response).body.$.team;")),
+				arguments("code", "a line with another name",
+						withVariables(bindingWith(code), "//var total = #FFCFB5.(response).body.$.team;")));
+	}
+
 	/// A stop script is a script too, so a repair changes nothing for such an installation.
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "RESULT_VAR = VAR_0 + 1;", "RESULT_VAR = ;" })

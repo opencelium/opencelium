@@ -7,6 +7,8 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import io.opencelium.core.workflow.rules.OpenPlaceCause;
+
 /// A quoted text of an old condition: its literal texts and the expressions of its references, in their sequence.
 record OldText(List<Segment> segments) {
 
@@ -123,7 +125,7 @@ record OldText(List<Segment> segments) {
 
 	private String literal() {
 		if (segments.stream().anyMatch(Segment::reference)) {
-			throw new NoRuleException();
+			throw new NoRuleException(OpenPlaceCause.CONDITION);
 		}
 		return segments.stream().map(Segment::text).collect(Collectors.joining());
 	}

@@ -40,6 +40,7 @@ import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withFields
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withHeader;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withSteps;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withVariables;
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withXmlResponse;
 import static io.opencelium.core.workflow.legacy.ConvertedScript.bindingFrom;
 import static io.opencelium.core.workflow.legacy.ConvertedScript.bindingWith;
 import static io.opencelium.core.workflow.legacy.ConvertedTemplate.EACH_CODE_CORRECT;
@@ -97,12 +98,11 @@ class RefusedPartsTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("refusedParts")
-	void convertGivesAnOpenPlaceWithACauseAndItsRepairWhenASaveRefusesAPart(String part, ObjectNode file, String alias,
-			String path) {
+	void convertGivesAnOpenPlaceWithItsCauseAndItsRepairWhenASaveRefusesAPart(String part, String cause,
+			ObjectNode file, String alias, String path) {
 		ConvertedTemplate converted = ConvertedTemplate.of(file, Optional.of(QUICK_JS));
 
 		assertThat(converted.openPlacesInAResponse()).singleElement().satisfies(warning -> {
-			String cause = (String) warning.get("cause");
 			assertThat(warning).isEqualTo(StopScripts.warning(alias, path, cause));
 			assertThat(StopScripts.lastLineOf(converted.stopScripts().get(path))).isEqualTo(StopScripts.lastLine(cause));
 		});
@@ -110,20 +110,98 @@ class RefusedPartsTest {
 
 	static Stream<Arguments> refusedParts() {
 		return Stream.of(
-				arguments("a typed credential in a header",
+				arguments("a typed credential in a header", "credential",
 						withSteps(withHeader(method("0", "tickets.read"),
 								"{ \"Authorization\": \"Basic " + MARKER + "\" }")),
 						"script_1", "/draft/nodes/script_1"),
-				arguments("a password in the URL",
+				arguments("a placeholder in the header Authorization of a request without a connector", "credential",
+						withSteps(withHeader(httpRequest("0", "notify"), "{ \"Authorization\": \"{token}\" }")), "script_1",
+						"/draft/nodes/script_1"),
+				arguments("a password in the URL", "refused",
 						withSteps(withEndpoint(method("0", "tickets.read"), "https://anna:" + MARKER + "@desk.example.com")),
 						ALIAS, NODE + "/url"),
-				arguments("a number with too many digits",
+				arguments("a number with too many digits", "refused",
 						withSteps(withFields(method("0", "tickets.read"), "{ \"id\": " + NUMBER_OF_35_DIGITS + " }")),
 						ALIAS, BODY + "/id"),
-				arguments("a condition with a pattern that RE2 does not know",
+				arguments("a key of an object", "refused",
+						withSteps(withFields(method("0", "tickets.read"), "{ \"params\": { \"$oc_note\": 5 } }")), ALIAS,
+						BODY + "/params"),
+				arguments("the path of a reference", "refused",
+						withSteps(method("0", "tickets.make").put("color", "#FFCFB5"),
+								withFields(method("1", "tickets.read"),
+										"{ \"id\": \"#FFCFB5.(response).body.$." + "a".repeat(495) + "\" }")),
+						ALIAS, BODY + "/id"),
+				arguments("the path of the list of a LOOP", "refused",
+						withSteps(method("0", "tickets.make").put("color", "#FFCFB5"),
+								loop("1").put("expression", "for #FFCFB5.(response).body.$." + "a".repeat(495))),
+						"loop_1", "/draft/nodes/loop_1/items"),
+				arguments("a condition with a number with too many digits", "refused",
+						ConvertedCondition.fileWith("<count> = '" + NUMBER_OF_35_DIGITS + "'"), "if_1",
+						"/draft/nodes/if_1/condition"),
+				arguments("a condition with a pattern that RE2 does not know", "refused",
 						ConvertedCondition.fileWith("<state> RegExp '(?=o)open'"), "if_1", "/draft/nodes/if_1/condition"),
-				arguments("code with a syntax error", ConvertedScript.fileWith(bindingWith("RESULT_VAR = ;")),
+				arguments("code with more than 50 inputs", "code",
+						ConvertedScript.fileWith(bindingFrom(references(51), "RESULT_VAR = VAR_0 + 1;")), "objects_make_1",
+						ConvertedScript.TITLE),
+				arguments("code with more than 50,000 characters", "code",
+						ConvertedScript.fileWith(bindingWith("RESULT_VAR = '" + "x".repeat(50_000) + "';")),
+						"objects_make_1", ConvertedScript.TITLE),
+				arguments("code with a syntax error", "code", ConvertedScript.fileWith(bindingWith("RESULT_VAR = ;")),
 						"objects_make_1", ConvertedScript.TITLE));
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("headersWithATypedCredential")
+	void convertGivesTheCauseCredentialBeforeTheNodeWhenAHeaderHasATypedOne(String header, String value) {
+		ObjectNode method = withHeader(method("0", "tickets.read"), "{ \"" + header + "\": " + value + " }");
+
+		assertThat(ConvertedTemplate.of(withSteps(method)).causes())
+			.isEqualTo(Map.of("/draft/nodes/script_1", "credential"));
+	}
+
+	/// The header is no typed credential, and it accepts no stop script.
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			unknown-source | #00AA11.(response).body.$.token
+			xml-response   | #E6A8D7.(response).body.$.token
+			xml-response   | Bearer {%#E6A8D7.(response).body.$.token%}
+			""")
+	void convertGivesTheCauseOfTheReferenceBeforeTheNodeWhenTheHeaderAuthorizationHasOnlyAReferenceWithoutARule(
+			String cause, String old) {
+		ObjectNode method = withHeader(method("1", "tickets.read"), "{ \"Authorization\": \"" + old + "\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(withXmlResponse(method("0", "users.read").put("color", "#E6A8D7")), method));
+
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/script_1", cause));
+	}
+
+	/// The name of the other header cannot stay, and 1 stop script before the node is for the 2 headers.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{ \"Authorization\": \"Basic abc\", \"" + MARKER + "\": \"a\" }",
+			"{ \"" + MARKER + "\": \"a\", \"Authorization\": \"Basic abc\" }" })
+	void convertGivesTheCauseCredentialBeforeTheNodeWhenASaveAlsoRefusesAnotherHeader(String header) {
+		String file = withSteps(withHeader(method("0", "tickets.read"), header)).toString()
+			.replace(MARKER, "X\\u0000");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.requestOf(ALIAS)).containsEntry("header", Map.of());
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/script_1", "credential"));
+	}
+
+	/// A name of the query cannot hold a reference, so the stop script before the node is there before the first
+	/// examination.
+	@Test
+	void convertGivesTheCauseCredentialBeforeTheNodeWhenANameOfTheQueryAlsoHasAReference() {
+		ObjectNode method = withHeader(
+				withEndpoint(method("1", "tickets.read"), "{url}/tickets?{%#FFCFB5.(response).body.$.id%}=5"),
+				"{ \"Authorization\": \"Basic abc\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));
+
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/script_1", "credential"));
 	}
 
 	/// Only an operation node has a connector, so a placeholder is typed text here.
@@ -202,6 +280,7 @@ class RefusedPartsTest {
 		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", ALIAS);
 		assertThat(converted.stopScripts()).containsOnlyKeys("/draft/nodes/script_1");
 		assertThat(converted.requestOf(ALIAS)).containsEntry("body", Map.of("limit", 50));
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/script_1", "refused"));
 	}
 
 	/// The levels above the limit are in the body, and a stop script adds 2 levels of its own.
@@ -394,25 +473,28 @@ class RefusedPartsTest {
 	@ParameterizedTest(name = "{0}, {1} characters")
 	@MethodSource("loopsWithALongName")
 	void convertGivesAStopScriptWithTheOldTextInTheItemsWhenThePathOfTheLoopIsTooLong(String rule, int length,
-			String expression) {
+			String cause, String expression) {
 		ConvertedTemplate converted = ConvertedTemplate.of(
 				withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), loopOverFields("1", "k", OBJECT),
 						method("1_0", "tickets.find"), loopOverParts("2", "s", TEXT, ";"), method("2_0", "tickets.find"),
 						loop("3").put("expression", expression), method("3_0", "tickets.find")));
 
 		assertIsTheOnlyStopScriptInItems(converted, "loop_3", expression);
+		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/loop_3/items", cause));
 	}
 
 	static Stream<Arguments> loopsWithALongName() {
-		return Stream.of(495, 600).flatMap(length -> {
-			String name = "a".repeat(length);
-			return Stream.of(
-					arguments("the fields of an object", length, "forin {%#FFCFB5.(response).body.$." + name + "%}"),
-					arguments("the parts of a text", length,
-							"{%#FFCFB5.(response).body.$." + name + "%} SplitString ';'"),
-					arguments("the fields of a webhook value", length, "forin ${" + name + ":object}"),
-					arguments("the parts of a webhook value", length, "${" + name + ":string} SplitString ';'"));
-		});
+		return Stream.concat(loopsWithANameOf(495, "refused"), loopsWithANameOf(600, "unknown-source"));
+	}
+
+	private static Stream<Arguments> loopsWithANameOf(int length, String cause) {
+		String name = "a".repeat(length);
+		return Stream.of(
+				arguments("the fields of an object", length, cause, "forin {%#FFCFB5.(response).body.$." + name + "%}"),
+				arguments("the parts of a text", length, cause,
+						"{%#FFCFB5.(response).body.$." + name + "%} SplitString ';'"),
+				arguments("the fields of a webhook value", length, cause, "forin ${" + name + ":object}"),
+				arguments("the parts of a webhook value", length, cause, "${" + name + ":string} SplitString ';'"));
 	}
 
 	/// The expression of a LOOP with `forin` is no script, so the script engine does not examine it.

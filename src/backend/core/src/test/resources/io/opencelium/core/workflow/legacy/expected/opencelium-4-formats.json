@@ -74,7 +74,7 @@
             "access": "{#assets_list_1.rs.body.$['amp:ap']}",
             "asset": {
               "$oc_script": {
-                "code": "// #E6A8D7.(response).body.$.result[s].id\nthrow new Error('Not converted: other. Replace this script.');"
+                "code": "// #E6A8D7.(response).body.$.result[s].id\nthrow new Error('Not converted: unknown-round. Replace this script.');"
               }
             }
           }

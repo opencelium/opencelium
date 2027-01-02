@@ -71,7 +71,7 @@
         "type": "loop",
         "items": {
           "$oc_script": {
-            "code": "// for ${states:string}\nthrow new Error('Not converted: other. Replace this script.');"
+            "code": "// for ${states:string}\nthrow new Error('Not converted: list. Replace this script.');"
           }
         }
       },

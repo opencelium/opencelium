@@ -235,6 +235,7 @@ class StopScriptTest {
 		assertStopsWithAnError(converted.stopScripts().get(ITEMS));
 		assertThat(converted.warnings()).extracting(CheckResponse.Entry::alias, CheckResponse.Entry::code)
 			.containsExactly(tuple("loop_1", "stop-script"));
+		assertThat(converted.causes()).isEqualTo(Map.of(ITEMS, "list"));
 	}
 
 	/// An old text can be a credential, and core looks for none in the code of a script.

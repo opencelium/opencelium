@@ -5,7 +5,7 @@ A feature has 8 tasks or less. The status line is the only status in this folder
 A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
-Each task also changes the expected sample files of its parts. Until task 3, a part whose cause the converter does not know has the cause `other`. The text of this cause is correct for each part.
+Each task also changes the expected sample files of its parts.
 
 ## Task 1: feat(core): name each part of an old template file to repair
 - **Criteria:** WLR-01, WLR-02, WLR-08. **Status:** done
@@ -14,19 +14,7 @@ Each task also changes the expected sample files of its parts. Until task 3, a p
 - **Criteria:** WLR-06, WLR-07. The test of WLR-06.2 is in the feature workflows-run-log. **Status:** done
 
 ## Task 3: feat(core): give each part to repair its exact cause
-- **Criteria:** WLR-03
-- **Read:** plan: Interfaces and contracts (the cause of a refused part), Test strategy (WLR-03, a hostile file), Risks (the rule without its own cause), decisions 1, 2; architecture: 3.4, 6.8, decisions 6, 61, 64
-- **Function:** Each open place of a converted file has the cause of the spec, so its repair text tells the OpenCelium user what to enter. For example, a condition on an XML response tells how to read the response as a text.
-- **Tests:** `StopScriptCauseTest`, `ReferenceConversionTest`, `ConditionConversionTest`, `LoopReferenceTest`, `FieldBindingConversionTest`, `OldScriptConversionTest`, `RefusedPartsTest`, `ConversionSizeTest`, `SampleTemplateFilesTest` (unit); `LegacyTemplateUploadIntegrationTest` (full application)
-- **Hand test:**
-  1. Upload each of your own old template files, and count the warnings of each cause.
-  2. Compare 5 causes with the old file, 1 of them in a condition and 1 in a LOOP.
-  3. Repair a place with the cause `xml-response` as its repair text says.
-  4. Repair a place with the cause `xml-request` in the same way, and start the 2 workflows.
-  5. Each cause agrees with the old file, and the 2 runs send the correct values.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WLR-03. **Status:** done
 
 ## Task 4: feat(core): name the nodes and the missing fields in a stop script
 - **Criteria:** WLR-04, WLR-05

@@ -42,6 +42,7 @@ import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fake.FakeScriptEngine;
 import io.opencelium.core.testsupport.fake.FakeScriptEngine.Examined;
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.script.WaitBudget;
@@ -200,6 +201,33 @@ class LegacyTemplateUploadIntegrationTest {
 			.containsExactly(tuple("tickets_read_1", request + "/header/X-Api-Key", "possible-credential"));
 		assertThat(read).bodyJson().extractingPath("$.draft.nodes.tickets_read_1.request.query")
 			.isEqualTo(Map.of("state", "open"));
+	}
+
+	@Test
+	void uploadGivesCreatedAndTheCauseOfEachOpenPlaceWhenAStepHasAnXmlBodyAndLaterPartsReadItsXmlResponse() {
+		LoggedInUser sender = aMember();
+		ObjectNode users = OldTemplateFiles.withXmlResponse(
+				OldTemplateFiles.withXmlBody(OldTemplateFiles.method("0", "users.read").put("color", "#E6A8D7")));
+		ObjectNode objects = OldTemplateFiles.withFields(OldTemplateFiles.method("1", "objects.make"),
+				"{ \"title\": \"#E6A8D7.(response).body.$.name\" }");
+
+		MvcTestResult upload = upload(sender,
+				OldTemplateFiles.withSteps(users, objects,
+						OldTemplateFiles.condition("2", "{%#E6A8D7.(response).body.$.state%} = 'open'"),
+						OldTemplateFiles.loopOver("3", "i", "#E6A8D7.(response).body.$.result[]")));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED);
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.keyOf(upload));
+		for (MvcTestResult response : List.of(upload, read)) {
+			List<Map<String, Object>> warnings = JsonPath.read(LoginRequests.bodyOf(response), "$.warnings");
+			assertThat(warnings).filteredOn(warning -> "stop-script".equals(warning.get("code")))
+				.containsExactlyInAnyOrder(
+						StopScripts.warning("users_read_1", "/draft/nodes/users_read_1/request/body", "xml-request"),
+						StopScripts.warning("objects_make_1", BODY + "/title", "xml-response"),
+						StopScripts.warning("if_1", "/draft/nodes/if_1/condition", "xml-response"),
+						StopScripts.warning("loop_1", "/draft/nodes/loop_1/items", "xml-response"));
+		}
 	}
 
 	/// The open places that have no space at the upload are in each later read.

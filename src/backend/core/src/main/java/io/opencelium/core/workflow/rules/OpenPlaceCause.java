@@ -86,9 +86,14 @@ public enum OpenPlaceCause {
 		return LINE_START + code + LINE_END;
 	}
 
+	/// The order of the constants decides which cause counts when a place has more than 1.
+	public static OpenPlaceCause first(OpenPlaceCause one, OpenPlaceCause other) {
+		return one.compareTo(other) <= 0 ? one : other;
+	}
+
 	/// Empty for a code that is no stop script. A text that is no cause of this list gives `OTHER`, whose texts are
 	/// correct for each part.
-	static Optional<OpenPlaceCause> ofStopScript(@Nullable Object code) {
+	public static Optional<OpenPlaceCause> ofStopScript(@Nullable Object code) {
 		if (!(code instanceof String text && text.endsWith(LINE_END))) {
 			return Optional.empty();
 		}

@@ -141,6 +141,11 @@ public final class OldTemplateFiles {
 		return step;
 	}
 
+	public static ObjectNode withXmlBody(ObjectNode step) {
+		((ObjectNode) requestOf(step).get("body")).put("format", "xml");
+		return step;
+	}
+
 	public static ObjectNode withXmlResponse(ObjectNode step) {
 		((ObjectNode) step.at("/response/success/body")).put("format", "xml");
 		return step;

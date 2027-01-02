@@ -93,7 +93,7 @@
             "numbers": "{#tickets_read_1.rs.body.$.result[*].number}",
             "source": {
               "$oc_script": {
-                "code": "// #00AA11.(response).body.$.id\nthrow new Error('Not converted: other. Replace this script.');"
+                "code": "// #00AA11.(response).body.$.id\nthrow new Error('Not converted: unknown-source. Replace this script.');"
               }
             }
           }
