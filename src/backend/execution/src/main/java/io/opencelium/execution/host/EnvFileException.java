@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.execution.host;
 
 import java.nio.file.Path;
 import java.util.Objects;

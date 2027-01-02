@@ -9,11 +9,14 @@ import java.util.Optional;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
+import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.execution.host.DataDirectory;
+
 public record OpenCeliumProperties(DeploymentMode deploymentMode, Path dataDir, Optional<Path> masterKeyFile) {
 
 	public static final String DEPLOYMENT_MODE = "opencelium.deployment-mode";
 
-	public static final String DATA_DIR = "opencelium.data-dir";
+	public static final String DATA_DIR = DataDirectory.PROPERTY;
 
 	public static final String MASTER_KEY_FILE = "opencelium.master-key-file";
 

@@ -18,11 +18,11 @@ import org.springframework.core.env.Environment;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.BootstrapProperties;
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
-import io.opencelium.core.config.EnvFileEnvironmentPostProcessor;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
 
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_ADDITIONAL_HOSTS;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_AUTHENTICATION_DATABASE;

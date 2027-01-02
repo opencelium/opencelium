@@ -18,7 +18,7 @@ import org.springframework.http.MediaType;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.BootstrapProperties;
-import io.opencelium.core.config.BootstrapPropertyException;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 public final class ApiDocsEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 

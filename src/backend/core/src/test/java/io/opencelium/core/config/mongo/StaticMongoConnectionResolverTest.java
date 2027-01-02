@@ -10,10 +10,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 import static io.opencelium.core.config.DeploymentMode.CLOUD;
 import static io.opencelium.core.config.DeploymentMode.SELF_HOST;

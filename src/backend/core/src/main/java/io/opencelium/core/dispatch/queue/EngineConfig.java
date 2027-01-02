@@ -7,12 +7,12 @@ import org.springframework.context.annotation.Configuration;
 
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.RunReports;
-import io.opencelium.core.config.BootstrapPropertyException;
-import io.opencelium.core.config.DataDirectory;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.host.BootstrapPropertyException;
+import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.state.WorkingFile;

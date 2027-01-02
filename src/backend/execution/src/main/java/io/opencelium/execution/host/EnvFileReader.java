@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.execution.host;
 
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
@@ -11,11 +11,13 @@ import java.util.regex.Pattern;
 
 /**
  * Reads only the form that POSIX sh and the {@code EnvironmentFile} of systemd read the same way, and stops on each
- * other form: else core could use another value than they do.
+ * other form: else the application could use another value than they do.
  */
 public final class EnvFileReader {
 
 	static final String MASTER_KEY_VARIABLE = "OC_MASTER_KEY";
+
+	private static final Pattern LINE_END = Pattern.compile("\n");
 
 	private static final Pattern KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -41,7 +43,7 @@ public final class EnvFileReader {
 					"Make the env file a readable UTF-8 text file for the user that starts OpenCelium, then start again.");
 		}
 		var entries = new LinkedHashMap<String, String>();
-		String[] lines = content.split("\n", -1);
+		String[] lines = LINE_END.split(content, -1);
 		for (int index = 0; index < lines.length; index++) {
 			String line = lines[index];
 			if (line.isBlank() || line.stripLeading().startsWith("#")) {

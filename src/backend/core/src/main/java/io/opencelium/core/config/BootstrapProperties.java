@@ -9,6 +9,8 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.mongodb.autoconfigure.MongoProperties;
 
+import io.opencelium.execution.host.BootstrapPropertyException;
+
 public final class BootstrapProperties {
 
 	public static final String SERVER_PORT = "server.port";

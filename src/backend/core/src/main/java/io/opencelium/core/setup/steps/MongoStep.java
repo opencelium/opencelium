@@ -11,7 +11,6 @@ import org.apache.commons.logging.impl.NoOpLog;
 import org.springframework.core.env.ConfigurableEnvironment;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DefaultsEnvironmentPostProcessor;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
@@ -27,6 +26,7 @@ import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.values.ValueSource;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 public final class MongoStep implements SetupStep {
 

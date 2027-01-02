@@ -17,9 +17,9 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.modulith.NamedInterface;
 
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 @NamedInterface(name = "root-key", propagate = false)
 public final class RootKeyResolver {

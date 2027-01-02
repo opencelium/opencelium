@@ -26,7 +26,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.CoreStartup;
@@ -39,6 +38,7 @@ import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.testsupport.fixture.DataDirectoryFiles;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;

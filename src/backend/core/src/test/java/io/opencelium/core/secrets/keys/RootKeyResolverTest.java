@@ -13,8 +13,8 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.execution.host.BootstrapPropertyException;
 
 import static io.opencelium.core.secrets.keys.RootKeyResolver.DATA_DIR_FILE_NAME;
 import static io.opencelium.core.secrets.keys.RootKeyResolver.ENV_VARIABLE;

@@ -8,7 +8,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-import io.opencelium.core.config.EnvFileEnvironmentPostProcessor;
+import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
 
 public final class ConfigLocations {
 

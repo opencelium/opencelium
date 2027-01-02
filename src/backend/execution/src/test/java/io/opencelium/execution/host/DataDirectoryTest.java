@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.execution.host;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,9 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-
-import io.opencelium.core.config.bootstrap.BootstrapConfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -56,19 +53,6 @@ class DataDirectoryTest {
 				.isThrownBy(() -> DataDirectory.prepare(readOnly.resolve("data")))
 				.withMessageContaining("cannot be created")
 				.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("opencelium.data-dir"));
-	}
-
-	@Test
-	void startupCreatesTheConfiguredDirectory() {
-		Path dir = tmp.resolve("data");
-
-		new ApplicationContextRunner().withUserConfiguration(BootstrapConfig.class)
-				.withPropertyValues("opencelium.deployment-mode=self-host", "opencelium.data-dir=" + dir)
-				.run(context -> {
-					assertThat(context).hasNotFailed();
-					assertThat(context.getBean(DataDirectory.class).path()).isEqualTo(dir);
-					assertThat(dir).isDirectory();
-				});
 	}
 
 }
