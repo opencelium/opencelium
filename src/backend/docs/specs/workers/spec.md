@@ -27,7 +27,7 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 - The keys identify a worker. Thus 2 workers with the same name are 2 entries.
 - Core refuses the add of a worker while another entry has the same name, also with other upper-case letters. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
 - Core writes each add and each remove to its application log, with the username of the admin and the worker name.
-- A worker name has 1 to 255 characters without a control character, and no space at its start or end. Core ignores a heartbeat with an incorrect value, and a heartbeat above 8 KB.
+- A worker name has 1 to 255 characters without a control character or an invisible character, and no space at its start or end. The normal space is the only space that it can have. Thus a false worker cannot hide such a character in the name of a real one. Core ignores a heartbeat with an incorrect value, and a heartbeat above 8 KB.
 - A `new` worker without a heartbeat for 24 hours leaves the list.
 - Core keeps 100 `new` workers or less, and ignores the heartbeat of each other new worker. Thus a false sender cannot fill the database.
 

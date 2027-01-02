@@ -153,7 +153,8 @@ class WorkerPropertiesTest {
 		return Stream.of(Arguments.of("no character", ""), Arguments.of("256 characters", "n".repeat(256)),
 				Arguments.of("a space at the start", " worker"), Arguments.of("a space at the end", "worker "),
 				Arguments.of("a line feed", "wor\nker"), Arguments.of("the control character 7", "wor\u0007ker"),
-				Arguments.of("the control character 127", "wor\u007fker"));
+				Arguments.of("the control character 127", "wor\u007fker"),
+				Arguments.of("an invisible character at the end", "worker-1\u200b"));
 	}
 
 	@ParameterizedTest(name = "{0}")

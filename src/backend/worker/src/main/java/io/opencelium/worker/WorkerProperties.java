@@ -102,7 +102,8 @@ record WorkerProperties(String name, Path dataDir, AmqpConnectionValues broker) 
 		String name = required(NAME, text(environment, NAME));
 		if (!WorkerName.isCorrect(name)) {
 			throw new BootstrapPropertyException(NAME, NAME + " must have 1 to " + WorkerName.MOST_CHARACTERS
-					+ " characters without a control character, and no space at its start or end.");
+					+ " characters without a control character or an invisible character. It can have normal spaces, but not"
+					+ " at its start or end.");
 		}
 		return name;
 	}

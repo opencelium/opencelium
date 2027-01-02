@@ -64,7 +64,8 @@ class HeartbeatCheckTest {
 				Named.of("a space at the start", " worker"), Named.of("a space at the end", "worker "),
 				Named.of("only a space", " "), Named.of("a line feed", "wor\nker"),
 				Named.of("the control character 7", "wor\u0007ker"),
-				Named.of("the control character 127", "wor\u007fker"));
+				Named.of("the control character 127", "wor\u007fker"),
+				Named.of("an invisible character at the end", "worker-1\u200b"));
 	}
 
 	@ParameterizedTest(name = "{0}")
