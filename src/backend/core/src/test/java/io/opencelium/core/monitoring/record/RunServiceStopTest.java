@@ -37,7 +37,7 @@ class RunServiceStopTest {
 	private final RunRepository runs = Mockito.mock(RunRepository.class);
 
 	private final StoredRunService service = new StoredRunService(runs, null, null, null,
-			Clock.fixed(NOW, ZoneOffset.UTC));
+			Clock.fixed(NOW, ZoneOffset.UTC), Optional::empty);
 
 	@Test
 	void keepStopKeepsTheStopWhenTheWriteOfTheStartComesAfterTheFirstTry() {

@@ -28,6 +28,11 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 				+ " errors can still have the errors of nodes with the onError continue), failed (an error stopped the run) or"
 				+ " stopped (an OpenCelium user stopped the run). The states completed, failed and stopped"
 				+ " do not change, and core does not start such a run again.") String state,
+		@Schema(description = "Why a run without its turn waits at the time of the read: broker-not-reachable (core has no"
+				+ " connection to RabbitMQ), no-worker (no worker is online) or no-free-place (no online worker has a free"
+				+ " place). The first one that applies counts. It is null for a run with its turn or with an end, and"
+				+ " always without a broker connection in the settings.")
+		@Nullable String waitReason,
 		@Schema(description = "The time at which the engine started to execute the nodes in ISO 8601 and in UTC; null for a"
 				+ " run that did not come to this time.") String startedAt,
 		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that did not end. After a crash of"
@@ -50,7 +55,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	public static RunResponse of(RunView run) {
 		return new RunResponse(run.run(), Workflow.of(run.workflow()), Starter.of(run.startedBy()),
-				run.requestedAt().toString(), run.startBefore().toString(), run.state().text(), textOf(run.startedAt()),
+				run.requestedAt().toString(), run.startBefore().toString(), run.state().text(),
+				run.waitReason() == null ? null : run.waitReason().code(), textOf(run.startedAt()),
 				textOf(run.endedAt()), Stop.of(run.stop()), run.restarts(), Node.of(run.nodes()),
 				run.errors().stream().map(Reason::of).toList());
 	}
@@ -238,10 +244,11 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	record Reason(@Schema(description = "The code of the reason. For the full run: sender-locked (the OpenCelium user who"
 			+ " started the run is locked or does not exist), owner-locked (the owner of the workflow"
 			+ " is locked or does not exist), workflow-not-found (somebody deleted the workflow before the turn of the"
-			+ " run), start-too-late (the run did not start before its latest start time),"
+			+ " run), start-too-late (the run did not start before its latest start time; with a broker connection in"
+			+ " the settings, the message also names the reason of the wait, in the text of waitReason, when core"
+			+ " examines the run at most 1 minute after this time),"
 			+ " job-message-too-large (the job message of the run or its data is above its limit),"
-			+ " transport-not-available (the settings have a"
-			+ " broker connection, and core cannot give the run to the broker), data-not-readable (core cannot read or"
+			+ " data-not-readable (core cannot read or"
 			+ " decrypt a secret or the start data of the run), job-message-refused (the engine cannot open the job message"
 			+ " of the run),"
 			+ " script-not-supported (the workflow has a script, and the installation has no script engine),"

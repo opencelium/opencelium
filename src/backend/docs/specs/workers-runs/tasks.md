@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): show why a run waits for a worker
-- **Criteria:** WKJ-02.2, WKJ-02.3
-- **Read:** plan: Modules and packages, Interfaces and contracts (the places, the run record), Definition of done, decision 5; architecture: 3.4, 5.3, 6.9, decisions 4, 36, 82
-- **Function:** With a broker connection, a run waits, and its run record shows the reason. Until task 2, no run goes to a worker, so each worker has 0 places. The PR corrects the specs in the first row of the table in the plan, section Definition of done.
-- **Tests:** `RunPlacesTest`, `RunQueueTest` (unit); `WaitReasonIntegrationTest`, `WaitReasonEndIntegrationTest`, `RunTransportIntegrationTest`, `WorkersEndpointTest` (full application)
-- **Hand test:**
-  1. Set a broker connection to a host that does not answer. Start a workflow, and read the run.
-  2. Set the address of a RabbitMQ. Read the run.
-  3. Start a worker and add it. Read the run and the worker list.
-  4. Set `runs.max-wait-minutes` to 1. Start the workflow, and read the run after 1 minute.
-  5. The reasons are `broker-not-reachable`, `no-worker` and `no-free-place`. Run 2 shows `start-too-late`, and its message names the reason.
-- **Size:** approximately 500 lines. The reason and the end with this reason use 1 contract for the places.
-- **Depends on:** task 6 of `workers`, task 5 of `workflows-run-restart`
-- **Status:** in work
+- **Criteria:** WKJ-02.2, WKJ-02.3. **Status:** done
 
 ## Task 2: feat(core): send the job message of a run to a worker
 - **Criteria:** WKJ-01.1, WKJ-01.3, WKJ-02 without the end of a run, WKJ-09.2, WKJ-09.3 for a job message

@@ -11,7 +11,7 @@ import io.opencelium.core.monitoring.WaitReason;
 import io.opencelium.core.settings.SettingReader;
 
 @Component
-public final class RunPlaces {
+public final class RunPlaces implements Places {
 
 	private final SettingReader settings;
 
@@ -21,14 +21,16 @@ public final class RunPlaces {
 		this.settings = settings;
 	}
 
-	boolean isOneFree() {
+	@Override
+	public boolean isOneFree() {
 		int places = readTheNumber();
 		synchronized (this) {
 			return open.size() < places;
 		}
 	}
 
-	boolean take(String run) {
+	@Override
+	public boolean take(String run) {
 		int places = readTheNumber();
 		synchronized (this) {
 			return open.size() < places && open.add(run);
@@ -45,12 +47,14 @@ public final class RunPlaces {
 		return settings.integer(RunLimitSettings.MAX_PARALLEL);
 	}
 
+	@Override
 	public synchronized void giveBack(String run) {
 		open.remove(run);
 	}
 
+	@Override
 	public Optional<WaitReason> waitReason() {
-		throw new UnsupportedOperationException();
+		return Optional.empty();
 	}
 
 }

@@ -135,8 +135,8 @@ class RunQueueTest {
 
 	private volatile boolean settingsHaveABroker;
 
-	private final RunQueue queue = new RunQueue(runQueues, rule, jobs, places, onTheWorkers, () -> engineCanWrite, turn,
-			signal, TenantRunnerFixture.inTheCloudMode(), work -> {
+	private final RunQueue queue = new RunQueue(runQueues, rule, new NeededPlaces(jobs, places, onTheWorkers),
+			() -> engineCanWrite, turn, signal, TenantRunnerFixture.inTheCloudMode(), work -> {
 				Thread thread = Thread.ofVirtual().unstarted(work);
 				threads.add(thread);
 				return thread;
@@ -147,7 +147,7 @@ class RunQueueTest {
 	@BeforeEach
 	void eachLookAsksForTheRunsOfItsTenant() {
 		given(runQueues.findAll()).willAnswer(_ -> withWaitingRuns);
-		given(jobs.reachesAnEngine()).willAnswer(_ -> {
+		given(jobs.executesInCore()).willAnswer(_ -> {
 			looks.add(currentTenant.get());
 			return !settingsHaveABroker;
 		});

@@ -8,8 +8,8 @@ import io.opencelium.core.settings.SettingType;
 import io.opencelium.execution.transport.amqp.AmqpConnectionValues;
 
 /**
- * {@code core.dispatch} reads {@code broker.host} by its key: each run fails at its start while the setting has a
- * value, because core cannot send a run to a broker yet.
+ * {@code core.dispatch} reads {@code broker.host} by its key: while the setting has a value, a waiting run gets no
+ * place of core, and it waits for a worker.
  */
 @Configuration(proxyBeanMethods = false)
 class BrokerSettings {

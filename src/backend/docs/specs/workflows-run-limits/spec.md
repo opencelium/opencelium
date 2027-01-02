@@ -26,7 +26,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
 - A skipped start keeps no run record, because the sender sees the response. The same applies to a start with 429 (assumption). The text of a 429 names the setting and the limit. When the 2 limits are reached, it names the setting of the tenant (assumption).
 - The run record waits, with the workflow, the sender and the time. The start data of a call waits next to it (workflows-webhooks spec). Core keeps no job message, because 1,000 job messages are too large to keep.
-- During the wait, `workflow.revision` is `null`, and `workflow.name` is the name at the start (assumption). The run record shows no reason of the wait and no position (assumption).
+- During the wait, `workflow.revision` is `null`, and `workflow.name` is the name at the start (assumption). The run record shows no position (assumption). It shows a reason of the wait only with a broker connection in the settings ([workers-runs spec](../workers-runs/spec.md)).
 
 **The turn.** Core does the checks and gathers the data of the workflows-run-start spec at the turn. Thus the run uses the last saved version of the workflow, and the access levels and the settings of that moment. Only a read of the run record shows an error.
 
@@ -36,7 +36,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the workflows-run-restart spec applies.
 - Each core instance makes only 2 job messages at the same time, because 1 can use much memory (assumption).
 
-**The places.** Each process that executes workflows has its own places: core in the monolith, or each worker. Thus 2 core instances with 20 places execute 40 runs. The places of a worker are an open decision of the engine document, with 20 as the default (assumption). With a broker connection in the settings, a run gets its turn immediately and fails with `transport-not-available` (workflows-run-start spec).
+**The places.** Each process that executes workflows has its own places: core in the monolith, or each worker. Thus 2 core instances with 20 places execute 40 runs. The [workers-runs spec](../workers-runs/spec.md) gives the places of a worker. With a broker connection in the settings, a run gets no place of core, and it waits. A run that has a place of core keeps it after a change of the settings.
 
 **The sequence.**
 

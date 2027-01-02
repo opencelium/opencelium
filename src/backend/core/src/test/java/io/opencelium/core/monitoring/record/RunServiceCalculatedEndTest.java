@@ -65,7 +65,7 @@ class RunServiceCalculatedEndTest {
 	private final MutableClock clock = new MutableClock(LAST_SIGN_OF_LIFE);
 
 	private final StoredRunService service = new StoredRunService(database, new OpenRuns(), workflows,
-			new CurrentTenant(), clock);
+			new CurrentTenant(), clock, Optional::empty);
 
 	/**
 	 * A database that does not answer is no damaged run record. So the search for the workflows with an open run fails then,

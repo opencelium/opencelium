@@ -53,6 +53,10 @@ public final class BrokerConnectionService {
 				: new BrokerStatus(current.state().code(), current.usesTls() ? null : WITHOUT_TLS);
 	}
 
+	public boolean isConnected() {
+		return state() == AmqpConnectionState.CONNECTED;
+	}
+
 	/// The ID that a worker names in its heartbeat when it keeps the public key of this core.
 	public String coreId() {
 		return KeyId.of(corePublicKey.encoded());

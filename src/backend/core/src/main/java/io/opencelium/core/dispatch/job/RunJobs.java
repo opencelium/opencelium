@@ -31,9 +31,6 @@ public class RunJobs {
 	private static final RunError DATA_NOT_READABLE = new RunError("data-not-readable",
 			"Core cannot read or decrypt a secret or the start data of the run.");
 
-	private static final RunError TRANSPORT_NOT_AVAILABLE = new RunError("transport-not-available",
-			"The settings have a broker connection, and core cannot give the job message to the broker.");
-
 	private static final String BROKER_HOST = "broker.host";
 
 	private static final long BYTES_PER_MB = 1_048_576L;
@@ -61,10 +58,10 @@ public class RunJobs {
 	}
 
 	/**
-	 * Core cannot send to a broker. With a broker host in the settings, a run must fail: a silent use of the engine of
+	 * False with a broker host in the settings, also while the broker does not answer: a silent use of the engine of
 	 * core would hide this from the installation admin.
 	 */
-	public boolean reachesAnEngine() {
+	public boolean executesInCore() {
 		return settings.host(BROKER_HOST).isEmpty();
 	}
 
@@ -87,9 +84,6 @@ public class RunJobs {
 		List<RunError> errors = errorsOf(run, checked);
 		if (!errors.isEmpty()) {
 			return new RunJob.Refused(workflow.workflow(), errors);
-		}
-		if (!reachesAnEngine()) {
-			return refused(workflow, TRANSPORT_NOT_AVAILABLE);
 		}
 		// Only these calls decrypt data, so a run with a reason against its start must not come here.
 		if (!run.startedBy().hasStartData()) {
