@@ -35,18 +35,18 @@ The field `step` is the old `label` of the method, or else its old name, cut to 
 
 ```json
 "title": { "$oc_script": {
-  "code": "// RESULT_VAR = VAR_0.strip()\nthrow new Error('Not converted: a Python script. Replace this script.');"
+  "code": "// RESULT_VAR = VAR_0.strip()\nthrow new Error('Not converted: other-language. Replace this script.');"
 } }
 ```
 
 - The code has the cause. An old script, condition or reference is in it as a comment, with all its lines. A comment above the limit of a script is cut off.
-- No other old text is in the code. It can be a credential, and core finds none in code.
+- The workflows-templates-legacy-repair spec gives the causes and the other lines of the comment. No other old text is in the code. It can be a credential, and core finds none in code.
 - Where a field accepts no script, a `script` node with the stop script stands directly before the node. The field is then absent.
 - Each part that a save refuses also becomes a stop script, for example a reference to a later node or a typed credential in `Authorization`.
-- A run stops there before the request of that node. The OpenCelium user repairs the place in the new workflow.
+- No run of the workflow starts before the repair (workflows-templates-legacy-repair spec). The OpenCelium user repairs the place in the new workflow.
 - In the cloud mode without a script service, a save refuses each script (workflows-scripts spec). Thus core refuses a file that needs a stop script.
 
-**The conversion warnings.** The response of the upload has them in `warnings`, before the warnings of the workflows-templates spec, 100 or less together. Each has the `alias`, the `path`, a code and a fixed message without a value of the file. Core does not store them, because each stop script stays visible in the workflow.
+**The conversion warnings.** The response of the upload has them in `warnings`, after the warnings `possible-credential`, 100 or less together. Each has the `alias`, the `path`, a code and a fixed message without a value of the file. Core does not store them. But each later read gives the warning `stop-script` again (workflows-templates-legacy-repair spec).
 
 | Code | Case |
 |---|---|
@@ -71,14 +71,14 @@ The converted `draft` has no `layout`, because most old files have no positions 
 - The alias of a method is this ID with `_` and the lowest available number, for example `cmdb_objects_read_1`. A long ID is cut to keep the limit of an alias.
 - `name` is the old `label`, or else the old name, cut to 100 characters.
 - An IF becomes `if_1`, a LOOP becomes `loop_1`, and a new script node becomes `script_1`. The steps in an IF go into `then`.
-- A method with the type `WEBHOOK` becomes a stop script.
+- A method with the type `WEBHOOK` becomes a stop script. A method or an operator with an unknown type does too.
 - A `jump` and an entry of `globalWrites` become a stop script directly after the node.
 
 **The request.**
 
 - The header and the fields of the body keep their names and values, also a `{token}`.
 - The query of the old URL goes into `query`, with the decoding rules of the invokers-legacy-format spec. A name that occurs 2 times gets a list of its values.
-- An XML body becomes a stop script, because the engine cannot write XML.
+- An XML body becomes a stop script, because the engine cannot make XML from fields.
 - Some texts get an escape: `{##` for `{#`, and `\:` for a `:` in the path of `url`.
 - The full parameter, header or field with `@{offset}` or another `@{x}` is removed, with the warning `part-removed`. The invoker operation then gives the target of the paging (workflows-request spec), but no other value, for example no `@{limit}`.
 
@@ -115,8 +115,6 @@ The converted `draft` has no `layout`, because most old files have no positions 
 **Accepted risks.**
 
 - A converted workflow can give another result, for example `null` in place of an empty text. The OpenCelium user must do a test of it.
-- A run sends each request before a stop script, and then fails. The external systems then have only a part of the data.
-- Another OpenCelium user finds the stop scripts only in the nodes or in a failed run.
 - Without paging in the invoker operation, a node with a removed `@{offset}` sends only 1 request, and the run has only the first page.
 - When 2 operation names of an invoker give the same ID, a node can get the paging of the other operation.
 
@@ -137,8 +135,7 @@ The converted `draft` has no `layout`, because most old files have no positions 
 ### The stop script
 
 - **WTL-03** Given a part without an equal part, when core converts it, then a stop script must be there.
-  1. The response has the warning `stop-script` for that place. A read does not have it.
-  2. A run stops there without the request of that node.
+  1. The response has the warning `stop-script` for that place.
 - **WTL-04** Given a typed credential in the header `Authorization`, when core converts the file, then no part must hold its value.
   1. A stop script node stands before the node.
 

@@ -94,7 +94,7 @@ A refused request gets 400 with the error form of the workflows spec, and core k
 
 A typed value counts only for the nearest name above it that agrees with condition 1, for example only for `password` in `{"credentials": {"password": "abc"}}`. An expression and a script are no typed values. A value in an input of a script counts only for a name in the inputs of that script. In such an input, a placeholder is only text (workflows-scripts spec).
 
-The make, the upload, the change and the read give the warnings, each with the `alias` and the `path` of the field. They give no other warning, because the use gives the warnings of a save.
+The make, the upload, the change and the read give the warnings, each with the `alias` and the `path` of the field. They also give the warnings for the open places (workflows-templates-legacy-repair spec). They give no other warning, because the use gives the warnings of a save.
 
 **The use.** The body gives the new workflow its name and its connectors:
 

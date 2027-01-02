@@ -133,6 +133,7 @@ Core compares no node with an invoker. Thus the type of a value, a field of a bo
 2. An IF, a LOOP or a branch of a Parallel holds no node.
 3. `contentType` and the header `Content-Type` of a node have different formats.
 4. A node has `retry`, and a repeat of its request can do damage (workflows-run-retry spec).
+5. A node has a stop script from an old template file (workflows-templates-legacy-repair spec).
 
 Core keeps the nodes and the order as built, and adds no default value.
 
