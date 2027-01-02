@@ -14,15 +14,18 @@ import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.files.ConfigLocations;
 import io.opencelium.core.setup.steps.DataDirStep;
 import io.opencelium.core.setup.steps.PortStep;
-import io.opencelium.core.setup.steps.SetupStep;
-import io.opencelium.core.setup.steps.SummaryStep;
-import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.testsupport.fake.NamedStep;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.startup.setup.LaunchDecision;
+import io.opencelium.startup.setup.SetupLauncher;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.files.ConfigLocations;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.steps.SummaryStep;
+import io.opencelium.startup.testsupport.fake.NamedStep;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
@@ -41,10 +44,10 @@ import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySourcesPropertyResolver;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
 
-import static io.opencelium.core.setup.LaunchDecision.Kind.BOOT;
-import static io.opencelium.core.setup.LaunchDecision.Kind.HELP;
-import static io.opencelium.core.setup.LaunchDecision.Kind.TEMPLATE;
-import static io.opencelium.core.setup.LaunchDecision.Kind.WIZARD;
+import static io.opencelium.startup.setup.LaunchDecision.Kind.BOOT;
+import static io.opencelium.startup.setup.LaunchDecision.Kind.HELP;
+import static io.opencelium.startup.setup.LaunchDecision.Kind.TEMPLATE;
+import static io.opencelium.startup.setup.LaunchDecision.Kind.WIZARD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -508,7 +511,7 @@ class SetupLauncherTest {
 		});
 
 		assertThat(exitCode).hasValue(1);
-		assertThat(err.toString()).isEqualTo("Unknown key 'da?ta' in " + file + ". Known keys: " + ValueKey.words()
+		assertThat(err.toString()).isEqualTo("Unknown key 'da?ta' in " + file + ". Known keys: data-dir, port"
 				+ ".\nA template with every key: java -jar oc-app.jar setup --template\n");
 	}
 
@@ -673,17 +676,18 @@ class SetupLauncherTest {
 	 * tests do not depend on a server on this host. With {@link #usesTheDriver} the step first pings a closed port
 	 * through the driver, which logs as for a real server.
 	 */
-	private SetupLauncher launcher() {
+	private SetupLauncher<SetupContext> launcher() {
 		var locations = new ConfigLocations(workingDir, workingDir.resolve("etc/opencelium"));
-		SetupStep mongo = new NamedStep("MongoDB", (context, prompter) -> {
+		SetupStep<SetupContext> mongo = new NamedStep<>("MongoDB", (context, prompter) -> {
 			if (usesTheDriver) {
 				pingAClosedPort();
 			}
 			context.setMongoUri(mongoUri);
 		});
-		List<SetupStep> steps = List.of(new DataDirStep(), new PortStep(), mongo, new SummaryStep(locations));
-		return new SetupLauncher(() -> terminal, environment, systemProperties, locations, steps, console,
-				new PrintWriter(out, true), new PrintWriter(err, true));
+		List<SetupStep<SetupContext>> steps = List.of(new DataDirStep(), new PortStep(), mongo,
+				new SummaryStep<>(ValueSources.NAMES, locations));
+		return new SetupLauncher<>(() -> terminal, environment, systemProperties, locations, new CoreSetup(steps),
+				console, new PrintWriter(out, true), new PrintWriter(err, true));
 	}
 
 	/** A ping through the driver, as the code before Spring does it; the driver logs the client and the failure. */

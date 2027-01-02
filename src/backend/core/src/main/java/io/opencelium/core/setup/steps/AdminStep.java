@@ -3,23 +3,27 @@ package io.opencelium.core.setup.steps;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.mongodb.MongoException;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.prompt.Prompter;
-import io.opencelium.core.setup.values.Question;
-import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.user.store.AdminLookup;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.prompt.Prompter;
+import io.opencelium.startup.setup.steps.SetupStep;
+import io.opencelium.startup.setup.values.SetupValue;
 
-public final class AdminStep implements SetupStep {
+public final class AdminStep implements SetupStep<SetupContext> {
 
 	private static final String HELP = "The username of the first admin. The admin password is "
 			+ SetupContext.FIRST_ADMIN_PASSWORD + ": log in with it at " + SetupContext.LOGIN_PAGE
 			+ " after the start, then change it in the browser. The setup asks no admin password.";
+
+	private static final SetupValue<String> ADMIN_USERNAME = SetupValue.of("admin-username", "Admin username", HELP,
+			SetupContext.DEFAULT_ADMIN_USERNAME, AdminStep::check, Function.identity());
 
 	private final Predicate<MongoConnection> adminExists;
 
@@ -37,12 +41,8 @@ public final class AdminStep implements SetupStep {
 	}
 
 	@Override
-	public List<Question> questions() {
-		return List.of(question());
-	}
-
-	private static Question question() {
-		return new Question(ValueKey.ADMIN_USERNAME, "Admin username", HELP, SetupContext.DEFAULT_ADMIN_USERNAME);
+	public List<SetupValue<?>> values() {
+		return List.of(ADMIN_USERNAME);
 	}
 
 	@Override
@@ -61,7 +61,7 @@ public final class AdminStep implements SetupStep {
 
 	@Override
 	public void run(SetupContext context, Prompter prompter) {
-		String username = context.values().text(question(), AdminStep::check, prompter);
+		String username = context.ask(ADMIN_USERNAME, prompter);
 		context.setAdminUsername(username);
 		context.filePlan().add(new AdminMarker(context.mongoConnection(), username));
 	}

@@ -4,8 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -17,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  */
 class SetupContextTest {
 
-	private final SetupContext context = new SetupContext();
+	private final SetupContext context = new SetupContext(ValueSources.typed());
 
 	@Test
 	void twoReadsOfTheChosenUriGiveTheSameConnection() {

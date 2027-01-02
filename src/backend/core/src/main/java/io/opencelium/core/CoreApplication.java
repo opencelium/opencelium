@@ -6,7 +6,7 @@ import org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfigur
 import org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 
-import io.opencelium.core.setup.SetupLauncher;
+import io.opencelium.core.setup.CoreSetup;
 
 // Mongo client, database factory and template come from io.opencelium.core.config.mongo.MongoConfig instead.
 // No Spring Security user with a generated password: it would print that password at each start, and only
@@ -18,7 +18,7 @@ public class CoreApplication {
 
 	/** Decides first whether the setup wizard runs; the launcher starts Spring Boot with the arguments meant for it. */
 	public static void main(String[] args) {
-		SetupLauncher.forThisHost()
+		CoreSetup.launcher()
 				.launch(args, springArgs -> SpringApplication.run(CoreApplication.class, springArgs))
 				.ifPresent(System::exit);
 	}

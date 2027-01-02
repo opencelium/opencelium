@@ -2,7 +2,6 @@ package io.opencelium.core.setup.steps;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.bson.Document;
@@ -18,13 +17,11 @@ import com.mongodb.client.MongoCollection;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.files.SetupActionException;
-import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.setup.files.SetupActionException;
+import io.opencelium.startup.setup.prompt.ConsolePrompter;
+import io.opencelium.startup.testsupport.fake.ScriptedConsoleIo;
+import io.opencelium.startup.testsupport.fixture.ValueSources;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -106,9 +103,9 @@ class AdminMarkerTest {
 	@Test
 	void runStoresTheMarkerInTheDatabaseOfTheEnvironmentWhenTheConnectionComesFromVariables() {
 		// The path of the URI names another database: the database variable decides, as at the start.
-		var environment = new EnvironmentSnapshot(Map.of("SPRING_MONGODB_URI", LocalMongo.uri("oc_not_this_one"),
-				"SPRING_MONGODB_DATABASE", LocalMongo.databaseFor(AdminMarkerTest.class)));
-		var context = new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false, environment));
+		var context = new SetupContext(ValueSources.environment(Map.of("SPRING_MONGODB_URI",
+				LocalMongo.uri("oc_not_this_one"), "SPRING_MONGODB_DATABASE",
+				LocalMongo.databaseFor(AdminMarkerTest.class))));
 		var prompter = new ConsolePrompter(new ScriptedConsoleIo().type("root"));
 		new MongoStep().run(context, prompter);
 		new AdminStep(connection -> false).run(context, prompter);

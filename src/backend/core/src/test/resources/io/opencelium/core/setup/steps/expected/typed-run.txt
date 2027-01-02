@@ -1,0 +1,211 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  No configuration was found. Let's set up OpenCelium.
+  Press Enter to accept the value in [brackets]. Type ? for help, q to quit.
+
+  Step 1 of 6: Data directory
+  --------------------------------------------------------------------------
+  Data directory  [~/default]: ?<enter>
+    Where OpenCelium keeps its local state, for example the master key.
+    On Linux the usual place is /var/lib/opencelium. The directory must be writable by the user that runs
+    OpenCelium; it is made at the first start.
+  Data directory  [~/default]: <dir>/a-file<enter>
+  ! <dir>/a-file is a file, not a directory.
+  Data directory  [~/default]: <dir>/data<enter>
+
+  Step 2 of 6: Web port
+  --------------------------------------------------------------------------
+  Web port        [9090]: ?<enter>
+    The HTTP port of the web interface and the API: http://<host>:<port>. The port must be free. A port
+    below 1024 needs the root user on Linux.
+  Web port        [9090]: 70000<enter>
+  ! Please enter a port number between 1 and 65535.
+  Web port        [9090]: <port><enter>
+
+  Step 3 of 6: MongoDB
+  --------------------------------------------------------------------------
+
+  How do you want to connect OpenCelium to MongoDB?
+    1) Local MongoDB    the server at <local mongodb>, no database login
+    2) MongoDB URI      type the whole URI with the database login
+    3) Step by step     type the host, the port, the database and the database login
+    4) Exit             end the setup; nothing is written
+  Choice [1]: ?<enter>
+    1) Local MongoDB: Use the MongoDB that listens on <local mongodb> on this machine, database opencelium, without a database login.
+    2) MongoDB URI: Type the connection URI of a MongoDB server that exists, with its database login. The setup pings it before it continues.
+    3) Step by step: Type the host, the port, the database and the database login of a MongoDB server that exists, one by one. The setup builds the URI from them and pings the server before it continues.
+    4) Exit: End the setup; nothing is written. Start MongoDB, then run the setup again.
+  Choice [1]: 9<enter>
+  ! Please enter a number between 1 and 4.
+  Choice [1]: 3<enter>
+  MongoDB host    [localhost]: ?<enter>
+    The host name or the IP address of the MongoDB server, without the port, for example db.example or
+    192.0.2.10. Write an IPv6 address in square brackets, for example [::1].
+  MongoDB host    [localhost]: a b<enter>
+  ! 'a b' is not a host name or an IP address. The port has its own question, and an IPv6 address needs square brackets.
+  MongoDB host    [localhost]: db.example<enter>
+  MongoDB port    [27017]: ?<enter>
+    The port that the MongoDB server listens on; MongoDB uses 27017 when nothing else is set.
+  MongoDB port    [27017]: x<enter>
+  ! Please enter a port number between 1 and 65535.
+  MongoDB port    [27017]: 27018<enter>
+  Database        [opencelium]: ?<enter>
+    The database that OpenCelium uses on the server; MongoDB makes it at the first write. The name can hold
+    A-Z, a-z, 0-9, - and _. A database with another name needs the whole URI.
+  Database        [opencelium]: a.b<enter>
+  ! 'a.b' is not a database name here: use A-Z, a-z, 0-9, - and _ only.
+  Database        [opencelium]: oc<enter>
+  Database username []: ?<enter>
+    The database user that OpenCelium logs in with. Give OpenCelium its own database user with the readWrite
+    role on its database, not the root user. When the brackets are empty, Enter means that the server needs
+    no database login.
+  Database username []: oc-user<enter>
+  Database password (hidden): <enter>
+  Authentication database [admin]: ?<enter>
+    The database that holds the database user, often admin.
+  Authentication database [admin]: admin<enter>
+  -> Pinging MongoDB at mongodb://oc-user:****@db.example:27018/oc?authSource=admin...
+  ! Cannot use MongoDB at mongodb://oc-user:****@db.example:27018/oc?authSource=admin: no server answers (connection refused).
+
+  What now?
+    1) Type the values again    correct the address or the database login
+    2) Continue                 keep this URI
+    3) Back to the menu         choose another option
+  Choice [1]: ?<enter>
+    1) Type the values again: Type the values again; the last answers are the defaults, except the database password. The setup pings the server again.
+    2) Continue: Keep this URI. The master key step reads this database next, so the setup stops there while the server does not answer.
+    3) Back to the menu: Go back to the MongoDB menu.
+  Choice [1]: 1<enter>
+  MongoDB host    [db.example]: <enter>
+  MongoDB port    [27018]: <enter>
+  Database        [oc]: <enter>
+  Database username [oc-user]: <enter>
+  Database password (hidden): <enter>
+  Authentication database [admin]: <enter>
+  -> Pinging MongoDB at mongodb://oc-user:****@db.example:27018/oc?authSource=admin...
+  ! Cannot use MongoDB at mongodb://oc-user:****@db.example:27018/oc?authSource=admin: no server answers (connection refused).
+
+  What now?
+    1) Type the values again    correct the address or the database login
+    2) Continue                 keep this URI
+    3) Back to the menu         choose another option
+  Choice [1]: 3<enter>
+
+  How do you want to connect OpenCelium to MongoDB?
+    1) Local MongoDB    the server at <local mongodb>, no database login
+    2) MongoDB URI      type the whole URI with the database login
+    3) Step by step     type the host, the port, the database and the database login
+    4) Exit             end the setup; nothing is written
+  Choice [1]: 2<enter>
+  MongoDB URI     [mongodb://<local mongodb>/opencelium]: ?<enter>
+    The connection URI, for example
+      mongodb://opencelium:<database password>@db.example:27017/opencelium?authSource=admin
+    The path names the database; without one OpenCelium uses opencelium. authSource names the database
+    that holds the database user, often admin. Give OpenCelium its own database user with the readWrite
+    role on its database, not the root user. Percent-encode @ : / ? # [ ] % and the space in the
+    database username and the database password. The setup pings the server before it continues.
+  MongoDB URI     [mongodb://<local mongodb>/opencelium]: db.example<enter>
+  ! 'db.example' is not a valid MongoDB connection string: The connection string is invalid. Connection strings must start with either 'mongodb://' or 'mongodb+srv://.
+  MongoDB URI     [mongodb://<local mongodb>/opencelium]: <mongodb><enter>
+  -> Pinging MongoDB at <mongodb>...
+  OK MongoDB answers at <mongodb>
+
+  Step 4 of 6: Master key
+  --------------------------------------------------------------------------
+  OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens
+  of your connectors. The master key is the root key of this encryption.
+  The master key stays outside the database: a copy of the database without it shows no credential.
+  Keep a backup of the master key, but not in the same place as the database backup.
+  Without the master key, OpenCelium cannot decrypt the credentials, and a new master key does not help.
+
+  How do you give OpenCelium its master key?
+    1) Generate    a new master key in <dir>/data/master.key
+    2) Key file    a master key that you have, in a file
+  Choice [1]: ?<enter>
+    1) Generate: Choose this when you install OpenCelium on 1 host and have no master key. The setup writes 32 random bytes to <dir>/data/master.key, readable by its owner only, and asks you to back up the file after the write.
+    2) Key file: Choose this when the master key is in a file, for example a mounted secret. OpenCelium reads the file at this path at each start, so keep it there. With the service, the system user opencelium must be able to read the file, as its owner or through its group, never as any other account. Do not put it under /tmp: the service does not see /tmp, and a reboot can delete it. Make a key file that only you can read with: (umask 077; openssl rand -base64 32 > master.key)
+    To give the master key in OC_MASTER_KEY instead, for example from a secret store: end the setup with q, set the variable, for example with export OC_MASTER_KEY="$(openssl rand -base64 32)", and run the setup again. The setup then takes the variable and shows no menu. Set it in the environment of the service too.
+  Choice [1]: 1<enter>
+
+  Step 5 of 6: Admin account
+  --------------------------------------------------------------------------
+  Admin username  [admin]: ?<enter>
+    The username of the first admin. The admin password is 1234: log in with it at /login after the start, then change it in the browser. The setup asks no admin password.
+  Admin username  [admin]: a b<enter>
+  ! An admin username has no spaces and no control characters.
+  Admin username  [admin]: root<enter>
+
+  Step 6 of 6: Summary
+  --------------------------------------------------------------------------
+  +-- Your answers
+  |
+  |  Mode            self-host
+  |  Data directory  <dir>/data
+  |  Web port        <port>
+  |  MongoDB         <mongodb>
+  |  Master key      a new master key in <dir>/data/master.key
+  |
+  +-
+
+  Files to write
+    - <dir>/config/application.yml
+    - <dir>/config/opencelium.env
+
+  After the write
+    - Write a new master key to <dir>/data/master.key and ask you to back it up
+    - Write the admin marker into MongoDB: the start makes the admin 'root' with the admin password 1234
+    - Start OpenCelium
+
+  Write the files? [Y/n]: ?<enter>
+    y writes the files, then does what is listed under 'After the write', in that order.
+    n ends the setup; nothing is written.
+  Write the files? [Y/n]: x<enter>
+  ! Please answer y or n.
+  Write the files? [Y/n]: y<enter>
+
+  The master key is in <dir>/data/master.key
+  +-- Back up the master key
+  |
+  |  Backup          keep a copy, but not in the same place as the database backup
+  |  If it is lost   OpenCelium cannot decrypt the credentials, and a new key does not help
+  |
+  +-
+  I have backed up the master key [y/N]: ?<enter>
+    y: a copy of <dir>/data/master.key is in a safe place.
+    n: the setup shows the path again.
+  I have backed up the master key [y/N]: <enter>
+  The master key is in <dir>/data/master.key. Copy it to a safe place, then answer y.
+  I have backed up the master key [y/N]: n<enter>
+  The master key is in <dir>/data/master.key. Copy it to a safe place, then answer y.
+  I have backed up the master key [y/N]: y<enter>
+
+  OK Configuration written to <dir>/config
+  -> Starting OpenCelium...
+
+
+  +-- Log in to OpenCelium
+  |
+  |  URL             http://localhost:<port>/login
+  |  Admin username  root
+  |  Admin password  1234
+  |
+  +-
+== Arguments of the start ==
+--OC_MONGO_URI=<mongodb>
+== config/application.yml (rw-r-----) ==
+# Written by OpenCelium setup. To run the setup again: java -jar oc-app.jar setup
+server:
+  port: <port>
+spring:
+  mongodb:
+    uri: ${OC_MONGO_URI}
+opencelium:
+  deployment-mode: self-host
+  data-dir: <dir>/data
+== config/opencelium.env (rw-------) ==
+# Written by OpenCelium setup. One KEY=value for each line; application.yml refers to these names.
+OC_MONGO_URI=<mongodb>
+== data/master.key (rw-------) ==
+<a master key>

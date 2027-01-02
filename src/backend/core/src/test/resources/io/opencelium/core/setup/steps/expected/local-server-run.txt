@@ -1,0 +1,100 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  Requested with setup. Let's set up OpenCelium.
+  Press Enter to accept the value in [brackets]. Type ? for help, q to quit.
+
+  Step 1 of 6: Data directory
+  --------------------------------------------------------------------------
+  Data directory  [~/default]: <enter>
+
+  Step 2 of 6: Web port
+  --------------------------------------------------------------------------
+  Web port        [9090]: <port><enter>
+
+  Step 3 of 6: MongoDB
+  --------------------------------------------------------------------------
+
+  How do you want to connect OpenCelium to MongoDB?
+    1) Local MongoDB    the server at <local mongodb>, no database login
+    2) MongoDB URI      type the whole URI with the database login
+    3) Step by step     type the host, the port, the database and the database login
+    4) Exit             end the setup; nothing is written
+  Choice [1]: 1<enter>
+  -> Pinging MongoDB at mongodb://<local mongodb>/opencelium...
+  OK MongoDB answers at mongodb://<local mongodb>/opencelium
+
+  Step 4 of 6: Master key
+  --------------------------------------------------------------------------
+  OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens
+  of your connectors. The master key is the root key of this encryption.
+  The master key stays outside the database: a copy of the database without it shows no credential.
+  Keep a backup of the master key, but not in the same place as the database backup.
+  Without the master key, OpenCelium cannot decrypt the credentials, and a new master key does not help.
+
+  How do you give OpenCelium its master key?
+    1) Generate    a new master key in <dir>/home/default/master.key
+    2) Key file    a master key that you have, in a file
+  Choice [1]: 2<enter>
+  Key file        []: ?<enter>
+    Choose this when the master key is in a file, for example a mounted secret. OpenCelium reads the file at this path at each start, so keep it there. With the service, the system user opencelium must be able to read the file, as its owner or through its group, never as any other account. Do not put it under /tmp: the service does not see /tmp, and a reboot can delete it. Make a key file that only you can read with: (umask 077; openssl rand -base64 32 > master.key)
+  Key file        []: <enter>
+  ! Please type the path of the key file.
+  Key file        []: <dir>/data<enter>
+  ! Master key file <dir>/data does not exist.
+  Key file        []: <dir>/given.key<enter>
+
+  Step 5 of 6: Admin account (skipped)
+  --------------------------------------------------------------------------
+
+  Step 6 of 6: Summary
+  --------------------------------------------------------------------------
+  +-- Your answers
+  |
+  |  Mode            self-host
+  |  Data directory  <dir>/home/default
+  |  Web port        <port>
+  |  MongoDB         mongodb://<local mongodb>/opencelium
+  |  Master key      the key file <dir>/given.key
+  |
+  +-
+
+  Files to write
+    - <dir>/config/application.yml
+    - <dir>/config/opencelium.env
+
+  After the write
+    - Start OpenCelium
+
+  Write the files? [Y/n]: <enter>
+
+  OK Configuration written to <dir>/config
+  -> Starting OpenCelium...
+
+
+  +-- Log in to OpenCelium
+  |
+  |  URL             http://localhost:<port>/login
+  |  Admin           exists in the database: log in with its
+  |                  username and admin password
+  |
+  +-
+== Arguments of the start ==
+--OC_MONGO_URI=mongodb://<local mongodb>/opencelium
+== config/application.yml (rw-r-----) ==
+# Written by OpenCelium setup. To run the setup again: java -jar oc-app.jar setup
+server:
+  port: <port>
+spring:
+  mongodb:
+    uri: ${OC_MONGO_URI}
+opencelium:
+  deployment-mode: self-host
+  data-dir: <dir>/home/default
+  master-key-file: <dir>/given.key
+== config/opencelium.env (rw-------) ==
+# Written by OpenCelium setup. One KEY=value for each line; application.yml refers to these names.
+OC_MONGO_URI=mongodb://<local mongodb>/opencelium
+== given.key (rw-------) ==
+<a master key>

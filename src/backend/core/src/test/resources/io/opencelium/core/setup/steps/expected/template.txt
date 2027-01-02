@@ -1,0 +1,40 @@
+== Standard output ==
+# OpenCelium setup file. Run: java -jar oc-app.jar setup --file <this file>
+# Every value below is the default of this machine. Remove a line, and the wizard
+# asks for it; with --batch every key is required.
+
+# Where OpenCelium keeps its local state, for example the master key.
+# On Linux the usual place is /var/lib/opencelium. The directory must be writable by the user that runs
+# OpenCelium; it is made at the first start.
+data-dir: ~/default
+
+# The HTTP port of the web interface and the API: http://<host>:<port>. The port must be free. A port
+# below 1024 needs the root user on Linux.
+port: 9090
+
+# How OpenCelium connects to MongoDB:
+#   local   the server that listens on <local mongodb> on this machine, without a database login
+#   uri     a server that exists; mongo-uri gives its URI
+mongo: local
+
+# The connection URI, for example
+#   mongodb://opencelium:<database password>@db.example:27017/opencelium?authSource=admin
+# The path names the database; without one OpenCelium uses opencelium. authSource names the database
+# that holds the database user, often admin. Give OpenCelium its own database user with the readWrite
+# role on its database, not the root user. Percent-encode @ : / ? # [ ] % and the space in the
+# database username and the database password. The setup pings the server before it continues.
+mongo-uri: mongodb://<local mongodb>/opencelium
+
+# OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens
+# of your connectors. The master key is the root key of this encryption.
+# The master key stays outside the database: a copy of the database without it shows no credential.
+# Keep a backup of the master key, but not in the same place as the database backup.
+# Without the master key, OpenCelium cannot decrypt the credentials, and a new master key does not help.
+# How OpenCelium gets its master key:
+#   generate      a new master key in <data-dir>/master.key; a master key that is there stays
+#   env           the environment variable OC_MASTER_KEY
+#   file:<path>   a key file that you have
+master-key: generate
+
+# The username of the first admin. The admin password is 1234: log in with it at /login after the start, then change it in the browser. The setup asks no admin password.
+admin-username: admin

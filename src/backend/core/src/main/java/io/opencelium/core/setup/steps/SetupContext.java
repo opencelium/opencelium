@@ -1,25 +1,24 @@
 package io.opencelium.core.setup.steps;
 
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.SequencedMap;
 
 import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.files.FilePlan;
-import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.startup.BootstrapPropertyException;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.steps.SetupAnswers;
+import io.opencelium.startup.setup.values.Answer;
+import io.opencelium.startup.setup.values.SetupProperty;
+import io.opencelium.startup.setup.values.ValueSource;
 
-public final class SetupContext {
+public final class SetupContext extends SetupAnswers {
 
 	public static final DeploymentMode DEPLOYMENT_MODE = DeploymentMode.SELF_HOST;
 
@@ -33,9 +32,18 @@ public final class SetupContext {
 
 	public static final String LOGIN_PAGE = "/login";
 
-	private final ValueSource values;
+	public static final String MONGO_URI_VARIABLE = "OC_MONGO_URI";
 
-	private final FilePlan filePlan = new FilePlan();
+	public static final SetupProperty MODE = SetupProperty.text(OpenCeliumProperties.DEPLOYMENT_MODE);
+
+	static final SetupProperty MASTER_KEY_FILE = SetupProperty.path(OpenCeliumProperties.MASTER_KEY_FILE);
+
+	static final SetupProperty MONGODB_URI = SetupProperty.secret(BootstrapProperties.MONGODB_URI,
+			MONGO_URI_VARIABLE);
+
+	private static final String MONGODB = "MongoDB";
+
+	private static final String MASTER_KEY = "Master key";
 
 	private Path dataDir;
 
@@ -45,32 +53,12 @@ public final class SetupContext {
 
 	private MongoConnection mongoConnection;
 
-	private List<String> mongoVariables = List.of();
-
-	private String masterKeySource;
-
-	private Path masterKeyFile;
-
-	private String masterKeyVariable;
-
 	private String adminUsername;
 
-	private final SequencedMap<String, String> environment = new LinkedHashMap<>();
-
-	public SetupContext() {
-		this(ValueSource.PROMPTED);
-	}
-
 	public SetupContext(ValueSource values) {
-		this.values = Objects.requireNonNull(values, "values");
-	}
-
-	public ValueSource values() {
-		return values;
-	}
-
-	public DeploymentMode deploymentMode() {
-		return DEPLOYMENT_MODE;
+		super(values);
+		String mode = DEPLOYMENT_MODE.propertyValue();
+		add("Mode", mode, MODE, mode);
 	}
 
 	public Optional<Path> dataDir() {
@@ -96,24 +84,22 @@ public final class SetupContext {
 	public void setMongoUri(String mongoUri) {
 		this.mongoUri = mongoUri;
 		this.mongoConnection = null;
-		this.mongoVariables = List.of();
+		add(Answer.given(MONGODB, MongoConnection.redact(mongoUri), MONGODB_URI, mongoUri));
 	}
 
 	public void setMongoConnection(MongoConnection connection, List<String> variables) {
 		this.mongoConnection = Objects.requireNonNull(connection, "connection");
-		this.mongoVariables = List.copyOf(variables);
 		this.mongoUri = null;
+		add(Answer.fromEnvironment(MONGODB, connection.redacted(), MONGODB_URI, variables));
 	}
 
 	public MongoConnection mongoConnection() {
 		if (mongoConnection != null) {
 			return mongoConnection;
 		}
-		if (mongoUri == null) {
-			throw new IllegalStateException("The MongoDB step did not run.");
-		}
+		String uri = mongoUri().orElseThrow(() -> new IllegalStateException("The MongoDB step did not run."));
 		try {
-			mongoConnection = StaticMongoConnectionResolver.parseUri(mongoUri);
+			mongoConnection = StaticMongoConnectionResolver.parseUri(uri);
 			return mongoConnection;
 		}
 		catch (BootstrapPropertyException ex) {
@@ -122,32 +108,17 @@ public final class SetupContext {
 		}
 	}
 
-	public List<String> mongoVariables() {
-		return mongoVariables;
+	/** The start finds a master key in the data directory itself, so no file names it. */
+	public void setMasterKeyInDataDir(String source) {
+		add(Answer.inNoFile(MASTER_KEY, source, List.of()));
 	}
 
-	public Optional<String> masterKeySource() {
-		return Optional.ofNullable(masterKeySource);
-	}
-
-	public Optional<Path> masterKeyFile() {
-		return Optional.ofNullable(masterKeyFile);
-	}
-
-	public void setMasterKey(String source, Optional<Path> file) {
-		this.masterKeySource = Objects.requireNonNull(source, "source");
-		this.masterKeyFile = file.orElse(null);
-		this.masterKeyVariable = null;
+	public void setMasterKeyFile(Path file) {
+		add(Answer.given(MASTER_KEY, "the key file " + file, MASTER_KEY_FILE, file.toString()));
 	}
 
 	public void setMasterKeyFromVariable(String source, String variable) {
-		this.masterKeySource = Objects.requireNonNull(source, "source");
-		this.masterKeyFile = null;
-		this.masterKeyVariable = Objects.requireNonNull(variable, "variable");
-	}
-
-	public Optional<String> masterKeyVariable() {
-		return Optional.ofNullable(masterKeyVariable);
+		add(Answer.inNoFile(MASTER_KEY, source, List.of(variable)));
 	}
 
 	public Optional<String> adminUsername() {
@@ -156,27 +127,6 @@ public final class SetupContext {
 
 	public void setAdminUsername(String adminUsername) {
 		this.adminUsername = Objects.requireNonNull(adminUsername, "adminUsername");
-	}
-
-	public SequencedMap<String, String> fromEnvironment() {
-		var found = new LinkedHashMap<String, String>();
-		for (String property : List.of(OpenCeliumProperties.DEPLOYMENT_MODE, OpenCeliumProperties.DATA_DIR,
-				BootstrapProperties.SERVER_PORT)) {
-			values.environment().value(property).ifPresent(value -> found.put(property, value.variable()));
-		}
-		return Collections.unmodifiableSequencedMap(found);
-	}
-
-	public SequencedMap<String, String> environment() {
-		return Collections.unmodifiableSequencedMap(environment);
-	}
-
-	public void putEnvironment(String name, String value) {
-		environment.put(Objects.requireNonNull(name, "name"), Objects.requireNonNull(value, "value"));
-	}
-
-	public FilePlan filePlan() {
-		return filePlan;
 	}
 
 }

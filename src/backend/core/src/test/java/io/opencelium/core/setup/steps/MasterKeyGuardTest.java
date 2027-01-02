@@ -34,9 +34,9 @@ import io.opencelium.core.secrets.keys.StoredDataKeys;
 import io.opencelium.core.secrets.keys.WrappedDek;
 import io.opencelium.core.secrets.keys.WrappedDekFixture;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
-import io.opencelium.core.setup.exit.SetupFailedException;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.startup.setup.exit.SetupFailedException;
+import io.opencelium.startup.setup.values.EnvironmentSnapshot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;

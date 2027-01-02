@@ -1,0 +1,12 @@
+== Screen ==
+
+  OpenCelium setup
+  --------------------------------------------------------------------------
+  Requested with setup. Let's set up OpenCelium.
+  Press Enter to accept the value in [brackets]. Type ? for help, q to quit.
+
+  Values from the environment, not asked
+    - OPENCELIUM_DEPLOYMENTMODE
+== Standard error ==
+OPENCELIUM_DEPLOYMENTMODE in the environment gives a deployment mode other than self-host, and the setup installs the self-host mode only.
+Remove the variable, or set it to self-host. A cloud installation has a hand-written configuration.
