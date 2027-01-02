@@ -43,6 +43,9 @@ public final class LocalRabbitMq implements AutoCloseable {
 	private static final String EACH_PERMISSION = """
 			{"configure": ".*", "write": ".*", "read": ".*"}""";
 
+	private static final String WITHOUT_A_PLACE = """
+			{"durable": true, "arguments": {"x-max-length": 0, "x-overflow": "reject-publish"}}""";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private static final int LONGEST_CONNECT_MILLIS = 5_000;
@@ -128,8 +131,7 @@ public final class LocalRabbitMq implements AutoCloseable {
 	/// As [#newQueueOn], for an exchange that selects the queue by the routing key of a message.
 	public String newQueueFor(String routingKey, String exchange) {
 		String queue = newQueueOn(exchange);
-		send("POST", "/bindings/" + virtualHost + "/e/" + exchange + "/q/" + queue,
-				"{\"routing_key\": \"" + routingKey + "\"}");
+		bind(queue, exchange, routingKey);
 		return queue;
 	}
 
@@ -143,8 +145,12 @@ public final class LocalRabbitMq implements AutoCloseable {
 
 	/// A queue without a place for a message, so the broker refuses each later message of the exchange.
 	public void newFullQueueOn(String exchange) {
-		newQueueOn(exchange, """
-				{"durable": true, "arguments": {"x-max-length": 0, "x-overflow": "reject-publish"}}""");
+		newQueueOn(exchange, WITHOUT_A_PLACE);
+	}
+
+	/// As [#newFullQueueOn], for an exchange that selects the queue by the routing key of a message.
+	public void newFullQueueFor(String routingKey, String exchange) {
+		bind(newQueueOn(exchange, WITHOUT_A_PLACE), exchange, routingKey);
 	}
 
 	public Map<String, Map<String, Object>> queues() {
@@ -160,8 +166,13 @@ public final class LocalRabbitMq implements AutoCloseable {
 	private String newQueueOn(String exchange, String properties) {
 		String queue = nameFor("queue");
 		send("PUT", "/queues/" + virtualHost + "/" + queue, properties);
-		send("POST", "/bindings/" + virtualHost + "/e/" + exchange + "/q/" + queue, "{\"routing_key\": \"" + queue + "\"}");
+		bind(queue, exchange, queue);
 		return queue;
+	}
+
+	private void bind(String queue, String exchange, String routingKey) {
+		send("POST", "/bindings/" + virtualHost + "/e/" + exchange + "/q/" + queue,
+				"{\"routing_key\": \"" + routingKey + "\"}");
 	}
 
 	/// Takes the messages out of the queue, the oldest one first.

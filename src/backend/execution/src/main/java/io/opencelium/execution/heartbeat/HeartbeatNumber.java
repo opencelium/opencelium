@@ -1,60 +1,24 @@
 package io.opencelium.execution.heartbeat;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Clock;
-
-import io.opencelium.execution.files.PrivateFiles;
 
 /// Core ignores a heartbeat whose number is not higher than the last one of the worker, also after a restart.
 public final class HeartbeatNumber {
 
-	private static final String FILE_NAME = "worker.state";
-
-	private final Path file;
+	private final WorkerStateFile state;
 
 	private final Clock clock;
 
-	private long last;
-
-	public HeartbeatNumber(Path dataDirectory, Clock clock) {
-		this.file = dataDirectory.resolve(FILE_NAME);
-		this.clock = clock;
-		this.last = lastIn(file);
-	}
-
 	public HeartbeatNumber(WorkerStateFile state, Clock clock) {
-		throw new UnsupportedOperationException();
+		this.state = state;
+		this.clock = clock;
 	}
 
 	public long next() {
-		long next = Math.max(clock.millis(), last + 1);
-		try {
-			// Before the send, so that no later start gives this number again.
-			PrivateFiles.replace(file, (next + "\n").getBytes(StandardCharsets.US_ASCII));
-		}
-		catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
-		last = next;
+		long next = Math.max(clock.millis(), state.number() + 1);
+		// Before the send, so that no later start gives this number again.
+		state.keepNumber(next);
 		return next;
-	}
-
-	private static long lastIn(Path file) {
-		if (Files.notExists(file)) {
-			return 0;
-		}
-		try {
-			return Long.parseLong(Files.readString(file).strip());
-		}
-		catch (IOException | NumberFormatException ex) {
-			// Without the cause: the text of a NumberFormatException holds the content of the file.
-			throw new WorkerStateException(
-					"The file " + file + " with the last heartbeat number cannot be read, or it holds no number.");
-		}
 	}
 
 }

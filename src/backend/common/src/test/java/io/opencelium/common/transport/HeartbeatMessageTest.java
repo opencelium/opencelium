@@ -31,7 +31,7 @@ class HeartbeatMessageTest {
 
 	@Test
 	void writeGivesTheFormatNumberEachFieldAndTheSignatureAsJson() throws IOException {
-		Heartbeat heartbeat = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS, NUMBER);
+		Heartbeat heartbeat = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS, NUMBER, null);
 
 		byte[] message = HeartbeatMessage.write(heartbeat, _ -> new byte[] { 1, 2, 3 });
 
@@ -54,7 +54,7 @@ class HeartbeatMessageTest {
 	void writeGivesTheSignerTheLabelTheFormatNumberAndEachField() {
 		AtomicReference<byte[]> signed = new AtomicReference<>();
 
-		HeartbeatMessage.write(new Heartbeat("Größe-1", "1.2.0", KEYS, NUMBER), bytes -> {
+		HeartbeatMessage.write(new Heartbeat("Größe-1", "1.2.0", KEYS, NUMBER, null), bytes -> {
 			signed.set(bytes.clone());
 			return new byte[64];
 		});
@@ -109,7 +109,7 @@ class HeartbeatMessageTest {
 	/// Core ignores a larger heartbeat, so a worker with a permitted name would never show in the list.
 	@Test
 	void writeGives8KbOrLessWhenTheNameHas255CharactersThatNeedTheMostBytes() {
-		Heartbeat heartbeat = new Heartbeat("🚀".repeat(255), "10.20.30-SNAPSHOT", KEYS, Long.MAX_VALUE);
+		Heartbeat heartbeat = new Heartbeat("🚀".repeat(255), "10.20.30-SNAPSHOT", KEYS, Long.MAX_VALUE, null);
 
 		byte[] message = HeartbeatMessage.write(heartbeat, _ -> new byte[64]);
 

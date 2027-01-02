@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -48,7 +49,12 @@ public final class AmqpConnection implements AutoCloseable {
 	/// The library waits 10 minutes for the answer to a request on a channel.
 	private static final Duration LONGEST_ANSWER = Duration.ofSeconds(10);
 
-	private static final String HEARTBEAT_EXCHANGE = "opencelium.heartbeats";
+	private static final Exchange HEARTBEATS = new Exchange("opencelium.heartbeats", BuiltinExchangeType.FANOUT);
+
+	/// Core sends a message to 1 worker through it, with the worker ID as the routing key.
+	private static final Exchange WORKERS = new Exchange("opencelium.workers", BuiltinExchangeType.DIRECT);
+
+	private static final String WORKER_QUEUE = "opencelium.worker";
 
 	private static final Duration LONGEST_STAY_OF_A_HEARTBEAT = Duration.ofSeconds(10);
 
@@ -56,52 +62,51 @@ public final class AmqpConnection implements AutoCloseable {
 
 	private static final Duration LONGEST_QUEUE_WITHOUT_READER = Duration.ofHours(1);
 
-	/// The reader takes no more before it is done with these, so a flood of heartbeats waits in the broker.
-	private static final int HEARTBEATS_AT_A_TIME = 10;
+	/// A flood of public keys of false senders must not fill the broker.
+	private static final int MOST_WAITING_CORE_KEYS = 100;
+
+	/// The reader takes no more before it is done with these, so a flood of messages waits in the broker.
+	private static final int MESSAGES_AT_A_TIME = 10;
 
 	private final AmqpConnectionValues values;
 
 	private final Supplier<byte[]> password;
 
-	private final @Nullable HeartbeatQueue heartbeats;
+	private final ReadQueue queue;
 
-	private @Nullable HeartbeatConsumer consumer;
+	private @Nullable QueueConsumer consumer;
 
 	private volatile @Nullable Connection connection;
 
 	/// The cause while there is no connection object.
 	private volatile AmqpConnectionState failure = NOT_REACHABLE;
 
+	/// The connection of core: after each new connection, it declares the queue of this core and reads the heartbeats.
 	/// The password must be a new array at each call, because the connection zeroes it after use. It is empty without a
 	/// password.
-	public AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password) {
-		this(values, password, null);
-	}
-
-	/// The connection of core: after each new connection, it declares the queue of this core and reads the heartbeats.
 	public AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password, String coreId,
 			Consumer<byte[]> heartbeats) {
-		this(values, password, new HeartbeatQueue(HEARTBEAT_EXCHANGE + "." + coreId, heartbeats));
+		this(values, password, ReadQueue.ofCore(coreId, heartbeats));
 	}
 
-	private AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password,
-			@Nullable HeartbeatQueue heartbeats) {
+	private AmqpConnection(AmqpConnectionValues values, Supplier<byte[]> password, ReadQueue queue) {
 		this.values = values;
 		this.password = password;
-		this.heartbeats = heartbeats;
+		this.queue = queue;
 		if (!values.tls()) {
 			log.warn("The broker connection has no TLS: the broker password goes to RabbitMQ as plaintext.");
 		}
 	}
 
-	/// The connection of a worker: after each new connection, it reads the messages with the public key of a core.
+	/// The connection of a worker: after each new connection, it reads the messages with the public key of a core. The
+	/// password is as for the connection of core.
 	public static AmqpConnection ofAWorker(AmqpConnectionValues values, Supplier<byte[]> password, String workerId,
 			Consumer<byte[]> coreKeys) {
-		throw new UnsupportedOperationException();
+		return new AmqpConnection(values, password, ReadQueue.ofAWorker(workerId, coreKeys));
 	}
 
-	/// Tries 1 time, and does nothing while the connection is open and its reader, if it has one, gets the heartbeats. A
-	/// failure is a state and not an exception.
+	/// Tries 1 time, and does nothing while the connection is open and its reader gets the messages. A failure is a state
+	/// and not an exception.
 	public synchronized void connect() {
 		Connection current = connection;
 		if (current != null) {
@@ -136,24 +141,33 @@ public final class AmqpConnection implements AutoCloseable {
 	/// Sends nothing without a connection, whose state already gives the cause. A lost one that is not yet replaced makes
 	/// the send fail. Not synchronized, so that a slow send does not hold up the next try to connect.
 	public void sendHeartbeat(byte[] message) {
+		send(HEARTBEATS, "", message, "A heartbeat did not go to RabbitMQ.");
+	}
+
+	/// As [#sendHeartbeat]. Without a queue of this worker, the broker drops the message.
+	public void sendCoreKey(String workerId, byte[] message) {
+		send(WORKERS, workerId, message, "The public key of core did not go to RabbitMQ.");
+	}
+
+	private void send(Exchange exchange, String routingKey, byte[] message, String failureText) {
 		Connection current = connection;
 		if (current == null) {
 			return;
 		}
 		// A new channel: 2 threads must not share one, and the broker closes a channel after an error.
 		try (Channel channel = current.createChannel()) {
-			// Before each heartbeat, because somebody can delete the exchange while the connection is open.
-			declareHeartbeatExchange(channel);
-			// A publish has no answer, so only a confirm shows that the broker did not refuse the heartbeat.
+			// Before each message, because somebody can delete the exchange while the connection is open.
+			exchange.declareOn(channel);
+			// A publish has no answer, so only a confirm shows that the broker did not refuse the message.
 			channel.confirmSelect();
-			channel.basicPublish(HEARTBEAT_EXCHANGE, "", null, message);
+			channel.basicPublish(exchange.name(), routingKey, null, message);
 			channel.waitForConfirmsOrDie(LONGEST_ANSWER.toMillis());
 		}
 		catch (IOException | TimeoutException | ShutdownSignalException | InterruptedException ex) {
 			if (ex instanceof InterruptedException) {
 				Thread.currentThread().interrupt();
 			}
-			throw new IllegalStateException("A heartbeat did not go to RabbitMQ.", ex);
+			throw new IllegalStateException(failureText, ex);
 		}
 	}
 
@@ -192,9 +206,7 @@ public final class AmqpConnection implements AutoCloseable {
 	private void prepare(Connection opened) throws IOException, TimeoutException {
 		try {
 			examinePermissions(opened);
-			if (heartbeats != null) {
-				consumer = startReading(opened, heartbeats);
-			}
+			consumer = startReading(opened, queue);
 		}
 		catch (IOException | TimeoutException | ShutdownSignalException ex) {
 			opened.abort((int) LONGEST_CLOSE.toMillis());
@@ -204,51 +216,40 @@ public final class AmqpConnection implements AutoCloseable {
 
 	private void examinePermissions(Connection opened) throws IOException, TimeoutException {
 		try (Channel channel = opened.createChannel()) {
-			declareHeartbeatExchange(channel);
+			HEARTBEATS.declareOn(channel);
 			// No such binding exists, so nothing changes. But without the write or the read permission, the broker refuses it.
-			channel.exchangeUnbind(HEARTBEAT_EXCHANGE, HEARTBEAT_EXCHANGE, "");
+			channel.exchangeUnbind(HEARTBEATS.name(), HEARTBEATS.name(), "");
 		}
 	}
 
 	/// The channel of the consumer stays open as long as the connection.
-	private static HeartbeatConsumer startReading(Connection opened, HeartbeatQueue heartbeats) throws IOException {
+	private static QueueConsumer startReading(Connection opened, ReadQueue queue) throws IOException {
 		Channel channel = opened.createChannel();
-		// Without x-overflow, a full queue drops its oldest message. With reject-publish, the send of each worker on the
-		// broker would fail. With 1 active reader, only 1 core instance writes each heartbeat.
-		channel.queueDeclare(heartbeats.name(), true, false, false,
-				Map.of("x-message-ttl", (int) LONGEST_STAY_OF_A_HEARTBEAT.toMillis(),
-						"x-max-length", MOST_WAITING_HEARTBEATS, "x-single-active-consumer", true,
-						"x-expires", (int) LONGEST_QUEUE_WITHOUT_READER.toMillis()));
-		channel.queueBind(heartbeats.name(), HEARTBEAT_EXCHANGE, "");
-		channel.basicQos(HEARTBEATS_AT_A_TIME);
-		HeartbeatConsumer started = new HeartbeatConsumer(channel, heartbeats.messages());
-		channel.basicConsume(heartbeats.name(), false, started);
+		String name = queue.name().get();
+		channel.queueDeclare(name, queue.durable(), queue.exclusive(), false, queue.arguments());
+		queue.exchange().declareOn(channel);
+		channel.queueBind(name, queue.exchange().name(), queue.routingKey());
+		channel.basicQos(MESSAGES_AT_A_TIME);
+		QueueConsumer started = new QueueConsumer(channel, name, queue.messages());
+		channel.basicConsume(name, false, started);
 		return started;
 	}
 
-	/// Binds the queue again at each call: somebody can delete the exchange, and a worker makes the exchange again but not
-	/// the binding. Without it, core would stay connected and get no heartbeat.
+	/// Binds the queue again at each call: somebody can delete the exchange, and each sender makes the exchange again but
+	/// not the binding. Without it, the reader would stay connected and get no message.
 	private boolean stillReads(Connection open) {
-		if (heartbeats == null) {
-			return true;
-		}
 		if (consumer == null || !consumer.isReading()) {
 			return false;
 		}
 		try (Channel channel = open.createChannel()) {
-			declareHeartbeatExchange(channel);
-			channel.queueBind(heartbeats.name(), HEARTBEAT_EXCHANGE, "");
+			queue.exchange().declareOn(channel);
+			channel.queueBind(consumer.queueName(), queue.exchange().name(), queue.routingKey());
 			return true;
 		}
 		catch (IOException | TimeoutException | ShutdownSignalException _) {
 			// The next try to connect gives the cause.
 			return false;
 		}
-	}
-
-	/// Each declaration of the exchange must have the same flags, else the broker refuses it.
-	private static void declareHeartbeatExchange(Channel channel) throws IOException {
-		channel.exchangeDeclare(HEARTBEAT_EXCHANGE, BuiltinExchangeType.FANOUT, true);
 	}
 
 	private ConnectionFactory factory() {
@@ -300,19 +301,54 @@ public final class AmqpConnection implements AutoCloseable {
 		return code == AMQP.ACCESS_REFUSED || code == AMQP.NOT_ALLOWED;
 	}
 
-	private record HeartbeatQueue(String name, Consumer<byte[]> messages) {
+	private record Exchange(String name, BuiltinExchangeType type) {
+
+		/// Each declaration of an exchange must have the same flags, else the broker refuses it.
+		void declareOn(Channel channel) throws IOException {
+			channel.exchangeDeclare(name, type, true);
+		}
 
 	}
 
-	private static final class HeartbeatConsumer extends DefaultConsumer {
+	/// The queue that a connection reads. Each new connection declares it, with the name that the supplier then gives.
+	private record ReadQueue(Supplier<String> name, boolean durable, boolean exclusive, Map<String, Object> arguments,
+			Exchange exchange, String routingKey, Consumer<byte[]> messages) {
+
+		/// Without x-overflow, a full queue drops its oldest message. With reject-publish, the send of each worker on the
+		/// broker would fail. With 1 active reader, only 1 core instance writes each heartbeat.
+		static ReadQueue ofCore(String coreId, Consumer<byte[]> heartbeats) {
+			String name = HEARTBEATS.name() + "." + coreId;
+			return new ReadQueue(() -> name, true, false,
+					Map.of("x-message-ttl", (int) LONGEST_STAY_OF_A_HEARTBEAT.toMillis(),
+							"x-max-length", MOST_WAITING_HEARTBEATS, "x-single-active-consumer", true,
+							"x-expires", (int) LONGEST_QUEUE_WITHOUT_READER.toMillis()),
+					HEARTBEATS, "", heartbeats);
+		}
+
+		/// A new name for each connection: the broker can still hold the queue of a lost one, which no other one can use.
+		static ReadQueue ofAWorker(String workerId, Consumer<byte[]> coreKeys) {
+			return new ReadQueue(() -> WORKER_QUEUE + "." + workerId + "." + UUID.randomUUID(), false, true,
+					Map.of("x-max-length", MOST_WAITING_CORE_KEYS), WORKERS, workerId, coreKeys);
+		}
+
+	}
+
+	private static final class QueueConsumer extends DefaultConsumer {
+
+		private final String queueName;
 
 		private final Consumer<byte[]> messages;
 
 		private volatile boolean cancelled;
 
-		private HeartbeatConsumer(Channel channel, Consumer<byte[]> messages) {
+		private QueueConsumer(Channel channel, String queueName, Consumer<byte[]> messages) {
 			super(channel);
+			this.queueName = queueName;
 			this.messages = messages;
+		}
+
+		String queueName() {
+			return queueName;
 		}
 
 		@Override

@@ -33,7 +33,7 @@ class HeartbeatNumberTest {
 
 	@Test
 	void nextGivesTheMillisecondsOfTheClockWhenTheyAreHigherThanTheLastNumber() {
-		HeartbeatNumber number = new HeartbeatNumber(tmp, clock);
+		HeartbeatNumber number = new HeartbeatNumber(new WorkerStateFile(tmp), clock);
 
 		assertThat(number.next()).as("the first number").isEqualTo(TEN_O_CLOCK);
 
@@ -43,7 +43,7 @@ class HeartbeatNumberTest {
 
 	@Test
 	void nextGivesTheLastNumberPlus1WhenTheClockGoesBackOrStandsStill() {
-		HeartbeatNumber number = new HeartbeatNumber(tmp, clock);
+		HeartbeatNumber number = new HeartbeatNumber(new WorkerStateFile(tmp), clock);
 		number.next();
 
 		clock.moveTo(Instant.parse("2027-01-02T09:00:00Z"));
@@ -53,11 +53,13 @@ class HeartbeatNumberTest {
 
 	@Test
 	void nextGivesTheLastNumberPlus1WhenTheWorkerStartsAgainAndTheClockWentBack() {
-		new HeartbeatNumber(tmp, clock).next();
+		new HeartbeatNumber(new WorkerStateFile(tmp), clock).next();
 		clock.moveTo(Instant.parse("2026-01-02T10:00:00Z"));
 
-		assertThat(new HeartbeatNumber(tmp, clock).next()).as("the number after the first start").isEqualTo(TEN_O_CLOCK + 1);
-		assertThat(new HeartbeatNumber(tmp, clock).next()).as("the number after the second start").isEqualTo(TEN_O_CLOCK + 2);
+		assertThat(new HeartbeatNumber(new WorkerStateFile(tmp), clock).next()).as("the number after the first start")
+			.isEqualTo(TEN_O_CLOCK + 1);
+		assertThat(new HeartbeatNumber(new WorkerStateFile(tmp), clock).next()).as("the number after the second start")
+			.isEqualTo(TEN_O_CLOCK + 2);
 	}
 
 	/// A counter in the file would give the old numbers again.
@@ -65,14 +67,14 @@ class HeartbeatNumberTest {
 	void nextGivesAHigherNumberThanBeforeWhenTheDataDirectoryComesFromABackup() throws IOException {
 		Path dataDirectory = Files.createDirectory(tmp.resolve("data"));
 		Path backup = Files.createDirectory(tmp.resolve("backup"));
-		HeartbeatNumber number = new HeartbeatNumber(dataDirectory, clock);
+		HeartbeatNumber number = new HeartbeatNumber(new WorkerStateFile(dataDirectory), clock);
 		number.next();
 		DataDirectoryFiles.copy(dataDirectory, backup);
 		clock.moveTo(Instant.parse("2027-01-02T11:00:00Z"));
 		long last = number.next();
 
 		clock.moveTo(Instant.parse("2027-01-02T11:00:10Z"));
-		long afterTheBackup = new HeartbeatNumber(backup, clock).next();
+		long afterTheBackup = new HeartbeatNumber(new WorkerStateFile(backup), clock).next();
 
 		assertThat(last).isEqualTo(TEN_O_CLOCK + AN_HOUR);
 		assertThat(afterTheBackup).isEqualTo(TEN_O_CLOCK + AN_HOUR + 10_000);
@@ -105,7 +107,7 @@ class HeartbeatNumberTest {
 	/// the middle of it would leave a file without the last number.
 	@Test
 	void nextReplacesTheFullFileWithTheLastNumber() throws IOException {
-		HeartbeatNumber number = new HeartbeatNumber(tmp, clock);
+		HeartbeatNumber number = new HeartbeatNumber(new WorkerStateFile(tmp), clock);
 		number.next();
 		String first = Files.readString(state());
 		Path secondName = Files.createLink(tmp.resolve("second-name"), state());
@@ -121,7 +123,8 @@ class HeartbeatNumberTest {
 	}
 
 	private void assertStopsTheStart() {
-		assertThatExceptionOfType(WorkerStateException.class).isThrownBy(() -> new HeartbeatNumber(tmp, clock))
+		assertThatExceptionOfType(WorkerStateException.class)
+			.isThrownBy(() -> new HeartbeatNumber(new WorkerStateFile(tmp), clock))
 			.withMessageContaining(state().toString());
 	}
 

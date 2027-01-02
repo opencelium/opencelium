@@ -41,7 +41,7 @@ class HeartbeatCheckTest {
 
 	@Test
 	void heartbeatInGivesEachFieldWhenTheProofIsCorrect() {
-		Heartbeat sent = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS.publicKeys(), NUMBER);
+		Heartbeat sent = new Heartbeat("Größe \"7\" 🚀", "1.2.0", KEYS.publicKeys(), NUMBER, null);
 
 		Optional<Heartbeat> received = HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(sent, KEYS::sign));
 
@@ -156,7 +156,7 @@ class HeartbeatCheckTest {
 
 	@Test
 	void heartbeatInGivesNothingWhenAnotherSenderSignedWithItsOwnPrivateKey() {
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER, null);
 
 		assertThat(HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(heartbeat, OTHER_KEYS::sign))).isEmpty();
 	}
@@ -164,7 +164,7 @@ class HeartbeatCheckTest {
 	/// The label keeps a signature of another message of the worker from being a proof of a heartbeat.
 	@Test
 	void heartbeatInGivesNothingWhenTheWorkerSignedTheFieldsWithoutTheLabel() {
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", KEYS.publicKeys(), NUMBER, null);
 
 		byte[] message = HeartbeatMessage.write(heartbeat,
 				signed -> KEYS.sign(Arrays.copyOfRange(signed, LENGTH_OF_THE_LABEL, signed.length)));
@@ -184,7 +184,7 @@ class HeartbeatCheckTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("incorrectKeys")
 	void heartbeatInGivesNothingWhenAPublicKeyIsIncorrect(WorkerPublicKeys keys) {
-		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", keys, NUMBER);
+		Heartbeat heartbeat = new Heartbeat("worker-1", "1.2.0", keys, NUMBER, null);
 
 		assertThat(HeartbeatCheck.heartbeatIn(HeartbeatMessage.write(heartbeat, KEYS::sign))).isEmpty();
 	}
@@ -215,7 +215,7 @@ class HeartbeatCheckTest {
 	}
 
 	private static byte[] heartbeatWith(String name) {
-		return HeartbeatMessage.write(new Heartbeat(name, "1.2.0", KEYS.publicKeys(), NUMBER), KEYS::sign);
+		return HeartbeatMessage.write(new Heartbeat(name, "1.2.0", KEYS.publicKeys(), NUMBER, null), KEYS::sign);
 	}
 
 	private static byte[] changed(byte[] message, Consumer<ObjectNode> change) {

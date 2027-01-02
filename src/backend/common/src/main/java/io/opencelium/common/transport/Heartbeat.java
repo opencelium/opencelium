@@ -6,8 +6,4 @@ import org.jspecify.annotations.Nullable;
 public record Heartbeat(String name, String version, WorkerPublicKeys publicKeys, long number,
 		@Nullable String coreId) {
 
-	public Heartbeat(String name, String version, WorkerPublicKeys publicKeys, long number) {
-		this(name, version, publicKeys, number, null);
-	}
-
 }

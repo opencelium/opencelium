@@ -165,7 +165,9 @@ class WorkerRemoveIntegrationTest {
 
 		assertThat(output.getAll().lines().filter(line -> line.contains(username) && line.contains(name)))
 			.as("the log lines with the username and the worker name")
-			.hasSize(1);
+			.singleElement()
+			.asString()
+			.endsWith(" the worker " + worker.id() + " with the name " + name + ".");
 	}
 
 	private MvcTestResult add() {

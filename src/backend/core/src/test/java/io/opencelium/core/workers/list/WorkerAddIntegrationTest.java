@@ -106,6 +106,9 @@ class WorkerAddIntegrationTest {
 	AmqpConnectionTimer connectionOfCore;
 
 	@Autowired
+	WorkersRepository workers;
+
+	@Autowired
 	MongoTemplate mongo;
 
 	@Autowired
@@ -341,7 +344,33 @@ class WorkerAddIntegrationTest {
 
 		assertThat(output.getAll().lines().filter(line -> line.contains(username) && line.contains(worker.name())))
 			.as("the log lines with the username and the worker name")
-			.hasSize(1);
+			.singleElement()
+			.asString()
+			.endsWith(" the worker " + worker.id() + " with the name " + worker.name() + ".");
+	}
+
+	/// A heartbeat between the check of the names and the write can bring a name that core did not compare.
+	@Test
+	void markAddedChangesNothingWhenTheWorkerHasAnotherNameThanTheComparedOne() {
+		TestWorker worker = aWorker("worker", "worker 1");
+		send(worker, worker.heartbeat(1));
+
+		assertThat(workers.markAdded(worker.id(), prefix + "worker 2", CLOCK.instant())).isFalse();
+
+		assertThat(stateOf(worker)).isEqualTo(NEW);
+	}
+
+	/// The add is in the database before the send, so an error would tell the admin that core changed nothing.
+	@Test
+	void addAddsTheWorkerAndLogsAWarningWhenTheBrokerRefusesThePublicKey(CapturedOutput output) {
+		TestWorker worker = aWorker("worker", "worker 1");
+		send(worker, worker.heartbeat(1));
+		broker.newFullQueueFor(worker.id(), MESSAGES_FOR_A_WORKER);
+
+		assertThat(add(worker)).as("the add").hasStatus2xxSuccessful();
+
+		assertThat(stateOf(worker)).isEqualTo(NOT_REACHABLE);
+		assertThat(output.getAll()).contains("Core could not send its public key to a worker");
 	}
 
 	private TestWorker aWorker(String directory, String name) {

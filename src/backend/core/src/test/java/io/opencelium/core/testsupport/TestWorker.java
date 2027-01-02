@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.UUID;
 
 import io.opencelium.common.transport.Heartbeat;
 import io.opencelium.common.transport.HeartbeatMessage;
@@ -41,7 +42,9 @@ public record TestWorker(Path dataDirectory, WorkerKeys keys, String name, Strin
 	}
 
 	public static AmqpConnection connectionTo(LocalRabbitMq broker, BrokerUser user) {
-		return connected(new AmqpConnection(valuesOf(broker, user), () -> user.password().getBytes(UTF_8)));
+		return connected(AmqpConnection.ofAWorker(valuesOf(broker, user), () -> user.password().getBytes(UTF_8),
+				UUID.randomUUID().toString(), _ -> {
+				}));
 	}
 
 	private static AmqpConnectionValues valuesOf(LocalRabbitMq broker, BrokerUser user) {
@@ -60,7 +63,7 @@ public record TestWorker(Path dataDirectory, WorkerKeys keys, String name, Strin
 	}
 
 	public byte[] heartbeat(long number) {
-		return HeartbeatMessage.write(new Heartbeat(name, version, keys.publicKeys(), number), keys::sign);
+		return HeartbeatMessage.write(new Heartbeat(name, version, keys.publicKeys(), number, null), keys::sign);
 	}
 
 	public byte[] heartbeat(long number, String coreId) {
@@ -82,8 +85,9 @@ public record TestWorker(Path dataDirectory, WorkerKeys keys, String name, Strin
 
 	/// Sends now and then each 10 seconds, until the stop of the sender.
 	public HeartbeatSender startSender(AmqpConnection connection) {
-		HeartbeatSender sender = new HeartbeatSender(name, version, keys,
-				new HeartbeatNumber(dataDirectory, Clock.systemUTC()), connection::sendHeartbeat, HeartbeatSender::newThread);
+		WorkerStateFile state = new WorkerStateFile(dataDirectory);
+		HeartbeatSender sender = new HeartbeatSender(name, version, keys, new HeartbeatNumber(state, Clock.systemUTC()),
+				new KeptCoreKey(state), connection::sendHeartbeat, HeartbeatSender::newThread);
 		sender.start();
 		return sender;
 	}

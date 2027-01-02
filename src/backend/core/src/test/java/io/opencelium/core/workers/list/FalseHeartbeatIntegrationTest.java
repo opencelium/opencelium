@@ -148,7 +148,7 @@ class FalseHeartbeatIntegrationTest {
 		return Stream.of(
 				Named.of("the public keys of the worker with a proof of another private key",
 						(worker, other) -> HeartbeatMessage.write(
-								new Heartbeat(FALSE_NAME, "1.2.0", worker.keys().publicKeys(), NUMBER + 9),
+								new Heartbeat(FALSE_NAME, "1.2.0", worker.keys().publicKeys(), NUMBER + 9, null),
 								other.keys()::sign)),
 				Named.of("the last heartbeat again", (worker, _) -> worker.heartbeat(NUMBER)),
 				Named.of("an older heartbeat of the worker",
@@ -187,7 +187,7 @@ class FalseHeartbeatIntegrationTest {
 
 		sendAndAwait(worker, NUMBER);
 		connectionOfTheWorkers.sendHeartbeat(
-				HeartbeatMessage.write(new Heartbeat(FALSE_NAME, "1.2.0", worker.keys().publicKeys(), NUMBER + 9),
+				HeartbeatMessage.write(new Heartbeat(FALSE_NAME, "1.2.0", worker.keys().publicKeys(), NUMBER + 9, null),
 						otherSender.keys()::sign));
 		sendAndAwait(otherSender, 1);
 

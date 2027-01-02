@@ -2,6 +2,7 @@ package io.opencelium.execution.transport.amqp;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
@@ -123,9 +124,10 @@ class AmqpConnectionTlsTest {
 	private AmqpConnection connectionWithTls(BrokerRelay relay, @Nullable String caCertificates) {
 		AmqpConnectionValues values = new AmqpConnectionValues(HOST, relay.port(), broker.virtualHost(), user.name(), true,
 				caCertificates);
-		return new AmqpConnection(values, () -> {
+		return AmqpConnection.ofAWorker(values, () -> {
 			readPasswords.incrementAndGet();
 			return user.password().getBytes(StandardCharsets.UTF_8);
+		}, UUID.randomUUID().toString(), _ -> {
 		});
 	}
 

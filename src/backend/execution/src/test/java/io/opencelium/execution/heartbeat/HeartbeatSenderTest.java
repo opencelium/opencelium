@@ -213,7 +213,9 @@ class HeartbeatSenderTest {
 	private static HeartbeatSender senderWith(WorkerKeys keys, Path dataDirectory, Consumer<byte[]> broker,
 			MovedTimer timer) {
 		MovedClock clock = new MovedClock(Instant.parse("2027-01-02T10:00:00Z"));
-		return new HeartbeatSender("worker-1", "1.2.0", keys, new HeartbeatNumber(dataDirectory, clock), broker, () -> timer);
+		WorkerStateFile state = new WorkerStateFile(dataDirectory);
+		return new HeartbeatSender("worker-1", "1.2.0", keys, new HeartbeatNumber(state, clock), new KeptCoreKey(state),
+				broker, () -> timer);
 	}
 
 }

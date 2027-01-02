@@ -71,6 +71,7 @@ A start without a `spring.config.*` location looks for the yml file in `./config
 **Accepted risks.**
 
 - A person with the broker login can show a false worker in the list. If an admin adds it, it can later get runs with the secrets of each tenant. The admin must add only workers that they know.
+- A false worker can have a name that looks the same as the name of a real one. For example, it has a Cyrillic letter or another hyphen. Core then does not refuse the add. Only the worker ID shows the difference. A worker writes its worker ID to its application log at each start.
 - A person with the broker login can act as core for a worker that no core added. That worker shows `not-reachable` after the add, and it can later execute false runs in its network.
 - A person with the broker login can fill the 100 places for `new` workers. Then a real new worker does not show. The person can also use the name of a real worker, and core then refuses the add. A new broker password repairs the 2 cases.
 - A person with the broker login can hold back heartbeats and send them later. A stopped worker then shows `online` for longer.
