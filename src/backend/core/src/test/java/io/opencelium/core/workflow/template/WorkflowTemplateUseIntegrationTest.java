@@ -108,9 +108,7 @@ class WorkflowTemplateUseIntegrationTest {
 		for (MvcTestResult workflow : List.of(use, read)) {
 			assertThat(WorkflowRequests.fieldsOf(workflow)).containsEntry("settings", Map.of());
 			assertThat(workflow).bodyJson().extractingPath("$.appliedSettings.maxDurationSeconds").isEqualTo(86_400);
-			assertThat(workflow).bodyJson()
-				.extractingPath("$.appliedSettings.fullLog")
-				.isEqualTo(Map.of("enabled", false, "keepSuccessful", 2, "keepFailed", 3));
+			assertThat(workflow).bodyJson().extractingPath("$.appliedSettings.keepLogDataDays").isEqualTo(7);
 		}
 	}
 

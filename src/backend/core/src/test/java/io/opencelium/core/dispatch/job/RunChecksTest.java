@@ -48,18 +48,18 @@ class RunChecksTest {
 	private static final WorkflowForStart WORKFLOW = new WorkflowForStart(new WorkflowRevision("w1", "Sync", 1), "anna",
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null),
 					new ConnectorUse("other", "createCI_1", "/draft/nodes/createCI_1/connector", null)),
-			List.of(), List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+			List.of(), List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400));
 
 	private static final WorkflowForStart WORKFLOW_WITH_1_CONNECTOR = new WorkflowForStart(
 			new WorkflowRevision("w4", "Sync", 1), "anna",
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null)), List.of(),
-			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400));
 
 	private static final WorkflowForStart WORKFLOW_WITH_A_GLOBAL_VARIABLE = new WorkflowForStart(
 			new WorkflowRevision("w2", "Chat", 1), "anna",
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null)),
 			List.of(new GlobalVariableReference("team", "getTickets_1", "/draft/nodes/getTickets_1/request/header/X-Team")),
-			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400));
 
 	private static final OpenPlace OPEN_SCRIPT = new OpenPlace("script_1", "/draft/nodes/script_1", "jump",
 			"A workflow has no jump.",
@@ -250,7 +250,7 @@ class RunChecksTest {
 					"/draft/nodes/getTickets_" + number + "/connector", null))
 			.toList();
 		return new WorkflowForStart(new WorkflowRevision("w3", "Sync", 1), "anna", uses, List.of(), List.of(), Map.of(),
-				List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+				List.of(), new RunSettings("Europe/Berlin", 86_400));
 	}
 
 	private static WorkflowForStart withOpenPlaces(WorkflowForStart workflow, OpenPlace... openPlaces) {
@@ -264,7 +264,7 @@ class RunChecksTest {
 					"/draft/nodes/getTickets_" + number + "/connector", null))
 			.toList();
 		return new WorkflowForStart(new WorkflowRevision("w5", "Sync", 1), "anna", uses, List.of(), List.of(), Map.of(),
-				List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+				List.of(), new RunSettings("Europe/Berlin", 86_400));
 	}
 
 	/** The connector counts in the state of the start, as the real connectors count it. */

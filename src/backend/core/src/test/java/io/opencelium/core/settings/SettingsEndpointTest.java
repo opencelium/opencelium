@@ -133,9 +133,8 @@ class SettingsEndpointTest {
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("ca-certificate", "host",
 				"password", "port", "tls", "username", "virtual-host");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
-		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("max-crashes",
+		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("keep-days", "max-crashes",
 				"max-downtime-hours", "max-duration-hours", "max-expression-memory-mb", "max-expression-seconds",
-				"max-full-logs",
 				"max-job-message-size-mb", "max-pages", "max-parallel", "max-parallel-per-tenant",
 				"max-path-memory-mb", "max-path-seconds", "max-response-size-mb", "max-script-memory-mb",
 				"max-script-seconds", "max-wait-minutes", "max-waiting", "max-waiting-per-workflow");

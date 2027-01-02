@@ -201,7 +201,7 @@ public final class WorkflowFixture {
 			  "timeZone": "Europe/Berlin",
 			  "maxDurationSeconds": 600,
 			  "secondStart": "parallel",
-			  "fullLog": { "enabled": true, "keepSuccessful": 4, "keepFailed": 5 }
+			  "keepLogDataDays": 14
 			}
 			""";
 

@@ -145,8 +145,8 @@ class WorkflowMoveIntegrationTest {
 		assertThat(readBy(carl, key, FIRST_ETAG)).as("the read of the new owner")
 			.containsEntry("owner", LoginRequests.usernameOf(mongo, carl))
 			.containsEntry("settings",
-					Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds", 600, "secondStart", "parallel", "fullLog",
-							Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
+					Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds", 600, "secondStart", "parallel",
+							"keepLogDataDays", 14));
 	}
 
 	/** The list without {@code all=true} gives a tenant admin only its own workflows and the shared ones. */

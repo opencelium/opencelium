@@ -70,21 +70,18 @@ class AppliedSettingsIntegrationTest {
 	/** The second start of a workflow without a choice: 1 text, which applies to each kind of start. */
 	private static final String DEFAULT_SECOND_START = "parallel";
 
-	/** The full log of a workflow without a choice. */
-	private static final Map<String, Object> DEFAULT_FULL_LOG = Map.of("enabled", false, "keepSuccessful", 2,
-			"keepFailed", 3);
+	private static final int DEFAULT_KEEP_LOG_DATA_DAYS = 7;
 
 	/** The applied settings of a workflow without a choice in a new installation. 24 hours are 86,400 seconds. */
 	private static final Map<String, Object> EACH_DEFAULT = Map.of("timeZone", TIME_ZONE_OF_THE_HOST,
-			"maxDurationSeconds", 86_400, "secondStart", DEFAULT_SECOND_START, "fullLog", DEFAULT_FULL_LOG);
+			"maxDurationSeconds", 86_400, "secondStart", DEFAULT_SECOND_START, "keepLogDataDays", DEFAULT_KEEP_LOG_DATA_DAYS);
 
 	/**
 	 * The settings of {@link WorkflowFixture#withEachSetting()}. The applied settings are the same while no choice is
 	 * above an admin limit.
 	 */
 	private static final Map<String, Object> EACH_CHOICE = Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds",
-			600, "secondStart", "parallel", "fullLog",
-			Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
+			600, "secondStart", "parallel", "keepLogDataDays", 14);
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -153,7 +150,7 @@ class AppliedSettingsIntegrationTest {
 
 		assertThat(withTheTimeZone).as("the read with the time zone of the tenant")
 			.containsEntry(APPLIED_SETTINGS, Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 86_400,
-					"secondStart", DEFAULT_SECOND_START, "fullLog", DEFAULT_FULL_LOG))
+					"secondStart", DEFAULT_SECOND_START, "keepLogDataDays", DEFAULT_KEEP_LOG_DATA_DAYS))
 			.containsEntry(SETTINGS, Map.of());
 		assertThat(withoutTheTimeZone).as("the read without the time zone of the tenant")
 			.containsEntry(APPLIED_SETTINGS, EACH_DEFAULT);
@@ -175,57 +172,60 @@ class AppliedSettingsIntegrationTest {
 	void readGivesTheLimitsOnlyWhileTheChoicesAreAboveThemWhenAnInstallationAdminLowersTheLimits() {
 		LoggedInUser owner = aMember();
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withSettings("""
-				{ "maxDurationSeconds": 7200, "fullLog": { "enabled": true, "keepSuccessful": 4, "keepFailed": 5 } }
+				{ "maxDurationSeconds": 7200, "keepLogDataDays": 14 }
 				""")));
-		Map<String, Object> choices = Map.of("maxDurationSeconds", 7200, "fullLog",
-				Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
+		Map<String, Object> choices = Map.of("maxDurationSeconds", 7200, "keepLogDataDays", 14);
 
 		setAdminSetting("runs.max-duration-hours", "1");
-		setAdminSetting("runs.max-full-logs", "4");
+		setAdminSetting("runs.keep-days", "13");
 		Map<String, Object> withLowerLimits = readBy(owner, key);
 		setAdminSetting("runs.max-duration-hours", "2");
-		setAdminSetting("runs.max-full-logs", "5");
+		setAdminSetting("runs.keep-days", "14");
 		Map<String, Object> withHigherLimits = readBy(owner, key);
 
 		assertThat(withLowerLimits).as("the read with the lower limits")
 			.containsEntry(APPLIED_SETTINGS,
 					Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 3600, "secondStart",
-							DEFAULT_SECOND_START, "fullLog",
-							Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 4)))
+							DEFAULT_SECOND_START, "keepLogDataDays", 13))
 			.containsEntry(SETTINGS, choices);
 		assertThat(withHigherLimits).as("the read with the higher limits")
 			.containsEntry(APPLIED_SETTINGS,
 					Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 7200, "secondStart",
-							DEFAULT_SECOND_START, "fullLog",
-							Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)))
+							DEFAULT_SECOND_START, "keepLogDataDays", 14))
 			.containsEntry(SETTINGS, choices);
 	}
 
-	/** An earlier core had the setting {@code runs.full-log-permitted}, and its value stays in the database. */
+	/**
+	 * An earlier core had a choice {@code fullLog} and the settings of its admin limit, and their values stay in the
+	 * database.
+	 */
 	@Test
-	void makeAndReadGiveTheFullLogWithoutAWarningWhenTheDatabaseHasAValueOfARemovedSetting() {
-		mongo.getCollection("settings").insertOne(
-				new Document("_id", "installation").append("runs", new Document("full-log-permitted", false)));
+	void readAndChangeGiveTheDefaultWithoutAWarningWhenTheDatabaseHasTheValuesOfAnEarlierCore() {
 		LoggedInUser owner = aMember();
+		ObjectNode workflow = WorkflowFixture.withSettings("{}");
+		String key = WorkflowRequests.keyOf(make(owner, workflow));
+		StoredWorkflows.setField(mongo, key, SETTINGS, new Document("fullLog",
+				new Document("enabled", true).append("keepSuccessful", 4).append("keepFailed", 5)));
+		mongo.getCollection("settings").insertOne(new Document("_id", "installation").append("runs",
+				new Document("full-log-permitted", false).append("max-full-logs", 1)));
 
-		MvcTestResult make = make(owner, WorkflowFixture.withSettings("{ \"fullLog\": { \"enabled\": true } }"));
+		Map<String, Object> read = readBy(owner, key);
+		MvcTestResult change = WorkflowRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG, workflow.toString());
 
-		assertThat(make).as("the make").hasStatus(HttpStatus.CREATED);
-		assertThat(readBy(owner, WorkflowRequests.keyOf(make)))
-			.containsEntry(APPLIED_SETTINGS,
-					Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 86_400, "secondStart",
-							DEFAULT_SECOND_START, "fullLog",
-							Map.of("enabled", true, "keepSuccessful", 2, "keepFailed", 3)))
-			.containsEntry("warnings", List.of());
+		assertThat(change).as("the change").hasStatusOk();
+		assertThat(List.of(read, WorkflowRequests.fieldsOf(change))).as("the read and the change")
+			.allSatisfy(readForm -> assertThat(readForm).containsEntry(SETTINGS, Map.of())
+				.containsEntry(APPLIED_SETTINGS, EACH_DEFAULT)
+				.containsEntry("warnings", List.of()));
 	}
 
 	/** The largest limit is 2,147,483,647 hours, and its seconds need 64 bits. */
-	@ParameterizedTest(name = "{0} hours and {2} full logs")
-	@CsvSource({ "1, 3600, 1, 1, 1", "1000, 3600000, 2, 2, 2", "2147483647, 7730941129200, 100, 2, 3" })
+	@ParameterizedTest(name = "{0} hours and {2} days")
+	@CsvSource({ "1, 3600, 1, 1", "1000, 3600000, 7, 7", "2147483647, 7730941129200, 100, 7" })
 	void readGivesTheLimitInPlaceOfAHigherDefaultWhenTheWorkflowHasNoChoice(int maxDurationHours,
-			long maxDurationSeconds, int maxFullLogs, int keepSuccessful, int keepFailed) {
+			long maxDurationSeconds, int keepDays, int keepLogDataDays) {
 		setAdminSetting("runs.max-duration-hours", String.valueOf(maxDurationHours));
-		setAdminSetting("runs.max-full-logs", String.valueOf(maxFullLogs));
+		setAdminSetting("runs.keep-days", String.valueOf(keepDays));
 		LoggedInUser owner = aMember();
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withSettings("{}")));
 
@@ -234,8 +234,7 @@ class AppliedSettingsIntegrationTest {
 		assertThat(read).hasStatusOk();
 		assertThat(read).bodyJson().extractingPath("$.appliedSettings.maxDurationSeconds").asNumber()
 			.satisfies(seconds -> assertThat(seconds.longValue()).isEqualTo(maxDurationSeconds));
-		assertThat(read).bodyJson().extractingPath("$.appliedSettings.fullLog")
-			.isEqualTo(Map.of("enabled", false, "keepSuccessful", keepSuccessful, "keepFailed", keepFailed));
+		assertThat(read).bodyJson().extractingPath("$.appliedSettings.keepLogDataDays").isEqualTo(keepLogDataDays);
 	}
 
 	/** After the change, the workflow follows a new time zone of the tenant: the default did not become a choice. */
@@ -259,7 +258,7 @@ class AppliedSettingsIntegrationTest {
 		assertThat(readBy(owner, key)).as("the read with a new time zone of the tenant")
 			.containsEntry(SETTINGS, WorkflowRequests.fieldsOf(settings))
 			.containsEntry(APPLIED_SETTINGS, Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds",
-					maxDurationSeconds, "secondStart", DEFAULT_SECOND_START, "fullLog", DEFAULT_FULL_LOG));
+					maxDurationSeconds, "secondStart", DEFAULT_SECOND_START, "keepLogDataDays", DEFAULT_KEEP_LOG_DATA_DAYS));
 	}
 
 	/** The field has no rule, so also a value that no read form has is no error. */
@@ -292,8 +291,7 @@ class AppliedSettingsIntegrationTest {
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withSettings("{}")));
 
 		MvcTestResult change = WorkflowRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG,
-				WorkflowFixture.withSettings("{ \"secondStart\": \"skip\", \"fullLog\": { \"enabled\": true } }")
-					.toString());
+				WorkflowFixture.withSettings("{ \"secondStart\": \"skip\", \"keepLogDataDays\": 0 }").toString());
 		MvcTestResult patch = WorkflowRequests.patch(mvc, owner.sessionJwt(), key, SECOND_ETAG, """
 				[ { "op": "remove", "path": "/settings/secondStart" } ]
 				""");
@@ -301,13 +299,11 @@ class AppliedSettingsIntegrationTest {
 		assertThat(change).as("the change").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(change)).as("the change")
 			.containsEntry(APPLIED_SETTINGS, Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 86_400,
-					"secondStart", "skip", "fullLog",
-					Map.of("enabled", true, "keepSuccessful", 2, "keepFailed", 3)));
+					"secondStart", "skip", "keepLogDataDays", 0));
 		assertThat(patch).as("the patch").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(patch)).as("the patch")
 			.containsEntry(APPLIED_SETTINGS, Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 86_400,
-					"secondStart", DEFAULT_SECOND_START, "fullLog",
-					Map.of("enabled", true, "keepSuccessful", 2, "keepFailed", 3)));
+					"secondStart", DEFAULT_SECOND_START, "keepLogDataDays", 0));
 	}
 
 	/** The reader is no admin, so it cannot read the admin settings in the settings API. */

@@ -15,9 +15,7 @@ public class AppliedSettingsService {
 
 	private static final SecondStart DEFAULT_SECOND_START = SecondStart.PARALLEL;
 
-	private static final int DEFAULT_KEEP_SUCCESSFUL = 2;
-
-	private static final int DEFAULT_KEEP_FAILED = 3;
+	private static final int DEFAULT_KEEP_LOG_DATA_DAYS = 7;
 
 	private final SettingReader settings;
 
@@ -35,13 +33,13 @@ public class AppliedSettingsService {
 	public AdminSettings adminSettings() {
 		return new AdminSettings(timeZoneOfTenant(),
 				settings.integer(AdminSettings.MAX_DURATION_HOURS),
-				settings.integer(AdminSettings.MAX_FULL_LOGS));
+				settings.integer(AdminSettings.KEEP_DAYS));
 	}
 
 	public AppliedSettings applied(WorkflowSettings choices, AdminSettings admin) {
 		return new AppliedSettings(timeZone(choices.timeZone(), admin.timeZone()),
 				maxDurationSeconds(choices.maxDurationSeconds(), admin.maxDurationSeconds()),
-				secondStart(choices.secondStart()), fullLog(choices.fullLog(), admin));
+				secondStart(choices.secondStart()), keepLogDataDays(choices.keepLogDataDays(), admin.keepDays()));
 	}
 
 	/** For many workflows, call this only 1 time: each call reads the setting of the tenant from the database. */
@@ -69,14 +67,8 @@ public class AppliedSettingsService {
 		return choice == null ? DEFAULT_SECOND_START : choice;
 	}
 
-	private static AppliedSettings.FullLog fullLog(WorkflowSettings.FullLog choices, AdminSettings admin) {
-		return new AppliedSettings.FullLog(Boolean.TRUE.equals(choices.enabled()),
-				numberOfLogs(choices.keepSuccessful(), DEFAULT_KEEP_SUCCESSFUL, admin.maxFullLogs()),
-				numberOfLogs(choices.keepFailed(), DEFAULT_KEEP_FAILED, admin.maxFullLogs()));
-	}
-
-	private static int numberOfLogs(Integer choice, int defaultNumber, int limit) {
-		return Math.min(choice == null ? defaultNumber : choice, limit);
+	private static int keepLogDataDays(Integer choice, int limit) {
+		return Math.min(choice == null ? DEFAULT_KEEP_LOG_DATA_DAYS : choice, limit);
 	}
 
 }

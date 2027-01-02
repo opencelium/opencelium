@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * seconds.</li>
  * <li>The second start is 1 value, which applies to each kind of start. It is the choice, or {@code parallel} without a
  * choice.</li>
- * <li>The full log is off without a choice, and core keeps 2 full logs of successful runs and 3 of failed runs.</li>
+ * <li>A run keeps the data of its run log for the days of the choice, or for 7 days without a choice.</li>
  * </ul>
  * An admin limit applies to a choice and to a default above it. The host of each test has the time zone
  * {@code Asia/Kathmandu}, when the test names no other one.
@@ -41,8 +41,8 @@ class AppliedSettingsTest {
 
 	private static final ZoneId HOST = ZoneId.of("Asia/Kathmandu");
 
-	/** The admin settings of a new installation: no time zone of the tenant, 24 hours and 10 full logs. */
-	private static final AdminSettings NEW_INSTALLATION = new AdminSettings(null, 24, 10);
+	/** The admin settings of a new installation: no time zone of the tenant, 24 hours and 30 days. */
+	private static final AdminSettings NEW_INSTALLATION = new AdminSettings(null, 24, 30);
 
 	private final AppliedSettingsService service = new AppliedSettingsService(new StoredAdminSettings(Map.of()), HOST);
 
@@ -52,27 +52,26 @@ class AppliedSettingsTest {
 
 		assertThat(applied)
 			.extracting(AppliedSettings::timeZone, AppliedSettings::maxDurationSeconds, AppliedSettings::secondStart,
-					AppliedSettings::fullLog)
-			.containsExactly("Asia/Kathmandu", 86_400L, PARALLEL, new AppliedSettings.FullLog(false, 2, 3));
+					AppliedSettings::keepLogDataDays)
+			.containsExactly("Asia/Kathmandu", 86_400L, PARALLEL, 7);
 	}
 
 	@Test
 	void appliedGivesEachChoiceWhenTheWorkflowHasEachSettingInsideTheLimits() {
-		WorkflowSettings choices = new WorkflowSettings("Europe/Berlin", 600L, WAIT,
-				new WorkflowSettings.FullLog(true, 4, 5));
+		WorkflowSettings choices = new WorkflowSettings("Europe/Berlin", 600L, WAIT, 14);
 
-		AppliedSettings applied = service.applied(choices, new AdminSettings("Asia/Tashkent", 24, 10));
+		AppliedSettings applied = service.applied(choices, new AdminSettings("Asia/Tashkent", 24, 30));
 
 		assertThat(applied)
 			.extracting(AppliedSettings::timeZone, AppliedSettings::maxDurationSeconds, AppliedSettings::secondStart,
-					AppliedSettings::fullLog)
-			.containsExactly("Europe/Berlin", 600L, WAIT, new AppliedSettings.FullLog(true, 4, 5));
+					AppliedSettings::keepLogDataDays)
+			.containsExactly("Europe/Berlin", 600L, WAIT, 14);
 	}
 
 	@Test
 	void appliedGivesTheTimeZoneOfTheTenantWhenTheWorkflowHasNoTimeZone() {
 		AppliedSettings applied = service.applied(WorkflowSettings.NO_CHOICE,
-				new AdminSettings("Asia/Tashkent", 24, 10));
+				new AdminSettings("Asia/Tashkent", 24, 30));
 
 		assertThat(applied.timeZone()).isEqualTo("Asia/Tashkent");
 	}
@@ -93,7 +92,7 @@ class AppliedSettingsTest {
 	void appliedGivesTheStoredTimeZoneWhenTheInstalledJavaDoesNotKnowIt() {
 		AppliedSettings ofTheWorkflow = service.applied(withTimeZone("Mars/Phobos"), NEW_INSTALLATION);
 		AppliedSettings ofTheTenant = service.applied(WorkflowSettings.NO_CHOICE,
-				new AdminSettings("Mars/Deimos", 24, 10));
+				new AdminSettings("Mars/Deimos", 24, 30));
 
 		assertThat(ofTheWorkflow.timeZone()).as("the choice of the workflow").isEqualTo("Mars/Phobos");
 		assertThat(ofTheTenant.timeZone()).as("the time zone of the tenant").isEqualTo("Mars/Deimos");
@@ -104,7 +103,7 @@ class AppliedSettingsTest {
 	@CsvSource({ "24, 86400", "1, 3600", "1000, 3600000", "600000, 2160000000", "2147483647, 7730941129200" })
 	void appliedGivesTheLimitInSecondsWhenTheWorkflowHasNoLongestRunTime(int maxDurationHours, long expected) {
 		AppliedSettings applied = service.applied(WorkflowSettings.NO_CHOICE,
-				new AdminSettings(null, maxDurationHours, 10));
+				new AdminSettings(null, maxDurationHours, 30));
 
 		assertThat(applied.maxDurationSeconds()).isEqualTo(expected);
 	}
@@ -114,7 +113,7 @@ class AppliedSettingsTest {
 	void appliedGivesTheLongestRunTimeOfTheWorkflowWhenItIsNotAboveTheLimit(int maxDurationHours, long choice,
 			long expected) {
 		AppliedSettings applied = service.applied(withMaxDuration(choice),
-				new AdminSettings(null, maxDurationHours, 10));
+				new AdminSettings(null, maxDurationHours, 30));
 
 		assertThat(applied.maxDurationSeconds()).isEqualTo(expected);
 	}
@@ -125,7 +124,7 @@ class AppliedSettingsTest {
 	void appliedGivesTheLimitInSecondsWhenTheLongestRunTimeOfTheWorkflowIsAboveIt(int maxDurationHours, long choice,
 			long expected) {
 		AppliedSettings applied = service.applied(withMaxDuration(choice),
-				new AdminSettings(null, maxDurationHours, 10));
+				new AdminSettings(null, maxDurationHours, 30));
 
 		assertThat(applied.maxDurationSeconds()).isEqualTo(expected);
 	}
@@ -133,49 +132,37 @@ class AppliedSettingsTest {
 	@ParameterizedTest
 	@EnumSource
 	void appliedGivesTheChoiceWhenTheWorkflowHasASecondStart(SecondStart choice) {
-		AppliedSettings applied = service.applied(
-				new WorkflowSettings(null, null, choice, WorkflowSettings.FullLog.NO_CHOICE), NEW_INSTALLATION);
+		AppliedSettings applied = service.applied(new WorkflowSettings(null, null, choice, null),
+				NEW_INSTALLATION);
 
 		assertThat(applied.secondStart()).isEqualTo(choice);
 	}
 
-	/** An empty column is no choice. */
-	@ParameterizedTest(name = "the choice: {0}")
-	@CsvSource({ ", false", "true, true", "false, false" })
-	void appliedTurnsTheFullLogOnOnlyWhenTheWorkflowWantsIt(Boolean choice, boolean expected) {
-		AppliedSettings applied = service.applied(withFullLog(choice, null, null), NEW_INSTALLATION);
-
-		assertThat(applied.fullLog().enabled()).isEqualTo(expected);
-	}
-
 	@ParameterizedTest(name = "a limit of {0}")
-	@CsvSource({ "10, 2, 3", "3, 2, 3", "2, 2, 2", "1, 1, 1" })
-	void appliedGivesTheDefaultNumbersOfFullLogsUpToTheLimitWhenTheWorkflowHasNone(int maxFullLogs,
-			int keepSuccessful, int keepFailed) {
-		AppliedSettings applied = service.applied(WorkflowSettings.NO_CHOICE,
-				new AdminSettings(null, 24, maxFullLogs));
+	@CsvSource({ "30, 7", "7, 7", "6, 6", "1, 1" })
+	void appliedGivesTheDefaultNumberOfDaysUpToTheLimitWhenTheWorkflowHasNone(int keepDays, int expected) {
+		AppliedSettings applied = service.applied(WorkflowSettings.NO_CHOICE, new AdminSettings(null, 24, keepDays));
 
-		assertThat(applied.fullLog()).isEqualTo(new AppliedSettings.FullLog(false, keepSuccessful, keepFailed));
+		assertThat(applied.keepLogDataDays()).isEqualTo(expected);
 	}
 
-	/** An empty column is no choice, and 0 is a choice: core then keeps no full log. */
-	@ParameterizedTest(name = "a limit of {0}, the choices {1} and {2}")
-	@CsvSource({ "10, 4, 5, 4, 5", "10, 10, 10, 10, 10", "10, 11, 5, 10, 5", "10, 4, 11, 4, 10", "4, 9, 5, 4, 4",
-			"10, 0, 0, 0, 0", "10, 0, , 0, 3", "10, , 0, 2, 0", "1, , 0, 1, 0",
-			"2147483647, 2147483647, 2147483646, 2147483647, 2147483646" })
-	void appliedGivesTheNumbersOfFullLogsOfTheWorkflowUpToTheLimitWhenTheWorkflowHasThem(int maxFullLogs,
-			Integer successful, Integer failed, int keepSuccessful, int keepFailed) {
-		AppliedSettings applied = service.applied(withFullLog(null, successful, failed),
-				new AdminSettings(null, 24, maxFullLogs));
+	/** 0 is a choice: core then keeps the data only for the newest runs with an error and the newest test runs. */
+	@ParameterizedTest(name = "a limit of {0}, the choice {1}")
+	@CsvSource({ "30, 14, 14", "30, 30, 30", "30, 31, 30", "5, 7, 5", "30, 0, 0", "1, 0, 0",
+			"2147483647, 2147483647, 2147483647" })
+	void appliedGivesTheNumberOfDaysOfTheWorkflowUpToTheLimitWhenTheWorkflowHasOne(int keepDays, int choice,
+			int expected) {
+		AppliedSettings applied = service.applied(new WorkflowSettings(null, null, null, choice),
+				new AdminSettings(null, 24, keepDays));
 
-		assertThat(applied.fullLog()).isEqualTo(new AppliedSettings.FullLog(false, keepSuccessful, keepFailed));
+		assertThat(applied.keepLogDataDays()).isEqualTo(expected);
 	}
 
 	@Test
 	void adminSettingsGivesTheValueOfEachAdminSettingWhenTheTenantHasATimeZone() {
 		AppliedSettingsService changed = new AppliedSettingsService(
 				new StoredAdminSettings(Map.of("workflows.time-zone", "Asia/Tashkent", "runs.max-duration-hours", 48,
-						"runs.max-full-logs", 25)),
+						"runs.keep-days", 25)),
 				HOST);
 
 		assertThat(changed.adminSettings()).isEqualTo(new AdminSettings("Asia/Tashkent", 48, 25));
@@ -183,21 +170,15 @@ class AppliedSettingsTest {
 
 	@Test
 	void adminSettingsGivesNoTimeZoneWhenTheTenantHasNone() {
-		assertThat(service.adminSettings()).isEqualTo(new AdminSettings(null, 24, 10));
+		assertThat(service.adminSettings()).isEqualTo(new AdminSettings(null, 24, 30));
 	}
 
 	private static WorkflowSettings withTimeZone(String timeZone) {
-		return new WorkflowSettings(timeZone, null, null, WorkflowSettings.FullLog.NO_CHOICE);
+		return new WorkflowSettings(timeZone, null, null, null);
 	}
 
 	private static WorkflowSettings withMaxDuration(long seconds) {
-		return new WorkflowSettings(null, seconds, null, WorkflowSettings.FullLog.NO_CHOICE);
-	}
-
-	/** A component with {@code null} is no choice. */
-	private static WorkflowSettings withFullLog(Boolean enabled, Integer keepSuccessful, Integer keepFailed) {
-		return new WorkflowSettings(null, null, null,
-				new WorkflowSettings.FullLog(enabled, keepSuccessful, keepFailed));
+		return new WorkflowSettings(null, seconds, null, null);
 	}
 
 	/**
@@ -222,7 +203,7 @@ class AppliedSettingsTest {
 		public int integer(String key) {
 			return switch (key) {
 				case "runs.max-duration-hours" -> (Integer) values.getOrDefault(key, 24);
-				case "runs.max-full-logs" -> (Integer) values.getOrDefault(key, 10);
+				case "runs.keep-days" -> (Integer) values.getOrDefault(key, 30);
 				default -> throw new IllegalArgumentException("No integer setting in this test: " + key);
 			};
 		}

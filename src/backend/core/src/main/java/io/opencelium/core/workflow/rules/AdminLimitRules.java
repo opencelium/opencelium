@@ -5,7 +5,6 @@ import java.math.BigInteger;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.JsonComparison;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
-import io.opencelium.core.workflow.shared.WorkflowSettings.FullLog;
 
 final class AdminLimitRules {
 
@@ -16,17 +15,13 @@ final class AdminLimitRules {
 		JsonPart duration = settings.at(WorkflowSettings.MAX_DURATION_SECONDS);
 		if (isAbove(duration, limits.maxDurationSeconds())) {
 			add(duration, stored.maxDurationSeconds(),
-					permitsAtMost(AdminSettings.MAX_DURATION_HOURS, hours(limits.maxDurationHours())), findings);
-		}
-		JsonPart fullLog = settings.at(WorkflowSettings.FULL_LOG);
-		numberOfFullLogs(fullLog.at(FullLog.KEEP_SUCCESSFUL), stored.fullLog().keepSuccessful(), limits, findings);
-		numberOfFullLogs(fullLog.at(FullLog.KEEP_FAILED), stored.fullLog().keepFailed(), limits, findings);
-	}
-
-	private static void numberOfFullLogs(JsonPart choice, Integer stored, AdminSettings limits, Findings findings) {
-		if (isAbove(choice, limits.maxFullLogs())) {
-			add(choice, stored, permitsAtMost(AdminSettings.MAX_FULL_LOGS, String.valueOf(limits.maxFullLogs())),
+					permitsAtMost(AdminSettings.MAX_DURATION_HOURS, withUnit(limits.maxDurationHours(), "hour")),
 					findings);
+		}
+		JsonPart logDataDays = settings.at(WorkflowSettings.KEEP_LOG_DATA_DAYS);
+		if (isAbove(logDataDays, limits.keepDays())) {
+			add(logDataDays, stored.keepLogDataDays(),
+					permitsAtMost(AdminSettings.KEEP_DAYS, withUnit(limits.keepDays(), "day")), findings);
 		}
 	}
 
@@ -56,8 +51,8 @@ final class AdminLimitRules {
 		return "The setting " + settingKey + " permits at most " + limit + ".";
 	}
 
-	private static String hours(int number) {
-		return number + (number == 1 ? " hour" : " hours");
+	private static String withUnit(int number, String unit) {
+		return number + " " + unit + (number == 1 ? "" : "s");
 	}
 
 }

@@ -68,8 +68,6 @@ public final class JobMessageForm {
 
 	private static final String MAX_DURATION_SECONDS = "maxDurationSeconds";
 
-	private static final String FULL_LOG = "fullLog";
-
 	private static final String MAX_RESPONSE_SIZE_MB = "max-response-size-mb";
 
 	private static final String MAX_PATH_SECONDS = "max-path-seconds";
@@ -177,8 +175,7 @@ public final class JobMessageForm {
 	private static Map<String, Object> fieldsOf(RunSettings settings) {
 		return Map.of(
 				TIME_ZONE, settings.timeZone(),
-				MAX_DURATION_SECONDS, settings.maxDurationSeconds(),
-				FULL_LOG, settings.fullLog());
+				MAX_DURATION_SECONDS, settings.maxDurationSeconds());
 	}
 
 	private static Map<String, Object> fieldsOf(RunLimits limits) {
@@ -243,9 +240,8 @@ public final class JobMessageForm {
 	}
 
 	private static RunSettings settingsOf(Object value) {
-		Map<?, ?> settings = object(value, Set.of(TIME_ZONE, MAX_DURATION_SECONDS, FULL_LOG));
-		return new RunSettings(text(settings, TIME_ZONE), wholeNumber(settings, MAX_DURATION_SECONDS),
-				valueOf(settings, FULL_LOG, Boolean.class));
+		Map<?, ?> settings = object(value, Set.of(TIME_ZONE, MAX_DURATION_SECONDS));
+		return new RunSettings(text(settings, TIME_ZONE), wholeNumber(settings, MAX_DURATION_SECONDS));
 	}
 
 	private static RunLimits limitsOf(Object value) {

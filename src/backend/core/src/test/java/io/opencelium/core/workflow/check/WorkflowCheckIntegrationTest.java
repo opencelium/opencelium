@@ -96,7 +96,7 @@ class WorkflowCheckIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
-	/** Each test starts with the admin limits of a new installation: 24 hours and 10 full logs. */
+	/** Each test starts with the admin limits of a new installation: 24 hours and 30 days. */
 	@BeforeEach
 	void removeTheAdminLimitsOfAnotherTest() {
 		mongo.getCollection("settings").deleteMany(new Document());
@@ -457,7 +457,7 @@ class WorkflowCheckIntegrationTest {
 	void checkGivesStatus200WithTheErrorsOfTheMakeAndKeepsNothingWhenEachNumberIsAboveItsAdminLimit() {
 		String sessionJwt = sessionJwtOfAMember();
 		ObjectNode workflow = WorkflowFixture.withSettings("""
-				{ "maxDurationSeconds": 90000, "fullLog": { "enabled": true, "keepSuccessful": 11, "keepFailed": 12 } }
+				{ "maxDurationSeconds": 90000, "keepLogDataDays": 31 }
 				""");
 		Map<String, Long> before = documentsOfEachCollection();
 
@@ -465,8 +465,7 @@ class WorkflowCheckIntegrationTest {
 
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).extracting(FINDING)
-			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/keepSuccessful"),
-					aboveTheLimit("fullLog/keepFailed"));
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("keepLogDataDays"));
 		assertThat(warningsOf(check)).as("the warnings").isEmpty();
 		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow.toString());
 		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
@@ -479,23 +478,23 @@ class WorkflowCheckIntegrationTest {
 	void checkComparesTheSettingsWithTheStoredWorkflowOnlyWhenTheBodyHasTheWorkflowKey() {
 		String sessionJwt = sessionJwtOfAMember();
 		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt,
-				WorkflowFixture.withSettings("{ \"maxDurationSeconds\": 7200, \"fullLog\": { \"keepFailed\": 8 } }")
+				WorkflowFixture.withSettings("{ \"maxDurationSeconds\": 7200, \"keepLogDataDays\": 8 }")
 					.toString()));
 		SettingsRequests.set(mvc, "runs.max-duration-hours", "1");
-		SettingsRequests.set(mvc, "runs.max-full-logs", "5");
+		SettingsRequests.set(mvc, "runs.keep-days", "5");
 		ObjectNode workflow = WorkflowFixture
-			.withSettings("{ \"maxDurationSeconds\": 7200, \"fullLog\": { \"keepFailed\": 7 } }");
+			.withSettings("{ \"maxDurationSeconds\": 7200, \"keepLogDataDays\": 7 }");
 
 		MvcTestResult withoutTheKey = WorkflowRequests.check(mvc, sessionJwt, workflow.toString());
 		MvcTestResult withTheKey = WorkflowRequests.check(mvc, sessionJwt, workflow.put("key", key).toString());
 
 		assertThat(withoutTheKey).as("the check without the key").hasStatusOk();
 		assertThat(errorsOf(withoutTheKey)).as("the errors without the key").extracting(FINDING)
-			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/keepFailed"));
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("keepLogDataDays"));
 		assertThat(warningsOf(withoutTheKey)).as("the warnings without the key").isEmpty();
 		assertThat(withTheKey).as("the check with the key").hasStatusOk();
 		assertThat(errorsOf(withTheKey)).as("the errors with the key").extracting(FINDING)
-			.containsExactly(aboveTheLimit("fullLog/keepFailed"));
+			.containsExactly(aboveTheLimit("keepLogDataDays"));
 		assertThat(warningsOf(withTheKey)).as("the warnings with the key").extracting(FINDING)
 			.containsExactly(aboveTheLimit("maxDurationSeconds"));
 	}
@@ -657,7 +656,7 @@ class WorkflowCheckIntegrationTest {
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body).exchange();
 	}
 
-	/** The finding of a setting above its admin limit, for example of {@code fullLog/keepFailed}. It has no alias. */
+	/** The finding of a setting above its admin limit. It has no alias. */
 	private static Tuple aboveTheLimit(String setting) {
 		return tuple(null, "/settings/" + setting, "above-admin-limit");
 	}

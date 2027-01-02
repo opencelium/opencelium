@@ -439,7 +439,7 @@ class LongestRunTimeTest {
 	private static JobMessage withALongestRunTimeOf40Seconds(JobMessage message) {
 		return new JobMessage(message.run(), message.tenant(), message.startedBy(), message.startBefore(),
 				message.nodes(), message.order(), message.connectors(), message.operations(), message.globalVariables(),
-				message.globalProxy(), new RunSettings("Europe/Berlin", 40, false), message.limits(),
+				message.globalProxy(), new RunSettings("Europe/Berlin", 40), message.limits(),
 				message.startData());
 	}
 

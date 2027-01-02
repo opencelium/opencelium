@@ -15,23 +15,13 @@ record AppliedSettingsForm(
 				+ " test run. With parallel, the new run starts immediately. With wait, it starts after the open run. With"
 				+ " skip, it does not start. Without a choice of the workflow, it is parallel.",
 				allowableValues = { "parallel", "wait", "skip" }) String secondStart,
-		@Schema(description = "The settings of the full log.") FullLogForm fullLog) {
+		@Schema(description = "The number of days that a run keeps the requests, the responses and the values of its run log"
+				+ " after its end. The newest runs with an error and the newest test runs keep them longer. Without a choice"
+				+ " of the workflow, it is 7.") int keepLogDataDays) {
 
 	static AppliedSettingsForm of(AppliedSettings settings) {
-		AppliedSettings.FullLog fullLog = settings.fullLog();
 		return new AppliedSettingsForm(settings.timeZone(), settings.maxDurationSeconds(),
-				settings.secondStart().text(),
-				new FullLogForm(fullLog.enabled(), fullLog.keepSuccessful(), fullLog.keepFailed()));
-	}
-
-	@Schema(name = "WorkflowAppliedFullLog", description = "The settings of the full log, which has the requests and the"
-			+ " responses of a run.")
-	record FullLogForm(
-			@Schema(description = "With true, the run log keeps the requests and the responses. It is false without a"
-					+ " choice of the workflow.") boolean enabled,
-			@Schema(description = "The number of full logs of successful runs that core keeps.") int keepSuccessful,
-			@Schema(description = "The number of full logs of failed runs that core keeps.") int keepFailed) {
-
+				settings.secondStart().text(), settings.keepLogDataDays());
 	}
 
 }
