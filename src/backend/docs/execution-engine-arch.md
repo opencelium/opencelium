@@ -113,8 +113,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its revision number and its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
 | The start data: for each name of the query and of the headers a list of texts, and the body as a text. The engine reads the body as JSON if its media type is JSON. Without a webhook and without sample data, the start data is `null`. | The call of the webhook, without the headers that hold a credential ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)), or the sample data of a test run |
-| The limits of the run and of its run log | The installation settings |
-| The mark of a test run | The start of the run ([workflows-test-run spec](specs/workflows-test-run/spec.md)) |
+| The limits of the run and of its run log | The installation settings. A test run has no limit for a body in its run log ([workflows-test-run spec](specs/workflows-test-run/spec.md)). |
 | The settings of the workflow, for example the time zone and the longest run time | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
 | The masking rules | The workflow |
 | The format number, the latest start time, the key of the run and the signature of core | Core |
@@ -561,6 +560,9 @@ node ends ─► report ─► mask ─► working file of the engine
 - Core encrypts the blocks with the data with the key of the run log, and the DEK of the tenant encrypts this key (decision 14). The run record holds the encrypted key. When the life of the data ends, 1 write removes this key, and then core deletes the blocks.
 - Core keeps the draft of a run log at the turn of the run, 1 time for all runs with the same revision number. The reason: a changed workflow does not agree with its old run logs. Core adds the draft to the report of the start in a download, so the engine gets no layout.
 - Each block records its compression method.
+- Each block names the rounds of its reports. Thus core finds the steps of 1 round and opens only the blocks of this round.
+- The content of a test run is the draft of its run log from the start. Its turn reads it there.
+- A worker sends the data of a block in parts of 1 MB or less, because the broker limits the size of a message. The facts of the block go out last.
 - The [workflows-run-log spec](specs/workflows-run-log/spec.md) gives the life of a run and its log, and the time that a run keeps its data.
 - In the run log of a test run, a body keeps its full size. In each other run log, the engine cuts a large body and adds a note. The data of each run log have a size limit, and so do the data of all run logs of 1 workflow.
 - The run log never stops a run. A report above a limit has only its facts.

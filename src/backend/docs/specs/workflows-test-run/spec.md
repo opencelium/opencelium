@@ -43,10 +43,10 @@ The response has the status code 201 and the run record. `test` is `true`, `work
 
 - The run uses the access levels of the tester on the connectors and the global variables of its nodes. In the checks at the turn (workflows-run-start spec), the tester is also the owner.
 - It executes the content of its start.
-- Nobody else can stop it. Thus, after a lock or the delete of the tester, it fails with `sender-locked` 1 minute later or earlier (assumption).
+- Nobody else can stop it. Thus, after a lock or the delete of the tester, it fails with `sender-locked` 1 minute later or earlier (assumption). The report `run-ended` of its run log keeps `stopped`.
 - `secondStart` does not apply to it, and it does not count for the second start of another run.
 - It counts in the limits of the run queue, except in the limit for 1 workflow. It also counts for the execution quota.
-- Its run log keeps each body complete, without `runs.max-log-value-kb`. The reason: a cut body can hide the cause of an incorrect value. `runs.max-log-size-mb`, `runs.max-waiting-logs-mb` and the protection of a secret apply (workflows-run-log spec).
+- Its run log keeps each body complete. The reason: a cut body can hide the cause of an incorrect value. `runs.max-log-value-kb` applies to each other value, for example to a field and to the printed text of a script. The other limits for 1 run and the protection of a secret apply (workflows-run-log spec).
 
 **The steps.** A **step** is 1 execution of 1 node, with all its requests. The reads give the steps of each run, from its run log.
 
@@ -92,7 +92,8 @@ No application log line holds the content of a test run. The sample data waits e
 - A test run changes data in the external systems, possibly at the same time as an open run.
 - An OpenCelium user with `edit` on a shared workflow and without `execute` on a connector cannot test it. With the access levels of the owner, a changed node can send the data of the connector to an address of the tester.
 - A complete body uses memory outside the memory budget, so a test run with very large bodies can fail another run.
-- 1 tester can keep the data of 10 test runs, each up to `runs.max-log-size-mb`.
+- 1 tester can keep the data of 10 test runs, each up to `runs.max-log-size-mb`. Starts through 2 core instances at the same time can exceed the limit of 5 open test runs.
+- On a worker, the steps after a large body can come later than 5 seconds.
 - Nobody except the tester can stop a test run, also when it does damage. Only a lock of the tester or the longest run time ends it.
 - An OpenCelium user who loses the run ID cannot find the test run again.
 - A tester who loses `edit` on the saved workflow keeps its waiting test runs.
