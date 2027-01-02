@@ -15,7 +15,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 
-	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-restclient-test'
+	// The RabbitMQ of the tests and its relay, the same as in the tests of the AMQP connection.
+	testImplementation(testFixtures(project(':execution')))
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

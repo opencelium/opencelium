@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Steps 1 and 4 stop and name the property. The log shows each connection and the cause of each failure.
 - **Size:** approximately 300 lines
 - **Depends on:** task 2, and a `refactor` PR outside this list that moves the code of decision 6 to `execution.host`
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(worker): send a signed heartbeat
 - **Criteria:** WKR-09.2 for the worker. Task 5 has the tests of the list.
