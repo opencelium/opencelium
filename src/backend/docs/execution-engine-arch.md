@@ -489,22 +489,24 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 
 | Report | Content |
 |---|---|
-| Run started, run continued | The workflow, its version, the trigger, the number of restarts |
-| Node started | The node and its round |
+| Run started, run continued | The workflow as it was at the turn of the run, the trigger, the global variables, the number of restarts |
+| Node started | The node, its round and its connector |
 | Rounds of a LOOP | The number of the rounds, after the list is ready |
 | Round ended | The LOOP and the round that came to the end of `body` |
 | Node waits | The reason, for example a free place or a repeat |
-| Request ended | 1 try, 1 page or 1 request of a divided list: the duration, the request, the response, the error |
-| Node ended | Done or failed, the duration, the error, and the values that its fields read. An IF node gives its branch. |
+| Request started | 1 try, 1 page or 1 request of a divided list: the request, before it goes out |
+| Request ended | The duration, the response, the error |
+| Node ended | Done or failed, the duration, the errors, the values that its fields read, and the reasons of the missing values. An IF node gives its branch. |
 | Run stops | The reason |
-| Run ended | The state and the duration |
+| Run ended | The state, the duration, and the errors without an ended node |
 
 ```json
 {"no":1,"type":"run-started","workflow":"Sync tickets","by":"schedule"}
 {"no":2,"type":"node-started","node":"getTickets_1"}
-{"no":3,"type":"request-ended","node":"getTickets_1","ms":412,"rq":{"method":"GET","url":"https://tickets.example.com/tickets?state=new","header":{"Authorization":"{token}"}},"rs":{"status":200,"body":{"result":[]}}}
-{"no":5,"type":"node-ended","node":"if_1","round":[0],"values":{"state":"open"},"branch":"then"}
-{"no":57,"type":"request-ended","node":"createCI_1","round":[3],"ms":84,"rq":{"body":{"Title":"Ticket 4711","Email":"***"}},"rs":{"status":201,"body":{"id":9001}}}
+{"no":3,"type":"request-started","node":"getTickets_1","rq":{"method":"GET","url":"https://tickets.example.com/tickets?state=new","header":{"Authorization":"{token}"}}}
+{"no":4,"type":"request-ended","node":"getTickets_1","ms":412,"statusCode":200,"rs":{"body":{"result":[]}}}
+{"no":8,"type":"node-ended","node":"if_1","round":[0],"values":{"state":"open"},"branch":"then"}
+{"no":57,"type":"request-started","node":"createCI_1","round":[3],"rq":{"body":{"Title":"Ticket 4711","Email":"***"}}}
 {"no":214,"type":"run-ended","state":"completed","ms":9120}
 ```
 
@@ -516,8 +518,8 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 
 | Part | Content | When |
 |---|---|---|
-| The facts | The steps, with the state, the time, the status code and the error code | For each run |
-| The data | The requests and the responses, and for each field its text, the values that it read and its result. Also the start data and the values of the global variables | For each run, because the cause of an incorrect value can be in each step |
+| The facts | The steps, with the state, the time, the status code and the errors. Also the workflow as it was at the turn of the run | For each run |
+| The data | The requests and the responses, and for each field its text, the values that it read, the reasons of its missing values and its result. Also the start data, the global variables with their revision numbers, and the name of each connector | For each run, because the cause of an incorrect value can be in each step |
 
 **The masking.**
 
@@ -556,6 +558,7 @@ node ends ─► report ─► mask ─► working file of the engine
 - The facts and the data are 2 kinds of blocks, because they have different lives. Core deletes the blocks with the data and changes no other block.
 - The facts hold the reports of each step without a value of the run. They stay readable in the database, because the run history filters them.
 - Core encrypts the blocks with the data with the key of the run log, and the DEK of the tenant encrypts this key (decision 14).
+- Core keeps the workflow version of a run log 1 time for all runs with the same revision number. The reason: a changed workflow does not agree with its old run logs.
 - Each block records its compression method.
 - The [workflows-run-log spec](specs/workflows-run-log/spec.md) gives the life of a run and its log, and the time that a run keeps its data.
 - In the run log of a test run, a body keeps its full size. In each other run log, the engine cuts a large body and adds a note. The data of each run log have a size limit, and so do the data of all run logs of 1 workflow.
@@ -584,7 +587,7 @@ The browser then asks for the part that it shows:
 
 - The size of the state depends on the number of nodes, not on the number of rounds.
 - The browser asks at a fixed interval. A small signal from core can replace the interval. The signal carries no data of a run.
-- A LOOP with 10,000 rounds makes approximately 60,000 reports. The browser gets the counts and loads only the lines that it shows.
+- A LOOP with 10,000 rounds makes approximately 70,000 reports. The browser gets the counts and loads only the lines that it shows.
 - A slow browser asks less frequently. Core does nothing for it.
 - A browser that comes back sends the same requests. It needs no second path for the lost reports.
 - Each core instance reads the same database, so the live view needs no route to 1 core instance.
@@ -726,7 +729,7 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 
 1. After the engine saved a job message. Thus a run also continues after a power failure in its first seconds.
 2. Before the report of the start of the flow goes to core. Thus the run record never shows a start that the working file does not have.
-3. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host.
+3. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host. The same write holds the report with this request.
 4. Before a block of reports goes out.
 
 A power failure can remove only the steps after the last of these 4 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
