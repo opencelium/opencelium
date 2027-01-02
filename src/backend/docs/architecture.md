@@ -7,11 +7,12 @@ This document tells how the OpenCelium backend is made and why. It gives the tar
 - [1. Introduction](#1-introduction)
 - [2. Solution strategy](#2-solution-strategy)
 - [3. Building block view](#3-building-block-view)
-  - [3.1 Level 1: the 4 modules](#31-level-1-the-4-modules)
+  - [3.1 Level 1: the 5 modules](#31-level-1-the-5-modules)
   - [3.2 Level 2: common](#32-level-2-common)
   - [3.3 Level 2: execution](#33-level-2-execution)
   - [3.4 Level 2: core](#34-level-2-core)
   - [3.5 Level 2: worker](#35-level-2-worker)
+  - [3.6 Level 2: startup](#36-level-2-startup)
 - [4. Runtime view](#4-runtime-view)
   - [4.1 Core starts](#41-core-starts)
 - [5. Deployment view](#5-deployment-view)
@@ -56,33 +57,38 @@ The architecture keeps these 2 workloads apart. All other structure comes from t
 
 ## 3. Building block view
 
-### 3.1 Level 1: the 4 modules
+### 3.1 Level 1: the 5 modules
 
 ```mermaid
 flowchart TB
     core["core<br/>Spring Boot application<br/>oc-app.jar, port 9090"]
     worker["worker<br/>Spring Boot application<br/>oc-worker.jar, no HTTP port"]
     execution["execution<br/>library: engine, nodes, IF, LOOP, Parallel"]
+    startup["startup<br/>library: env file, data directory, setup wizard"]
     common["common<br/>library: workflow model, contracts, DTOs"]
     core --> execution
+    core --> startup
     worker --> execution
+    worker --> startup
     execution --> common
+    startup --> common
 ```
 
-Dependencies point only down. No module depends on `core` or on `worker`. A block that fits 2 modules goes to the lower module, because the lower position keeps more options open. The placement rules for new code are in [CONTRIBUTING.md, section 8](../CONTRIBUTING.md#8-backend-code-standards).
+Dependencies point only down. No module depends on `core` or on `worker`. A block that fits 2 modules goes to the lower module, because the lower position keeps more options open. But a block goes to `execution` only when a run of a workflow uses it (decision 90). The placement rules for new code are in [CONTRIBUTING.md, section 8](../CONTRIBUTING.md#8-backend-code-standards).
 
 | Module | Type | Function |
 |---|---|---|
 | `common` | Library (plain jar) | The shared vocabulary: the workflow model (the nodes of a workflow and their order) and the invoker and connector descriptors. Also the access-control model (access levels, ACL entries) and the DTOs that core and the workers exchange (execution requests and results). The module has almost no framework dependencies, on purpose. See [3.2](#32-level-2-common). |
 | `execution` | Library (plain jar) | The workflow execution engine. Its flow walks through the order of a workflow on virtual threads (decision 72). The module is not an application. Its beans are under `io.opencelium.execution`. The application that embeds the engine scans this package. See [3.3](#33-level-2-execution). |
+| `startup` | Library (plain jar) | The code that core and a worker use before Spring: the env file, the data directory, the start errors and the shared part of the setup wizard. It has no bean, and it does not know the engine (decision 90). See [3.6](#36-level-2-startup). |
 | `core` | Spring Boot application, `oc-app.jar`, port 9090 | The management application. Only core uses MongoDB: with one static connection in `self-host` mode, and through the tenant catalog in `cloud` mode (decision 11). See [3.4](#34-level-2-core). |
 | `worker` | Spring Boot application, `oc-worker.jar`, no HTTP port | An engine host, fully isolated. The worker has no MongoDB access. Its data directory holds only the working file with its open runs, its key pairs, the public key of core, the last number of its heartbeat and the stop of an admin (decisions 74, 77). The worker has 2 processes: the supervisor and the worker process (decision 88). The only purpose of the worker is to add execution capacity. See [3.5](#35-level-2-worker). |
 
-Level 2 shows the blocks of each module and the package of each block. The 4 modules are fixed. A new feature becomes a package in one of them. It does not make a new module and does not change the dependency direction.
+Level 2 shows the blocks of each module and the package of each block. The 5 modules are fixed. A new feature becomes a package in one of them. It does not make a new module and does not change the dependency direction.
 
 ### 3.2 Level 2: common
 
-The module `common` holds contracts only, with almost no framework dependencies.
+The module `common` holds the contracts and the small rules that more than 1 module applies in the same way. It has almost no framework dependencies.
 
 | Block | Responsibility | Package |
 |---|---|---|
@@ -94,20 +100,19 @@ The module `common` holds contracts only, with almost no framework dependencies.
 | **Kept values** | The contract of the kept values of a connector, with 2 operations. The first operation gives the valid kept values of 1 connector, and it sends the authentication steps for a missing kept value. The second operation ends the connector session. The building block of the authentication steps gets the implementation with each call (decision 53). | `common.connector` |
 | **Secret contract** | The secret provider SPI and the secret reference. A secret reference does not show the value. | `common.secret` |
 | **Transport contract** | The transport SPI for the job message, the stop of a run and the confirmation of its end, where each operation names the engine of the run. Also the job message with its JSON form and the layout of its bytes, the messages between core and a worker, and the event vocabulary: the reports of a run, variable updates, heartbeat, audit (decisions 73, 75, 78). It uses no key material. | `common.transport` |
+| **Safe text** | The replacement of the control characters in a text from outside, for the terminal and for the application log. | `common.text` |
 
 ### 3.3 Level 2: execution
 
-The module `execution` is the engine library. It is identical in the 2 applications. The document [The architecture of the execution engine](execution-engine-arch.md) follows 1 run through these blocks.
+The module `execution` is the engine library. It is identical in the 2 applications. A block that keeps a file gets its path from the application and gives its own error. The application makes the start error from it (decision 90). The document [The architecture of the execution engine](execution-engine-arch.md) follows 1 run through these blocks.
 
 | Block | Responsibility | Package |
 |---|---|---|
 | **Run intake** | It accepts the job message of a run, examines it and keeps it in the working file. It prepares the workflow: the parts of each field, the tree of each expression and the list of the readers. Then it starts the run (decisions 72, 73). For a node with `split`, it gives the references of the element form to the execution data and their values to the node. It knows the open runs of its process, and it gives a stop to its run. | `execution.engine` |
 | **Local transport** | The transport of the monolith. It gives the bytes of a job message, the stop of a run and the confirmation of its end to the run intake in the same process (decisions 4, 73). | `execution.transport` |
-| **AMQP connection** | The connection of core and of a worker to RabbitMQ, with its TLS check, its state and its next try. It sends and gets bytes, and it tells its user about each new connection. The `amqp` transport uses it (decision 86). | `execution.transport.amqp` |
+| **AMQP connection** | The connection of core and of a worker to RabbitMQ, with its TLS check, its state and its next try. It also tests a broker login and its permissions for the setup wizard. It sends and gets bytes, and it tells its user about each new connection. The `amqp` transport uses it (decision 86). | `execution.transport.amqp` |
 | **Heartbeat of a worker** | It sends the heartbeat of a worker with its signature, and it keeps the public key of core that the worker gets first ([workers spec](specs/workers/spec.md)). It also gets the heartbeat of core. | `execution.heartbeat` |
 | **Runs of a worker** | The worker side of a run ([workers-runs spec](specs/workers-runs/spec.md)). It gives the job message to the run intake, asks core, and sends the states of the run until core confirms them (decision 89). It gives a stop to the run intake, and it ends the runs before the end of their longest downtime. | `execution.worker` |
-| **Start of a host application** | The code that core and the worker need before Spring: the env file reader (decision 26), the data directory and the start errors. It tells from the files in a directory if it belongs to core or to a worker. It also replaces the control characters in a text for the terminal or for the application log. | `execution.host` |
-| **Shared part of the setup wizard** | The part of the setup wizard that core and the worker share: the launcher, the terminal, the values from the environment and from the setup file, and the write of the files with its rollback. It has no step: each application gives its steps, its values and its start. | `execution.host.setup` |
 | **Flow** | It walks through the order of a workflow on virtual threads (decision 72). The branches of a Parallel node execute at the same time, and the rounds of a LOOP can execute at the same time. It gets the result of a condition and the items of a LOOP from the calculation of an expression or from the script runner (decisions 68, 71, 80). A limit applies for each connector and for each run. The requests of all runs of 1 process count together, for each connector of each tenant. A node first gets the turn of its connector and then a place of the run. A node that waits before a next try or for its connector gives its place to another node. After a divided list, the flow keeps the error of each failed request, and the report of the node gets the numbers of the requests (decision 75). 1 stop procedure applies to each reason. It ends an open calculation, a wait before a next try and a wait for a connector, and it interrupts no open request and no open script. | `execution.engine` |
 | **Actions of the nodes** | The action of a connector-operation node and of a raw request node. It prepares each node 1 time for a run. Then it fills the values, examines the address, and sends the request through the building blocks of the request. It sends the request of each page. A node with `split` sends a list in more than 1 request, one after the other. The list is a value of the run or an element form. The action fills an element form 1 time for each element of the source list. The action writes the text of each request directly before it sends it. A node with `retry` can send a failed request again after a wait. For a refused request of a connector, this applies to each status code. Each page and each request of a divided list has its own tries. The flow makes this wait through a contract of the action. The action puts a secret into the request directly before each try, and it keeps no plaintext of the secret during a wait (decision 13). Only the start number of a list stays, for the next page numbers. Before each request, it looks at the stop of the run. It gives 1 of 5 results: done, divided list, failed request, incorrect node or stopped. It examines the place and the address of each secret global variable (decision 76). It also fills the inputs of a script, and it gives the result of a script node. The IF, LOOP and Parallel nodes are parts of the flow. | `execution.node` |
 | **Working file** | The states of a run, the SQLite file with the open runs, and the continuation of a run after a restart (decision 74). Its process takes an exclusive lock on the file, and 1 thread writes. It loads the native library of SQLite from a folder in the data directory. | `execution.state` |
@@ -170,10 +175,10 @@ The module `core` has one package for each feature (modular monolith, decision 1
 | **Seal of a job message** | It makes the key of each run. From the secret reference, it encrypts each secret of the run with that key. It compresses, encrypts and signs the job message (decisions 73, 77). For a run on a worker, it also encrypts the copy of the key of the run and opens the messages of the worker (decision 87). Only the Execution Dispatcher uses it. | `core.secrets.run` |
 | **Signature of a call** | It compares the signature of a call with the bytes of its body and a signature key. It reads the signature key through the secret provider SPI, calculates the HMAC-SHA256, and answers only yes or no (decision 34). Only the webhooks use it. | `core.secrets.signature` |
 | **Secret storage** | The secret provider implementation (decision 14). It keeps each secret of the installation as a ciphertext in the `secrets` collection (decision 24). It keeps each secret of a tenant as a ciphertext in the `tenant_secrets` collection, as a tenant document on the tenant-document access (decision 33). | `core.secrets` |
-| **Bootstrap configuration** | The `opencelium.*` bootstrap properties and their defaults. It also keeps the process ID in a file of the data directory. The env file reader and the start errors come from `execution.host`. | `core.config` |
+| **Bootstrap configuration** | The `opencelium.*` bootstrap properties and their defaults. It also keeps the process ID in a file of the data directory. The env file reader and the start errors come from `startup`. | `core.config` |
 | **Multipart configuration** | The fixed limits of a multipart request for each upload of core. Tomcat keeps each part in memory and writes no part to a disk. The limits are values of the code, not bootstrap properties. The block also has the file name rule of a download, which the download of an invoker file and of a template file use. | `core.config` |
 | **MongoDB connection** | The connection resolver (decision 11), the client factory, and the start ping. | `core.config.mongo` |
-| **Setup** | The steps of the setup wizard of core. The wizard asks the bootstrap values in the terminal, before Spring, and writes the yml file and the env file (decision 26). `execution.host.setup` has the launcher and the other parts that the worker also uses. The admin marker and the completion runner make the first admin (decision 27). | `core.setup` |
+| **Setup** | The steps and the values of the setup wizard of core, with the menu for MongoDB and the rules of the master key. The wizard asks the bootstrap values in the terminal, before Spring, and writes the yml file and the env file (decision 26). Its shared part is in `startup.setup`. The admin marker and the completion runner make the first admin (decision 27). | `core.setup` |
 
 **Execution quota.** The total quota comes from the Service Portal in cloud mode, or from a license file in self-hosted mode. Core keeps the current usage encoded in MongoDB. To browse and to build is free at all times. The Execution Dispatcher enforces the quota for each execution. Test runs also count.
 
@@ -181,7 +186,16 @@ The module `core` has one package for each feature (modular monolith, decision 1
 
 The module `worker` holds the application wiring and the setup only. An execution feature is never in it, on purpose. Its first block is the **Transport Endpoint**: it reads the properties of the worker and gives them to the AMQP connection of `execution`. It also makes the engine, with QuickJS as its script engine: nobody can add a worker in the cloud mode, so decision 80 holds. Through this connection, the engine gets self-contained job messages from the broker and sends all output back as events.
 
-Its second block is the **Setup of a worker** in `worker.setup`: the steps of the setup wizard of a worker ([workers-setup spec](specs/workers-setup/spec.md)). They use the properties of the worker, and core does not use them. The shared part of the wizard is in `execution.host.setup`.
+Its second block is the **Setup of a worker** in `worker.setup`: the steps and the values of the setup wizard of a worker ([workers-setup spec](specs/workers-setup/spec.md)). They use the properties of the worker, and core does not use them. The shared part of the wizard is in `startup.setup`.
+
+### 3.6 Level 2: startup
+
+The module `startup` holds the code that an application uses before Spring (decision 90). No run of a workflow uses it, and it has no bean.
+
+| Block | Responsibility | Package |
+|---|---|---|
+| **Start of an application** | The env file reader (decision 26), the data directory and the start errors. It also tells from the files in a directory if the directory belongs to core or to a worker. | `startup` |
+| **Shared part of the setup wizard** | The launcher, the terminal, the summary, and the write of the files with its rollback. An application describes each value 1 time: its question, its default, its check and its property. The wizard takes the value from the environment or from the setup file, or it asks for it. Each application gives its own steps, its values and its start. | `startup.setup` |
 
 ## 4. Runtime view
 
@@ -214,7 +228,7 @@ When Spring makes the beans, the engine also opens the working file (decision 74
 
 As the last step of the start, the **completion runner** makes the first admin of a self-host installation (decision 27).
 
-Steps 1 and 2 and the process ID are in `core.config`. The data directory guard of step 3, the env file reader and the start errors are in `execution.host`. Steps 4 to 6 are in `core.config.mongo`. Steps 7 to 10 are in `core.secrets.keys`. The setting registry is in `core.settings`. The working file is in `execution.state`. The launcher is in `execution.host.setup`, and the completion runner is in `core.setup`.
+Steps 1 and 2 and the process ID are in `core.config`. The data directory guard of step 3, the env file reader and the start errors are in `startup`. Steps 4 to 6 are in `core.config.mongo`. Steps 7 to 10 are in `core.secrets.keys`. The setting registry is in `core.settings`. The working file is in `execution.state`. The launcher is in `startup.setup`, and the completion runner is in `core.setup`.
 
 ## 5. Deployment view
 
@@ -491,6 +505,7 @@ A test is in the module of the code that it tests. But not each module gets each
 |---|---|---|---|---|
 | `common` | ✅ only | — | — | A plain data model. There is nothing to slice and nothing to boot. |
 | `execution` | ✅ only | — | — | A library without an application to start. The engine, IF, and LOOP are tested with `new` and Mockito. External APIs are mocked at the Spring RestClient interface. The tests of the flow let the branches and the rounds end in controlled orders, also in the worst orders. Examples: the right branch before the left branch, or a failure in the middle of a join. The threads and the clock are always injected. If `@SpringBootTest` seems necessary here, the code is in the wrong module. |
+| `startup` | ✅ only | — | — | A library that operates before Spring. Its tests use real files in a temporary directory and a scripted console. |
 | `core` | ✅ | ✅ | ✅ | The full application. Unit tests for the services. `@WebMvcTest` and `@JsonTest` slices. Each test that touches MongoDB is a full `@SpringBootTest` against a real MongoDB. The 1 exception is the code that runs before Spring, for example the wizard and the start ping: its tests use the real MongoDB without a Spring context. Do not use `@DataMongoTest`: the core application excludes the Mongo auto-configuration of Boot and uses its own Mongo configuration, and slices ignore that exclusion. Such a test passes against the wrong client. |
 | `worker` | ✅ | ✅ | ✅ | The same types as core, but much fewer tests. The worker is only a thin shell for the engine. |
 
@@ -506,7 +521,7 @@ A test is in the module of the code that it tests. But not each module gets each
 
 The mechanics of the MongoDB tests and the RabbitMQ tests, the test helpers, and the commands are in [CONTRIBUTING.md, section 9](../CONTRIBUTING.md#9-testing).
 
-The intended result: most product logic (the flow, IF, LOOP, data mapping) is in the 2 unit-only modules. Thus most tests take milliseconds. The slow `@SpringBootTest` suite stays small. It answers one question: do the API, MongoDB, and the engine operate together? In the distributed shape the question extends to core, the broker, and the worker.
+The intended result: most product logic (the flow, IF, LOOP, data mapping) is in `common` and `execution`, which have only unit tests. Thus most tests take milliseconds. The slow `@SpringBootTest` suite stays small. It answers one question: do the API, MongoDB, and the engine operate together? In the distributed shape the question extends to core, the broker, and the worker.
 
 ### 6.9 Build checks
 
@@ -526,7 +541,7 @@ ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34
 12. Only `execution.state` uses the library sqlite-jdbc and the package `java.sql`. A different class can open the working file without its lock, or save a value without encryption (decision 74).
 13. Only `execution.transport.amqp` uses the Java client of RabbitMQ. A different class can connect with a different TLS check, or with the default login of the library (decision 86).
 
-Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rules 8, 11, 12 and 13 apply to `core`, `execution` and `worker`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
+Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rules 8, 11, 12 and 13 apply to `core`, `execution` and `worker`. Rule 8 also applies to `startup`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
 
 The rule for the tenant documents does not apply to the data of the installation (decision 20). These building blocks are outside the rule:
 
@@ -671,6 +686,7 @@ Each record has its own file in the folder [`decisions/`](decisions/) and a row 
 | 87 | [A worker encrypts each event of a run with the key of the run](decisions/087-worker-encrypts-event-key-run.md) |
 | 88 | [A worker has 2 processes: the supervisor stays on and controls the worker process](decisions/088-worker-2-processes-supervisor.md) |
 | 89 | [The sender keeps each message on a run until it has its effect](decisions/089-sender-keeps-message-on-run.md) |
+| 90 | [The code that core and a worker use before Spring is in the module `startup`. `execution` holds only the engine](decisions/090-start-code-module-startup.md) |
 
 ### Open decisions
 

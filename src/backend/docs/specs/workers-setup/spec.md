@@ -54,7 +54,7 @@ The user can then type the values again, continue without a test, or cancel. The
 
 **The service.** On Linux with systemd, the wizard also writes a service file into this directory. It installs nothing, so it needs no root permissions. It shows the commands with which the user installs and starts the service.
 
-- The name is `oc-worker-<worker name>.service`, in lower case and with `-` for each other character. It uses only the first 100 characters of the worker name (assumption), because a name of systemd has a limit.
+- The name is `oc-worker-<worker name>.service`, in lower case and with `-` for each other character. It uses only the first 100 characters of the worker name, because a name of systemd has a limit.
 - If the host has a service with this name for another working directory, the wizard does not accept the worker name. With `--batch`, it stops with exit code 1. If not, the second worker replaces the service of the first one, because the 2 workers have the same default name.
 - The service starts at each start of the host. When the supervisor ends by itself, the service starts it again after 5 seconds, without a limit (assumption).
 - It uses the Java, the `oc-worker.jar`, the working directory and the system user of the wizard. For `root`, the wizard shows a warning.
@@ -138,9 +138,10 @@ With "in this terminal", the wizard starts the supervisor after it wrote the fil
 - The upgrade of a worker.
 - A service file for core.
 - The cloud mode.
+- Another connection between core and a worker than RabbitMQ.
 
 ## Decisions that apply
-Decisions 4, 9, 13, 26, 74, 77, 86 and 88.
+Decisions 4, 9, 13, 26, 74, 77, 86, 88 and 90.
 
 The feature changes a clause of decision 26: a variable that only the setup reads goes into the env file.
 

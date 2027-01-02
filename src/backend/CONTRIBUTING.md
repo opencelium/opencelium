@@ -234,13 +234,14 @@ How to review:
 Why the backend is shaped this way — modules, deployment shapes, recorded design decisions — is documented in [docs/architecture.md](docs/architecture.md): the building blocks in [section 3](docs/architecture.md#3-building-block-view), the list of decisions in [section 7](docs/architecture.md#7-architecture-decisions), with 1 file for each decision in [docs/decisions/](docs/decisions/). The rules below follow from it.
 
 - Java 25, Spring Boot 4.x, Gradle multi-module. Base package `io.opencelium.<module>`.
-- Respect the module boundaries — the dependency direction is `core`/`worker` → `execution` → `common`, never the reverse:
-  - shared contracts and DTOs → `common`
-  - workflow execution logic (nodes, IF, LOOP) → `execution`
+- Respect the module boundaries — the dependency direction is `core`/`worker` → `execution` → `common` and `core`/`worker` → `startup` → `common`, never the reverse. `execution` and `startup` do not depend on each other:
+  - shared contracts, DTOs and small rules that more than 1 module applies → `common`
+  - workflow execution logic (nodes, IF, LOOP) → `execution`; a building block goes there only when a run uses it (decision 90)
+  - code that core and a worker use before Spring (env file, data directory, setup wizard) → `startup`
   - REST API, persistence, auth, scheduling → `core`
   - `worker` stays a thin wrapper around `execution`
 - If a class fits two modules, put it in the lower one: the lower position keeps more options open.
-- A new feature becomes a package in one of the four modules. It never adds a module and never changes the dependency direction.
+- A new feature becomes a package in one of the five modules. It never adds a module and never changes the dependency direction.
 - A repository is in the package of its feature (decision 16).
 - A REST endpoint has a path under `/api`. Its error response has the problem-details form of RFC 9457 with the field `code`. The code of the endpoint describes it for the OpenAPI document and names the error codes of each status code; `ApiDocsTest` fails `./gradlew build` when a description is missing ([architecture.md, decisions 19 and 43](docs/architecture.md#7-architecture-decisions), design guide rule 13).
 - Both deployment shapes must keep working: monolith (`oc-app.jar`, in-process `local` transport) and distributed (`oc-app.jar` + `oc-worker.jar`, broker transport via the SPI).
@@ -289,7 +290,7 @@ Tests without a database are kept separate from tests that use MongoDB:
 
 | Kind | Source root | Suffix | Gradle task | Database? | Where |
 |---|---|---|---|---|---|
-| Unit | `src/test` | `*Test` | `test` | No | all modules — the default; `common` and `execution` contain *only* these |
+| Unit | `src/test` | `*Test` | `test` | No | all modules — the default; `common`, `execution` and `startup` contain *only* these |
 | Slice | `src/test` | `*Test` | `test` | No | `core`, `worker` |
 | Integration | `src/test` | `*Test` | `test` | MongoDB | `core` — a full `@SpringBootTest` against the local MongoDB, one database for each test class |
 
