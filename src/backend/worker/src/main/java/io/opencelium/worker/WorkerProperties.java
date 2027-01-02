@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.bind.PlaceholdersResolver;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.Environment;
 
+import io.opencelium.common.transport.WorkerName;
 import io.opencelium.execution.host.BootstrapPropertyException;
 import io.opencelium.execution.host.DataDirectory;
 import io.opencelium.execution.host.EnvFileEnvironmentPostProcessor;
@@ -47,8 +48,6 @@ record WorkerProperties(String name, Path dataDir, AmqpConnectionValues broker) 
 
 	static final List<String> RABBITMQ_PROPERTIES = List.of(HOST, PORT, VIRTUAL_HOST, USERNAME, PASSWORD, TLS,
 			VALIDATE_CERTIFICATE, VERIFY_HOSTNAME);
-
-	private static final int LONGEST_NAME = 255;
 
 	static WorkerProperties from(Environment environment) {
 		Binder binder = Binder.get(environment);
@@ -101,9 +100,8 @@ record WorkerProperties(String name, Path dataDir, AmqpConnectionValues broker) 
 
 	private static String name(Environment environment) {
 		String name = required(NAME, text(environment, NAME));
-		if (name.isEmpty() || name.codePointCount(0, name.length()) > LONGEST_NAME || !name.equals(name.strip())
-				|| name.codePoints().anyMatch(Character::isISOControl)) {
-			throw new BootstrapPropertyException(NAME, NAME + " must have 1 to " + LONGEST_NAME
+		if (!WorkerName.isCorrect(name)) {
+			throw new BootstrapPropertyException(NAME, NAME + " must have 1 to " + WorkerName.MOST_CHARACTERS
 					+ " characters without a control character, and no space at its start or end.");
 		}
 		return name;

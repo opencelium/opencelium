@@ -9,7 +9,8 @@ public final class WorkerName {
 	}
 
 	public static boolean isCorrect(String name) {
-		throw new UnsupportedOperationException();
+		return !name.isEmpty() && name.codePointCount(0, name.length()) <= MOST_CHARACTERS && name.equals(name.strip())
+				&& name.codePoints().noneMatch(Character::isISOControl);
 	}
 
 }

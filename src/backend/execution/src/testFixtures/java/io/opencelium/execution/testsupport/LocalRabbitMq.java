@@ -111,6 +111,10 @@ public final class LocalRabbitMq implements AutoCloseable {
 		send("DELETE", "/exchanges/" + virtualHost + "/" + exchange, "");
 	}
 
+	public void deleteQueue(String queue) {
+		send("DELETE", "/queues/" + virtualHost + "/" + queue, "");
+	}
+
 	public boolean hasExchange(String exchange) {
 		return isSuccess(answerTo("GET", "/exchanges/" + virtualHost + "/" + exchange, ""));
 	}

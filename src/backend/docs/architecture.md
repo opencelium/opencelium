@@ -555,6 +555,7 @@ The rule for the tenant documents does not apply to the data of the installation
   - the part of `core.dispatch` that keeps the list of the tenants with a waiting run or an open run
   - the part of `core.trigger.due` that keeps the earliest next time of each tenant (`schedule_times`)
   - the part of `core.trigger.webhook` that keeps the tenant of each webhook key (`webhook_tenants`)
+  - the part of `core.workers.list` that keeps the worker list (`workers`)
 
 The parts that keep the secrets and the DEK of a tenant are in the rule (decision 33). The repository of the tenant settings of `core.settings` is also in the rule (decision 51).
 
@@ -577,7 +578,7 @@ Spring Modulith examines the boundaries of the feature packages of `core` (decis
 - The features make a dependency cycle.
 - A feature uses a type of a sub-package of another feature, and the type is not a published type.
 - A feature uses a feature that its feature declaration does not name.
-- A feature declaration names a group of types of `core.secrets` that is for another feature. The token signature is only for `core.auth`. The root-key operations are only for `core.setup`. The seal of a job message and the encryption of the start data are only for `core.dispatch`. The comparison of the signature of a call, `secrets::call-signature`, is only for `core.trigger`.
+- A feature declaration names a group of types of `core.secrets` that is for another feature. The token signature is only for `core.auth`. The root-key operations are only for `core.setup`. The seal of a job message and the encryption of the start data are only for `core.dispatch`. The comparison of the signature of a call, `secrets::call-signature`, is only for `core.trigger`. The public key of core as bytes, `secrets::core-public-key`, is only for `core.workers`.
 
 ## 7. Architecture decisions
 

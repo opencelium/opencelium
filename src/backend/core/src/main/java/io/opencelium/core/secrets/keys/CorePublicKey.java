@@ -12,8 +12,9 @@ public final class CorePublicKey {
 		this.loader = loader;
 	}
 
+	/// The public key of the signature of core, in its X.509 form.
 	public byte[] encoded() {
-		throw new UnsupportedOperationException();
+		return loader.keyPair(JobMessageKeyPurpose.SIGNATURE).publicKey().getEncoded();
 	}
 
 }
