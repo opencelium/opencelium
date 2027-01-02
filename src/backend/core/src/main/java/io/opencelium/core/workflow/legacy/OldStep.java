@@ -20,6 +20,11 @@ record OldStep(Kind kind, Map<?, ?> fields, @Nullable Object connectorId, @Nulla
 		steps = List.copyOf(steps);
 	}
 
+	/// The old request of a method, empty without one.
+	Map<?, ?> request() {
+		return fields.get("request") instanceof Map<?, ?> request ? request : Map.of();
+	}
+
 	String name() {
 		return fields.get("name") instanceof String name ? name : "";
 	}
@@ -47,9 +52,14 @@ record OldStep(Kind kind, Map<?, ?> fields, @Nullable Object connectorId, @Nulla
 		return "xml".equals(body.get("format"));
 	}
 
-	/// The condition of an IF, or what a LOOP goes through.
+	/// The condition of an IF, or what a LOOP goes through. Null for a value in another form.
 	@Nullable String expression() {
-		return fields.get("expression") instanceof String expression ? expression : null;
+		return rawExpression() instanceof String expression ? expression : null;
+	}
+
+	/// The expression in the form of the file.
+	@Nullable Object rawExpression() {
+		return fields.get("expression");
 	}
 
 	OldStep holding(List<OldStep> inner) {

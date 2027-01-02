@@ -2,10 +2,15 @@ package io.opencelium.core.workflow.legacy;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.core.invoker.names.OldOperationNames;
 
 final class Aliases {
 
@@ -14,6 +19,19 @@ final class Aliases {
 	/// The next number of each stem, for each number of digits. A counter for each base is not enough: long bases that
 	/// differ only after the cut share their aliases, and the tries would grow with the square of their count.
 	private final Map<String, Long> nextNumbers = new HashMap<>();
+
+	private final Map<Map<?, ?>, String> aliasesOfTheMethods = new IdentityHashMap<>();
+
+	/// Each method gets its alias before each other node, in the order of the steps: the comment of a stop script can
+	/// name a later step.
+	Aliases(List<OldStep> steps) {
+		claimForTheMethods(steps);
+	}
+
+	/// `null` for a step that is no operation and no request.
+	@Nullable String ofMethod(OldStep method) {
+		return aliasesOfTheMethods.get(method.fields());
+	}
 
 	String claim(String base) {
 		long first = 1;
@@ -31,6 +49,15 @@ final class Aliases {
 			}
 			nextNumbers.put(counter, last + 1);
 			first = last + 1;
+		}
+	}
+
+	private void claimForTheMethods(List<OldStep> steps) {
+		for (OldStep step : steps) {
+			if (step.kind() == OldStep.Kind.OPERATION || step.kind() == OldStep.Kind.REQUEST) {
+				aliasesOfTheMethods.put(step.fields(), claim(OldOperationNames.idOf(step.name())));
+			}
+			claimForTheMethods(step.steps());
 		}
 	}
 

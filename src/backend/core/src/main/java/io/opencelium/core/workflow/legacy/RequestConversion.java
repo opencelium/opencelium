@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -24,9 +25,11 @@ import io.opencelium.execution.request.RequestUrl;
 /// method.
 final class RequestConversion {
 
-	static final String METHOD = "method";
+	private static final String METHOD = "method";
 
-	static final String URL = "url";
+	private static final String URL = "url";
+
+	private static final String ENDPOINT = "endpoint";
 
 	private static final String REQUEST = "request";
 
@@ -44,22 +47,42 @@ final class RequestConversion {
 
 	private final Consumer<List<String>> removedParts;
 
+	private final BiConsumer<List<String>, Object> filledNames;
+
 	private final ReferenceConversion references;
 
 	private final ResultSize size;
 
+	private final NodeLines nodeLines;
+
 	private final Map<String, Object> request = new LinkedHashMap<>();
 
-	private boolean removedAFilledName;
-
 	/// `removedParts` gets the path below the node of each removed part. The list is correct only during the call.
+	/// `filledNames` gets the path and the old texts of each query parameter with a reference or a placeholder in its
+	/// name: the node does not get it, and no stop script can stand in a name.
 	RequestConversion(Map<?, ?> old, FieldBindings.@Nullable Target bound, Consumer<List<String>> removedParts,
-			ReferenceConversion references) {
+			BiConsumer<List<String>, Object> filledNames, ReferenceConversion references) {
 		this.old = old;
 		this.bound = bound;
 		this.removedParts = removedParts;
+		this.filledNames = filledNames;
 		this.references = references;
 		this.size = references.size();
+		this.nodeLines = references.nodeLines();
+	}
+
+	/// False when the node gets no `method` or no `url`: a stop script then takes its place.
+	static boolean givesMethodAndUrl(Map<?, ?> old) {
+		return old.get(METHOD) instanceof String && endpointOf(old) != null;
+	}
+
+	/// The text of the URL, or the object with code or an expression that a stop script replaces. Null for each other
+	/// form, and the node then gets no `url`.
+	private static @Nullable Object endpointOf(Map<?, ?> old) {
+		Object endpoint = old.get(ENDPOINT);
+		boolean hasAForm = endpoint instanceof String
+				|| endpoint instanceof Map<?, ?> object && ValueConversion.isMarked(object);
+		return hasAForm ? endpoint : null;
 	}
 
 	void writeTo(Map<String, Object> node) {
@@ -74,17 +97,9 @@ final class RequestConversion {
 		}
 	}
 
-	/// True when the query had a name with a reference or a placeholder. No stop script can stand in a name.
-	boolean removedAFilledName() {
-		return removedAFilledName;
-	}
-
 	private void urlAndQuery(Map<String, Object> node) {
-		Object endpoint = old.get("endpoint");
-		if (endpoint instanceof Map<?, ?> object && ValueConversion.isMarked(object)) {
-			node.put(URL, size.add(StopScript.field(OpenPlaceCause.OTHER, null)));
-		}
-		else if (endpoint instanceof String text) {
+		Object endpoint = endpointOf(old);
+		if (endpoint instanceof String text) {
 			String url = text.strip();
 			int queryStart = OldQuery.startOf(url);
 			node.put(URL, size.add(urlOf(queryStart < 0 ? url : url.substring(0, queryStart))));
@@ -92,15 +107,19 @@ final class RequestConversion {
 				query(url.substring(queryStart + 1));
 			}
 		}
+		else if (endpoint != null) {
+			node.put(URL, size.add(nodeLines.stopScript(OpenPlaceCause.OTHER, null, endpoint)));
+		}
 	}
 
 	private Object urlOf(String address) {
 		// No part of a path can be removed, because the request would go to another URL.
 		if (ValueConversion.isPaging(address)) {
-			return StopScript.field(references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(address)), null);
+			return nodeLines.stopScript(references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(address)),
+					null, address);
 		}
 		try {
-			return withEscapedColons(references.textOf(address, true));
+			return nodeLines.keep(withEscapedColons(references.textOf(address, true)), address);
 		}
 		catch (NoRuleException _) {
 			return StopScript.ofAReference(address, references);
@@ -137,7 +156,7 @@ final class RequestConversion {
 		// 1 pair at a time, so that a query whose values grow too large stops early.
 		OldQuery.streamOf(text).filter(pair -> !paged.contains(pair.name())).forEach(pair -> {
 			if (isFilled(pair.name())) {
-				removedAFilledName = true;
+				filledNames.accept(List.of(REQUEST, QUERY, pair.name()), List.of(pair.name(), pair.oldValue()));
 				return;
 			}
 			parameters.computeIfAbsent(pair.name(), name -> {
@@ -172,8 +191,9 @@ final class RequestConversion {
 	private @Nullable Object queryValueOf(OldQuery.Pair pair) {
 		String value = valueOf(pair);
 		return hasAnEncodedReferenceOrBrace(pair.oldValue(), value)
-				? size.add(StopScript.field(
-						references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(pair.oldValue())), null))
+				? size.add(nodeLines.stopScript(
+						references.firstCause(OpenPlaceCause.OTHER, OldReference.readText(pair.oldValue())), null,
+						pair.oldValue()))
 				: ValueConversion.whole(value, references);
 	}
 
@@ -222,7 +242,7 @@ final class RequestConversion {
 		}
 		// A save refuses a script in place of all headers, so that no old text of this header stays.
 		else if (header != null) {
-			request.put(HEADER, size.add(StopScript.field(OpenPlaceCause.OTHER, null)));
+			request.put(HEADER, size.add(nodeLines.stopScript(OpenPlaceCause.OTHER, null, header)));
 		}
 	}
 
@@ -234,21 +254,25 @@ final class RequestConversion {
 			}
 		}
 		else if (body != null) {
-			request.put(BODY, size.add(StopScript.field(OpenPlaceCause.OTHER, null)));
+			request.put(BODY, stopScriptOfTheBody(OpenPlaceCause.OTHER, body));
 		}
 	}
 
 	private @Nullable Object converted(Map<?, ?> body) {
 		Object format = body.get("format");
 		if (OldStep.isXml(body)) {
-			return size.add(StopScript.field(OpenPlaceCause.XML_REQUEST, null));
+			return stopScriptOfTheBody(OpenPlaceCause.XML_REQUEST, body);
 		}
 		Object type = body.get("type");
 		if ((type == null || "object".equals(type)) && body.get(FIELDS) instanceof Map<?, ?> fields
 				&& isFormatOfTheHeader(format)) {
 			return ValueConversion.fields(fields, bound, List.of(REQUEST, BODY), removedParts, references);
 		}
-		return size.add(StopScript.field(OpenPlaceCause.OTHER, null));
+		return stopScriptOfTheBody(OpenPlaceCause.OTHER, body);
+	}
+
+	private Object stopScriptOfTheBody(OpenPlaceCause cause, Object body) {
+		return size.add(nodeLines.stopScript(cause, null, FieldBindings.withBindings(body, bound)));
 	}
 
 	/// The old header `Content-Type` and the format of the body must give the same format.

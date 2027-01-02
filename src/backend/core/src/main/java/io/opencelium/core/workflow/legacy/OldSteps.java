@@ -6,9 +6,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -37,9 +39,11 @@ final class OldSteps {
 			.toList();
 	}
 
-	/// Each method of the file and of its IFs and LOOPs that has a color, also a method with no rule.
-	static Map<String, List<OldStep>> methodsByColor(List<OldStep> steps) {
-		Map<String, List<OldStep>> methods = new HashMap<>();
+	/// Each method of the file and of its IFs and LOOPs by its color, also a method with no rule. A color of 2 methods
+	/// names neither of them.
+	static Map<String, OldStep> methodsByColor(List<OldStep> steps) {
+		Map<String, OldStep> methods = new HashMap<>();
+		Set<String> repeated = new HashSet<>();
 		Deque<OldStep> rest = new ArrayDeque<>(steps);
 		while (!rest.isEmpty()) {
 			OldStep step = rest.pop();
@@ -49,10 +53,11 @@ final class OldSteps {
 				case IF, LOOP, UNKNOWN_OPERATOR -> false;
 			};
 			String color = step.color();
-			if (isMethod && color != null) {
-				methods.computeIfAbsent(color, _ -> new ArrayList<>()).add(step);
+			if (isMethod && color != null && methods.put(color, step) != null) {
+				repeated.add(color);
 			}
 		}
+		methods.keySet().removeAll(repeated);
 		return methods;
 	}
 

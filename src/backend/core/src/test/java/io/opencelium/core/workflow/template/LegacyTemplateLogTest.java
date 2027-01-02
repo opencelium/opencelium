@@ -31,8 +31,10 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fixture.OldTemplateFiles;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -235,6 +237,35 @@ class LegacyTemplateLogTest {
 			assertThat(upload).bodyJson().extractingPath(body + field + ".$oc_script.code").asString()
 				.as("the stop script at %s", field)
 				.contains("// RESULT_VAR = '" + marker, "throw new Error('Not converted: ");
+		}
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
+	}
+
+	/// An HTTP request has no connector, so the use of the workflow template needs none.
+	@Test
+	void theMissingHeaderIsInEachStopScriptButItsValueIsInNoResponseAndInNoLogLineWhenTheCredentialIsTyped(
+			CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode file = OldTemplateFiles.withSteps(OldTemplateFiles.withHeader(
+				OldTemplateFiles.httpRequest("0", "notify"), "{ \"Authorization\": \"Basic " + marker + "\" }"));
+
+		MvcTestResult upload = upload(owner, file);
+		String key = WorkflowTemplateRequests.keyOf(upload);
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, owner.sessionJwt(), key);
+		MvcTestResult change = WorkflowTemplateRequests.change(mvc, owner.sessionJwt(), key, "\"1\"",
+				"{ \"description\": \"New\" }");
+		MvcTestResult download = WorkflowTemplateRequests.downloadFile(mvc, owner.sessionJwt(), key);
+		MvcTestResult use = WorkflowTemplateRequests.use(mvc, owner.sessionJwt(), key,
+				WorkflowTemplateRequests.useBody("Notify", Map.of()).toString());
+		MvcTestResult workflow = WorkflowRequests.read(mvc, owner.sessionJwt(), WorkflowRequests.keyOf(use));
+
+		for (MvcTestResult response : List.of(upload, read, change, download, use, workflow)) {
+			assertThat(response).hasStatus2xxSuccessful()
+				.bodyJson()
+				.extractingPath("$.draft.nodes.script_1.code")
+				.isEqualTo("// Missing in notify_1: /request/header/Authorization\n"
+						+ StopScripts.lastLine("credential"));
+			assertThat(response).bodyText().doesNotContain(marker);
 		}
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(marker);
 	}

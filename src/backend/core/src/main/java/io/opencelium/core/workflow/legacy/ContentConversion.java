@@ -1,15 +1,18 @@
 package io.opencelium.core.workflow.legacy;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -17,6 +20,7 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.core.invoker.names.OldOperationNames;
 import io.opencelium.core.workflow.rules.ConversionWarnings;
 import io.opencelium.core.workflow.rules.OpenPlaceCause;
+import io.opencelium.core.workflow.rules.StopScriptPlace;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
@@ -59,21 +63,29 @@ final class ContentConversion {
 
 	private final Map<String, String> oldExpressions = new HashMap<>();
 
-	private final Aliases aliases = new Aliases();
-
 	private final ResultSize size = new ResultSize();
 
 	private final FieldBindings bindings;
 
 	private final StepScopes scopes;
 
-	ContentConversion(FieldBindings bindings, StepScopes scopes) {
+	private final Aliases aliases;
+
+	private final NodeLines nodeLines;
+
+	ContentConversion(FieldBindings bindings, List<OldStep> steps) {
 		this.bindings = bindings;
-		this.scopes = scopes;
+		this.scopes = new StepScopes(steps);
+		this.aliases = new Aliases(steps);
+		this.nodeLines = new NodeLines(steps, aliases);
 	}
 
 	ResultSize size() {
 		return size;
+	}
+
+	NodeLines nodeLines() {
+		return nodeLines;
 	}
 
 	List<Object> orderOf(List<OldStep> steps) {
@@ -97,11 +109,14 @@ final class ContentConversion {
 		return nodes;
 	}
 
-	/// The old text of the converted expression of an IF or a LOOP node, or the old code of a converted script, for its
-	/// stop script. Null for each other value.
-	@Nullable String oldTextOf(String alias, @Nullable Object converted) {
-		String expression = oldExpressions.get(alias);
-		return expression != null ? expression : bindings.oldCodeOf(converted);
+	/// The old text of the converted expression of an IF or a LOOP node, or null.
+	@Nullable String oldExpressionOf(String alias) {
+		return oldExpressions.get(alias);
+	}
+
+	/// The binding of a converted script, or null for each other value.
+	@Nullable OldFieldBinding bindingOfTheCode(@Nullable Object converted) {
+		return bindings.ofTheCode(converted);
 	}
 
 	/// 1 warning for each removed part of the nodes that stay: a repair can replace a node that had one.
@@ -109,36 +124,36 @@ final class ContentConversion {
 		return removedParts.entries().stream().filter(warning -> nodes.containsKey(warning.alias())).toList();
 	}
 
-	/// Adds a script node, which the caller puts into the order. Its code holds no text of the file, which can be a
-	/// credential.
-	String addStopScript(OpenPlaceCause cause) {
-		String alias = aliases.claim(NodeType.SCRIPT.text());
-		Map<String, Object> node = nodeOf(NodeType.SCRIPT);
-		node.put(StopScript.CODE, StopScript.code(cause, null));
-		keep(alias, node);
-		return alias;
+	/// Adds to what the 1 stop script before a node stands for, which gets the first cause of all of it. `missing` is
+	/// the path below the node of a field that the node does not get, or null.
+	void standBefore(String alias, OpenPlaceCause cause, @Nullable List<String> missing, @Nullable Object oldPart) {
+		StopBefore stop = stopsBefore.computeIfAbsent(alias, _ -> new StopBefore(cause));
+		stop.cause = OpenPlaceCause.first(stop.cause, cause);
+		if (stop.isFull()) {
+			return;
+		}
+		if (missing != null) {
+			stop.add("Missing in " + alias + ": " + StopScriptPlace.pathBelowTheNode(missing));
+		}
+		nodeLines.of(oldPart).forEach(stop::add);
 	}
 
-	/// Empty when the node has such a script node: 1 stop before a node is sufficient, and it gets the first cause of
-	/// all that it stands for. The caller puts a new one into the order.
-	Optional<String> addStopScriptBefore(String alias, OpenPlaceCause cause) {
-		StopBefore known = stopsBefore.get(alias);
-		if (known == null) {
-			String script = addStopScript(cause);
-			stopsBefore.put(alias, new StopBefore(script, cause));
-			return Optional.of(script);
+	/// Writes the stop script before a node. Empty when there is nothing to stand for, or when the script node is there
+	/// already. The caller puts a new one into the order.
+	Optional<String> addStopScriptBefore(String alias) {
+		StopBefore stop = stopsBefore.get(alias);
+		if (stop == null) {
+			return Optional.empty();
 		}
-		OpenPlaceCause first = OpenPlaceCause.first(known.cause(), cause);
-		if (first != known.cause()) {
-			String code = size.add(StopScript.code(first, null));
-			size.remove(nodes.get(known.script()).put(StopScript.CODE, code));
-			stopsBefore.put(alias, new StopBefore(known.script(), first));
+		String code = StopScript.code(stop.cause, null, stop.lines);
+		if (stop.script != null) {
+			Map<String, Object> node = nodes.get(stop.script);
+			size.remove(node.get(StopScript.CODE));
+			node.put(StopScript.CODE, size.add(code));
+			return Optional.empty();
 		}
-		return Optional.empty();
-	}
-
-	boolean isConvertedCode(@Nullable Object value) {
-		return bindings.oldCodeOf(value) != null;
+		stop.script = addStopScript(code);
+		return Optional.of(stop.script);
 	}
 
 	static Map<String, Object> entryOf(String alias) {
@@ -151,8 +166,8 @@ final class ContentConversion {
 		String alias = switch (step.kind()) {
 			case OPERATION -> method(step, NodeType.OPERATION, order);
 			case REQUEST -> method(step, NodeType.REQUEST, order);
-			case WEBHOOK -> stopScript(OpenPlaceCause.WEBHOOK_STEP, order);
-			case UNKNOWN_METHOD, UNKNOWN_OPERATOR -> stopScript(OpenPlaceCause.UNKNOWN_STEP, order);
+			case WEBHOOK -> stopScript(OpenPlaceCause.WEBHOOK_STEP, oldPartOf(step), order);
+			case UNKNOWN_METHOD, UNKNOWN_OPERATOR -> stopScript(OpenPlaceCause.UNKNOWN_STEP, oldPartOf(step), order);
 			case IF -> condition(step, order);
 			case LOOP -> loop(step, order);
 		};
@@ -160,35 +175,35 @@ final class ContentConversion {
 		if (aggregator != null && !(aggregator instanceof Number number && number.doubleValue() == 0)) {
 			removedParts.partRemoved(alias, List.of(DATA_AGGREGATOR));
 		}
-		if (step.fields().get("jump") != null) {
-			stopScript(OpenPlaceCause.JUMP, order);
+		Object jump = step.fields().get("jump");
+		if (jump != null) {
+			stopScript(OpenPlaceCause.JUMP, jump, order);
 		}
-		for (int i = numberOfGlobalWrites(step.fields().get("globalWrites")); i > 0; i--) {
-			stopScript(OpenPlaceCause.GLOBAL_VARIABLE_WRITE, order);
-		}
+		globalWritesOf(step.fields().get("globalWrites"))
+			.forEach(write -> stopScript(OpenPlaceCause.GLOBAL_VARIABLE_WRITE, write, order));
 	}
 
 	private String method(OldStep step, NodeType type, List<Object> order) {
-		String id = OldOperationNames.idOf(step.name());
-		String alias = aliases.claim(id);
+		String alias = Objects.requireNonNull(aliases.ofMethod(step));
 		Map<String, Object> node = nodeOf(type);
 		node.put(NAME, TextCut.cut(step.title(), WorkflowRules.NODE_NAME_MAX_LENGTH));
 		if (type == NodeType.OPERATION) {
 			node.put(WorkflowRules.CONNECTOR, placeOf(step));
-			node.put(OPERATION, id);
+			node.put(OPERATION, OldOperationNames.idOf(step.name()));
 		}
 		keep(alias, node);
-		Map<?, ?> old = step.fields().get("request") instanceof Map<?, ?> object ? object : Map.of();
-		RequestConversion request = new RequestConversion(old, bindings.targetOf(step),
-				part -> removedParts.partRemoved(alias, part), new ReferenceConversion(scopes, size));
+		RequestConversion request = new RequestConversion(step.request(), bindings.targetOf(step),
+				part -> removedParts.partRemoved(alias, part),
+				(field, oldTexts) -> standBefore(alias, OpenPlaceCause.REFUSED, field, oldTexts), references());
 		request.writeTo(node);
 		// A stop script replaces a node without one of the 2 fields, so no reference can read it.
-		if (node.containsKey(RequestConversion.METHOD) && node.containsKey(RequestConversion.URL)) {
+		if (RequestConversion.givesMethodAndUrl(step.request())) {
 			scopes.converted(step, alias);
 		}
-		if (request.removedAFilledName()) {
-			addStopScriptBefore(alias, OpenPlaceCause.REFUSED).ifPresent(script -> order.add(entryOf(script)));
+		else {
+			nodeLines.keep(node, oldPartOf(step));
 		}
+		addStopScriptBefore(alias).ifPresent(script -> order.add(entryOf(script)));
 		order.add(entryOf(alias));
 		return alias;
 	}
@@ -207,16 +222,16 @@ final class ContentConversion {
 	private Object conditionOf(OldStep step, String alias) {
 		String old = step.expression();
 		if (old == null) {
-			return StopScript.field(OpenPlaceCause.CONDITION, null);
+			return nodeLines.stopScript(OpenPlaceCause.CONDITION, null, step.rawExpression());
 		}
-		ReferenceConversion references = new ReferenceConversion(scopes, size);
+		ReferenceConversion references = references();
 		try {
 			String expression = ConditionWriter.expressionOf(old, references);
 			oldExpressions.put(alias, old);
 			return expression;
 		}
 		catch (NoRuleException _) {
-			return StopScript.field(ConditionWriter.causeOf(old, references), old);
+			return nodeLines.stopScript(ConditionWriter.causeOf(old, references), old, old);
 		}
 	}
 
@@ -224,13 +239,14 @@ final class ContentConversion {
 		String alias = aliases.claim(NodeType.LOOP.text());
 		// Before the LOOP is entered: its items are read outside its rounds.
 		String old = step.expression();
-		LoopConversion loop = LoopConversion.of(old, new ReferenceConversion(scopes, size));
+		LoopConversion loop = LoopConversion.of(old, references());
 		Object items = loop.items();
 		if (items != null) {
 			oldExpressions.put(alias, Objects.requireNonNull(old));
 		}
 		block(alias, NodeType.LOOP, ITEMS,
-				items != null ? items : StopScript.field(Objects.requireNonNull(loop.cause()), old));
+				items != null ? items
+						: nodeLines.stopScript(Objects.requireNonNull(loop.cause()), old, step.rawExpression()));
 		Map<String, Object> entry = entryOf(alias);
 		entry.put(BODY, orderInside(step, alias, loop.source()));
 		order.add(entry);
@@ -256,10 +272,28 @@ final class ContentConversion {
 		nodes.put(size.add(alias), node);
 	}
 
-	private String stopScript(OpenPlaceCause cause, List<Object> order) {
-		String alias = addStopScript(cause);
+	private String stopScript(OpenPlaceCause cause, Object oldPart, List<Object> order) {
+		String alias = addStopScript(StopScript.code(cause, null, nodeLines.of(oldPart)));
 		order.add(entryOf(alias));
 		return alias;
+	}
+
+	/// A script node holds no value of the file, which can be a credential.
+	private String addStopScript(String code) {
+		String alias = aliases.claim(NodeType.SCRIPT.text());
+		Map<String, Object> node = nodeOf(NodeType.SCRIPT);
+		node.put(StopScript.CODE, code);
+		keep(alias, node);
+		return alias;
+	}
+
+	private ReferenceConversion references() {
+		return new ReferenceConversion(scopes, size, nodeLines);
+	}
+
+	/// The old part of a full step, for the nodes of the stop script that takes its place.
+	private Object oldPartOf(OldStep step) {
+		return FieldBindings.withBindings(step.fields(), bindings.targetOf(step));
 	}
 
 	/// A list or an object is no ID: many steps can share it, and its text would be made again for each one.
@@ -286,14 +320,41 @@ final class ContentConversion {
 		return node;
 	}
 
-	private static int numberOfGlobalWrites(@Nullable Object writes) {
+	/// The old part of each write: an entry with its name, or the full value in another form.
+	private static Stream<Object> globalWritesOf(@Nullable Object writes) {
 		if (writes instanceof Map<?, ?> entries) {
-			return entries.size();
+			return entries.entrySet().stream().map(write -> Arrays.asList(write.getKey(), write.getValue()));
 		}
-		return writes == null ? 0 : 1;
+		return Stream.ofNullable(writes);
 	}
 
-	private record StopBefore(String script, OpenPlaceCause cause) {
+	/// The 1 stop script before a node. A later examination can add lines to it.
+	private static final class StopBefore {
+
+		private final Set<String> lines = new LinkedHashSet<>();
+
+		private OpenPlaceCause cause;
+
+		/// The alias of the script node, or null until it is written.
+		private @Nullable String script;
+
+		private int characters;
+
+		private StopBefore(OpenPlaceCause cause) {
+			this.cause = cause;
+		}
+
+		/// True when a code has no room for one more line. 1 query can have more than 1 million names.
+		private boolean isFull() {
+			return characters > WorkflowRules.CODE_MAX_CHARACTERS;
+		}
+
+		private void add(String line) {
+			if (!isFull() && lines.add(line)) {
+				characters += line.codePointCount(0, line.length());
+			}
+		}
+
 	}
 
 }

@@ -77,7 +77,8 @@ final class ValueConversion {
 			return size.add(boundValueOf(target));
 		}
 		return switch (value) {
-			case Map<?, ?> object when isMarked(object) -> size.add(StopScript.field(OpenPlaceCause.OTHER, null));
+			case Map<?, ?> object when isMarked(object) ->
+				size.add(references.nodeLines().stopScript(OpenPlaceCause.OTHER, null, object));
 			case Map<?, ?> object -> objectOf(object, target);
 			case List<?> list -> listOf(list, target);
 			case String text -> textOf(text);
@@ -92,14 +93,14 @@ final class ValueConversion {
 			try {
 				Object value = binding.valueFor(references::valueOf);
 				if (value != null) {
-					return value;
+					return references.nodeLines().keep(value, binding);
 				}
 			}
 			catch (NoRuleException _) {
 				// The stop script examines each reference of the binding.
 			}
 		}
-		return references.stopScriptOf(target.lastBinding());
+		return references.stopScriptOf(target, null);
 	}
 
 	private Object objectOf(Map<?, ?> object, FieldBindings.@Nullable Target target) {
@@ -126,6 +127,12 @@ final class ValueConversion {
 
 	/// A list with a paging value is removed as a whole: without 1 of its elements it has another meaning.
 	private @Nullable Object listOf(List<?> list, FieldBindings.@Nullable Target target) {
+		// Before the first element: the size would not count the stop scripts of the elements, because they go with the
+		// list, and very many of them would fill the memory.
+		if (target != null && hasAPagingValue(list, target)) {
+			// Without the list, the field of a binding in it would be lost.
+			return size.add(references.stopScriptOf(target, list));
+		}
 		List<Object> converted = new ArrayList<>(list.size());
 		long before = size.mark();
 		for (int i = 0; i < list.size(); i++) {
@@ -134,12 +141,24 @@ final class ValueConversion {
 			path.removeLast();
 			if (value == PAGING) {
 				size.resetTo(before);
-				// Without the list, the field of a binding in it would be lost.
-				return target == null ? PAGING : size.add(references.stopScriptOf(target.lastBinding()));
+				return PAGING;
 			}
 			converted.add(value);
 		}
 		return converted;
+	}
+
+	/// True when the conversion of an element would give `PAGING`. A list with a field binding in it gives a stop script.
+	private static boolean hasAPagingValue(List<?> list, FieldBindings.@Nullable Target target) {
+		for (int i = 0; i < list.size(); i++) {
+			FieldBindings.Target below = target == null ? null : target.at(i);
+			Object element = list.get(i);
+			if (element instanceof String text && (below == null || !below.isBound()) && isPaging(text)
+					|| element instanceof List<?> inner && below == null && hasAPagingValue(inner, null)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private @Nullable Object textOf(String text) {
@@ -148,7 +167,7 @@ final class ValueConversion {
 		}
 		Object converted;
 		try {
-			converted = references.valueOf(text);
+			converted = references.nodeLines().keep(references.valueOf(text), text);
 		}
 		catch (NoRuleException _) {
 			converted = StopScript.ofAReference(text, references);

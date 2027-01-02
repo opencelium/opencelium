@@ -45,7 +45,7 @@
           "header": { "Accept": "application/xml" },
           "body": {
             "$oc_script": {
-              "code": "throw new Error('Not converted: xml-request. Replace this script.');"
+              "code": "// #FFCFB5: session_open_1\nthrow new Error('Not converted: xml-request. Replace this script.');"
             }
           }
         }
@@ -74,7 +74,7 @@
             "access": "{#assets_list_1.rs.body.$['amp:ap']}",
             "asset": {
               "$oc_script": {
-                "code": "// #E6A8D7.(response).body.$.result[s].id\nthrow new Error('Not converted: unknown-round. Replace this script.');"
+                "code": "// #E6A8D7.(response).body.$.result[s].id\n// #E6A8D7: assets_list_1\nthrow new Error('Not converted: unknown-round. Replace this script.');"
               }
             }
           }

@@ -55,7 +55,7 @@ public final class OldTemplateConverter {
 
 	private static OldTemplateResult templateFileOf(Map<String, Object> old, List<OldStep> steps,
 			FieldBindings bindings, Optional<ScriptEngine> scriptEngine) {
-		ContentConversion content = new ContentConversion(bindings, new StepScopes(steps));
+		ContentConversion content = new ContentConversion(bindings, steps);
 		List<Object> order = content.orderOf(steps);
 		Map<String, Object> draft = new LinkedHashMap<>();
 		draft.put(WorkflowRules.NODES, content.nodes());

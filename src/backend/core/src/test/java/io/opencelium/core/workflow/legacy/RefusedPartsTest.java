@@ -3,12 +3,14 @@ package io.opencelium.core.workflow.legacy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.assertj.core.groups.Tuple;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -28,6 +30,7 @@ import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
+import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.condition;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.fieldBinding;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.httpRequest;
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.loop;
@@ -162,18 +165,22 @@ class RefusedPartsTest {
 	/// The header is no typed credential, and it accepts no stop script.
 	@ParameterizedTest(name = "{0}: {1}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-			unknown-source | #00AA11.(response).body.$.token
-			xml-response   | #E6A8D7.(response).body.$.token
-			xml-response   | Bearer {%#E6A8D7.(response).body.$.token%}
+			unknown-source | #00AA11.(response).body.$.token            |
+			xml-response   | #E6A8D7.(response).body.$.token            | // #E6A8D7: users_read_1
+			xml-response   | Bearer {%#E6A8D7.(response).body.$.token%} | // #E6A8D7: users_read_1
 			""")
-	void convertGivesTheCauseOfTheReferenceBeforeTheNodeWhenTheHeaderAuthorizationHasOnlyAReferenceWithoutARule(
-			String cause, String old) {
+	void convertGivesTheCauseAndTheNodeOfTheReferenceWhenTheHeaderAuthorizationHasOnlyAReferenceWithoutARule(
+			String cause, String old, @Nullable String nodeLine) {
 		ObjectNode method = withHeader(method("1", "tickets.read"), "{ \"Authorization\": \"" + old + "\" }");
 
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(withSteps(withXmlResponse(method("0", "users.read").put("color", "#E6A8D7")), method));
 
 		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/script_1", cause));
+		assertThat(commentBefore(ALIAS, converted)).containsExactlyInAnyOrderElementsOf(Stream
+			.of("// Missing in tickets_read_1: /request/header/Authorization", nodeLine)
+			.filter(Objects::nonNull)
+			.toList());
 	}
 
 	/// The name of the other header cannot stay, and 1 stop script before the node is for the 2 headers.
@@ -202,6 +209,146 @@ class RefusedPartsTest {
 			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));
 
 		assertThat(converted.causes()).isEqualTo(Map.of("/draft/nodes/script_1", "credential"));
+		assertThat(commentBefore(ALIAS, converted)).containsExactlyInAnyOrder(
+				"// Missing in tickets_read_1: /request/query/{%#FFCFB5.(response).body.$.id%}",
+				"// Missing in tickets_read_1: /request/header/Authorization", "// #FFCFB5: tickets_make_1");
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			Authorization       | "Basic Marker4711"
+			authorization       | "Basic Marker4711"
+			Proxy-Authorization | "Basic Marker4711"
+			Cookie              | "session=Marker4711"
+			Authorization       | [ "{token}", "Basic Marker4711" ]
+			Authorization       | [ "Basic Marker4711", "Bearer Marker4711" ]
+			Authorization       | { "value": "Basic Marker4711" }
+			""")
+	void convertNamesTheMissingHeaderAndItsNodeButNotTheValueWhenAHeaderHasATypedCredential(String header,
+			String value) {
+		ObjectNode method = withHeader(method("0", "tickets.read"),
+				"{ \"X-Kind\": \"a\", \"" + header + "\": " + value + " }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(converted.stopScripts()).isEqualTo(Map.of("/draft/nodes/script_1",
+				"// Missing in tickets_read_1: /request/header/" + header + "\n" + StopScripts.lastLine("credential")));
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	@Test
+	void convertNamesInEachStopScriptTheNodeAfterItWhen2NodesHaveATypedCredential() {
+		ObjectNode later = withHeader(method("1", "tickets.read"), "{ \"Cookie\": \"session=abc\" }");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(
+				withSteps(withHeader(method("0", "tickets.read"), "{ \"Authorization\": \"Basic abc\" }"), later));
+
+		List<String> aliases = converted.order().stream().map(ConvertedTemplate::aliasOf).toList();
+		assertThat(aliases).hasSize(4).element(1).isEqualTo("tickets_read_1");
+		assertThat(aliases.getLast()).isEqualTo("tickets_read_2");
+		assertThat(commentBefore("tickets_read_1", converted))
+			.containsExactly("// Missing in tickets_read_1: /request/header/Authorization");
+		assertThat(commentBefore("tickets_read_2", converted))
+			.containsExactly("// Missing in tickets_read_2: /request/header/Cookie");
+	}
+
+	/// A save refuses the name with U+0000 only in the second examination, and then the stop script is there already.
+	@ParameterizedTest(name = "{0} and {1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			Authorization | Cookie
+			Cookie        | Authorization
+			Authorization | X-Team\\u0000
+			X-Team\\u0000 | Authorization
+			""")
+	void convertGives1LineForEachMissingHeaderInThe1StopScriptWhenANodeHas2OfThem(String first, String second) {
+		String file = withSteps(
+				withHeader(method("0", "tickets.read"), "{ \"first\": \"Basic abc\", \"second\": \"Basic abc\" }"))
+			.toString()
+			.replace("first", first)
+			.replace("second", second);
+
+		ConvertedTemplate converted = ConvertedTemplate.of(file);
+
+		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", ALIAS);
+		assertThat(commentBefore(ALIAS, converted)).containsExactlyInAnyOrder(
+				"// Missing in tickets_read_1: /request/header/" + first.replace("\\u0000", "?"),
+				"// Missing in tickets_read_1: /request/header/" + second.replace("\\u0000", "?"));
+	}
+
+	@Test
+	void convertWritesTheNameOfTheMissingHeaderAsInThePathOfAWarningWhenTheNameHasASlashAndATilde() {
+		String file = withSteps(withHeader(method("0", "tickets.read"), "{ \"" + MARKER + "\": \"a\" }")).toString()
+			.replace(MARKER, "X/Team~\\u0000");
+
+		assertThat(commentBefore(ALIAS, ConvertedTemplate.of(file)))
+			.containsExactly("// Missing in tickets_read_1: /request/header/X~1Team~0?");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"<text>\"", "[ \"<text>\", \"a\" ]", "{ \"$oc_script\": { \"code\": \"<text>\" } }" })
+	void convertNamesAllHeadersAsTheMissingFieldAndTheNodeButNotTheirValueWhenTheyAreNoObjectOfTexts(
+			String header) {
+		ObjectNode method = withHeader(method("1", "tickets.read"),
+				header.replace("<text>", MARKER + " {%#FFCFB5.(response).body.$.id%}"));
+
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));
+
+		assertThat(commentBefore(ALIAS, converted)).containsExactlyInAnyOrder(
+				"// Missing in tickets_read_1: /request/header", "// #FFCFB5: tickets_make_1");
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	/// The query has each name 2 times, which is 1 parameter.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{%#00AA11.(response).body.$.id%} | {%#00AA11.(response).body.$.id%}
+			a%2Fb~${next}                    | a~1b~0${next}
+			{token}                          | {token}
+			""")
+	void convertNamesTheMissingParameterButNotItsValueWhenItsNameHasAReferenceOrAPlaceholder(String name,
+			String inThePath) {
+		ObjectNode method = withEndpoint(method("0", "tickets.read"),
+				"{url}/tickets?" + name + "=" + MARKER + "&" + name + "=5");
+
+		ConvertedTemplate converted = ConvertedTemplate.of(withSteps(method));
+
+		assertThat(commentBefore(ALIAS, converted))
+			.containsExactly("// Missing in tickets_read_1: /request/query/" + inThePath);
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("refusedValuesWithAReference")
+	void convertNamesTheNodeWhenASaveRefusesAValueWithAReferenceThatHasARule(String part, ObjectNode method,
+			String pointer) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), method));
+
+		assertThat(converted.stopScripts()).containsOnlyKeys(pointer);
+		assertThat(StopScripts.commentOf(converted.stopScripts().get(pointer))).contains("// #FFCFB5: tickets_make_1");
+		assertThat(converted.causes()).isEqualTo(Map.of(pointer, "refused"));
+		assertThat(converted.eachText()).doesNotContain(MARKER);
+	}
+
+	static Stream<Arguments> refusedValuesWithAReference() {
+		return Stream.of(
+				arguments("the path of a reference",
+						withFields(method("1", "tickets.read"),
+								"{ \"id\": \"#FFCFB5.(response).body.$." + "a".repeat(495) + "\" }"),
+						BODY + "/id"),
+				arguments("a key beside the reference",
+						withFields(method("1", "tickets.read"), """
+								{ "params": { "id": "#FFCFB5.(response).body.$.id", "$oc_note": "Marker4711" } }"""),
+						BODY + "/params"),
+				arguments("the key of the reference",
+						withFields(method("1", "tickets.read"), """
+								{ "params": { "$oc_note": "Marker4711 {%#FFCFB5.(response).body.$.id%}" } }"""),
+						BODY + "/params"),
+				arguments("a password in the URL",
+						withEndpoint(method("1", "tickets.read"),
+								"https://anna:" + MARKER + "@desk.example.com/{%#FFCFB5.(response).body.$.id%}"),
+						NODE + "/url"));
 	}
 
 	/// Only an operation node has a connector, so a placeholder is typed text here.
@@ -214,6 +361,8 @@ class RefusedPartsTest {
 
 		assertThat(converted.order()).extracting(ConvertedTemplate::aliasOf).containsExactly("script_1", "notify_1");
 		assertThat(converted.requestOf("notify_1")).containsEntry("header", Map.of("X-Kind", "a"));
+		assertThat(commentBefore("notify_1", converted))
+			.containsExactly("// Missing in notify_1: /request/header/Authorization");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -346,6 +495,33 @@ class RefusedPartsTest {
 		ConvertedCondition.assertIsAStopScriptWithTheOldText(old);
 	}
 
+	/// The converter gives an expression or a script for each of them, and only the save finds its fault.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("expressionsThatOnlyASaveRefuses")
+	void convertNamesTheNodeBelowTheOldTextWhenASaveRefusesTheConvertedExpression(String rule, ObjectNode step,
+			String field, String old) {
+		ConvertedTemplate converted = ConvertedTemplate
+			.of(withSteps(method("0", "tickets.make").put("color", "#FFCFB5"), step));
+
+		assertThat(converted.stopScripts()).isEqualTo(Map.of("/draft/nodes/" + field,
+				"// " + old + "\n// #FFCFB5: tickets_make_1\n" + StopScripts.lastLine("refused")));
+	}
+
+	static Stream<Arguments> expressionsThatOnlyASaveRefuses() {
+		String parts = "{%#FFCFB5.(response).body.$." + "a".repeat(495) + "%} SplitString ';'";
+		return Stream.of(
+				aCondition("a pattern that RE2 does not know",
+						ConvertedCondition.oldText("<state> RegExp '(?=o)open'")),
+				aCondition("a number with too many digits",
+						ConvertedCondition.oldText("<count> = '" + NUMBER_OF_35_DIGITS + "'")),
+				arguments("a long path of the text of a LOOP", loop("1").put("expression", parts), "loop_1/items",
+						parts));
+	}
+
+	private static Arguments aCondition(String rule, String old) {
+		return arguments(rule, condition("1", old), "if_1/condition", old);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("conditionsAboveALimit")
 	void convertGivesAStopScriptWithTheOldTextWhenTheConditionIsAboveALimitOfAnExpression(String limit, String below,
@@ -375,6 +551,17 @@ class RefusedPartsTest {
 	@Timeout(60)
 	void convertGivesAStopScriptWithTheOldCodeWhenTheScriptEngineRefusesTheConvertedCode(String old) {
 		ConvertedScript.assertIsAStopScriptWithTheOldCode(bindingWith(old), Optional.of(QUICK_JS));
+	}
+
+	@Test
+	@Timeout(60)
+	void convertNamesTheVariablesAndTheNodeBelowTheOldCodeWhenTheScriptEngineRefusesTheConvertedCode() {
+		String code = ConvertedScript.stopScriptOf(
+				ConvertedTemplate.of(ConvertedScript.fileWith(bindingWith("RESULT_VAR = ;")), Optional.of(QUICK_JS)));
+
+		assertThat(StopScripts.commentOf(code)).startsWith("// RESULT_VAR = ;")
+			.containsExactlyInAnyOrder("// RESULT_VAR = ;", "// VAR_0 = #FFCFB5.(response).body.$.id",
+					"// VAR_1 = #FFCFB5.(response).body.$.name", "// #FFCFB5: tickets_read_1");
 	}
 
 	@Test
@@ -426,7 +613,8 @@ class RefusedPartsTest {
 				+ ";";
 	}
 
-	/// The comment of a stop script is cut, because the stop script has the same limit.
+	/// The comment of a stop script is cut, because the stop script has the same limit. The lines for the variables and
+	/// the node stay.
 	@Test
 	void convertGivesAStopScriptWithTheStartOfTheOldCodeWhenTheCodeHasMoreThan50000Characters() {
 		String start = "RESULT_VAR = '";
@@ -438,6 +626,8 @@ class RefusedPartsTest {
 
 		assertThat((String) below.get("code")).as("the code below the limit").hasSizeGreaterThan(49_900);
 		assertThat(stopScript).startsWith("// RESULT_VAR = 'xxx").hasSizeLessThanOrEqualTo(50_000);
+		assertThat(StopScripts.commentOf(stopScript)).contains("// VAR_0 = #FFCFB5.(response).body.$.id",
+				"// VAR_1 = #FFCFB5.(response).body.$.name", "// #FFCFB5: tickets_read_1");
 	}
 
 	/// A busy computer can need too much time for the check of correct code. Core then examines no code after it.
@@ -460,10 +650,8 @@ class RefusedPartsTest {
 
 		assertThat(converted.warningTuples()).containsExactlyInAnyOrder(tuple(ALIAS, BODY + "/title", STOP_SCRIPT),
 				tuple(ALIAS, BODY + "/kind", STOP_SCRIPT));
-		assertThat(converted.scripts().get(BODY + "/title").get("code")).asString()
-			.startsWith("// RESULT_VAR = 'slow';\nthrow new Error('Not converted: ");
-		assertThat(converted.scripts().get(BODY + "/kind").get("code")).asString()
-			.startsWith("// RESULT_VAR = ;\nthrow new Error('Not converted: ");
+		assertIsTheCommentOf("RESULT_VAR = 'slow';", (String) converted.scripts().get(BODY + "/title").get("code"));
+		assertIsTheCommentOf("RESULT_VAR = ;", (String) converted.scripts().get(BODY + "/kind").get("code"));
 		assertThat(converted.scripts().get(BODY + "/note")).containsEntry("code",
 				"var RESULT_VAR = null;\nRESULT_VAR = VAR_0 + 1;\nreturn RESULT_VAR;");
 	}
@@ -542,6 +730,21 @@ class RefusedPartsTest {
 	@Test
 	void convertLeavesTheErrorToTheRulesOfAnUploadWhen10ExaminationsAreNotSufficient() {
 		assertThat(errorsOf(withRefusedNumbersBelowLongKeys(11)).size()).as("the number of the errors").isPositive();
+	}
+
+	private static void assertIsTheCommentOf(String old, String code) {
+		assertThat(StopScripts.commentOf(code)).startsWith("// " + old)
+			.containsExactlyInAnyOrder("// " + old, "// VAR_0 = #FFCFB5.(response).body.$.result[0].id",
+					"// #FFCFB5: tickets_make_1");
+		assertThat(StopScripts.lastLineOf(code)).startsWith("throw new Error('Not converted: ");
+	}
+
+	private static List<String> commentBefore(String alias, ConvertedTemplate converted) {
+		List<String> order = converted.order().stream().map(ConvertedTemplate::aliasOf).toList();
+		assertThat(order.indexOf(alias)).as("the position of %s", alias).isPositive();
+		String pointer = "/draft/nodes/" + order.get(order.indexOf(alias) - 1);
+		assertThat(converted.stopScripts()).containsKey(pointer);
+		return StopScripts.commentOf(converted.stopScripts().get(pointer));
 	}
 
 	private static void assertIsTheOnlyStopScriptInItems(ConvertedTemplate converted, String alias, String old) {

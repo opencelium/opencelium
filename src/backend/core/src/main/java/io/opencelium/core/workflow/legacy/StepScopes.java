@@ -62,7 +62,7 @@ final class StepScopes {
 
 	}
 
-	private final Map<String, List<OldStep>> methodsByColor;
+	private final Map<String, OldStep> methodsByColor;
 
 	private final Map<String, Source> sources = new HashMap<>();
 
@@ -85,11 +85,10 @@ final class StepScopes {
 		return List.copyOf(around);
 	}
 
-	/// Only after the conversion of the method: a reference in the method itself or before it has no rule. A color of 2
-	/// methods names neither of them.
+	/// Only after the conversion of the method: a reference in the method itself or before it has no rule.
 	void converted(OldStep method, String alias) {
 		String color = method.color();
-		if (color != null && methodsByColor.get(color).size() == 1) {
+		if (color != null && methodsByColor.containsKey(color)) {
 			sources.put(color, new Source(alias, around(), method.answersXml()));
 		}
 	}

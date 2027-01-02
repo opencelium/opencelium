@@ -19,7 +19,7 @@ import io.opencelium.execution.script.ScriptForm;
 
 /// The JavaScript code of 1 old field binding as a script of a workflow. 1 object is for all targets of the binding:
 /// each one converts the references, which are by the name of their input, from its own place.
-record OldScript(String code, String oldCode, Map<String, String> references) {
+record OldScript(String code, Map<String, String> references) {
 
 	/// The start of the name of each variable of the old engine, and of its input.
 	static final String VARIABLE = "VAR_";
@@ -65,7 +65,7 @@ record OldScript(String code, String oldCode, Map<String, String> references) {
 		if (body == null || references.size() > WorkflowRules.SCRIPT_MAX_INPUTS) {
 			return null;
 		}
-		return new OldScript(CODE_START + body + CODE_END, oldCode, references);
+		return new OldScript(CODE_START + body + CODE_END, references);
 	}
 
 	/// Also true for a call in a comment or in a text.

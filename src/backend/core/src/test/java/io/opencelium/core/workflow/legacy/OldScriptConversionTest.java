@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fixture.StopScripts;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
 
 import static io.opencelium.core.testsupport.fixture.OldTemplateFiles.withLanguage;
@@ -160,9 +161,12 @@ class OldScriptConversionTest {
 		ConvertedTemplate converted = ConvertedTemplate
 			.of(fileWith(withLanguage(bindingWith("RESULT_VAR = VAR_0.strip()"), "python3")), EACH_CODE_CORRECT);
 
-		assertThat(ConvertedScript.stopScriptOf(converted)).isEqualTo("""
-				// RESULT_VAR = VAR_0.strip()
-				throw new Error('Not converted: other-language. Replace this script.');""");
+		String code = ConvertedScript.stopScriptOf(converted);
+		assertThat(code).startsWith("// RESULT_VAR = VAR_0.strip()\n");
+		assertThat(StopScripts.commentOf(code)).containsExactlyInAnyOrder("// RESULT_VAR = VAR_0.strip()",
+				"// VAR_0 = #FFCFB5.(response).body.$.id", "// VAR_1 = #FFCFB5.(response).body.$.name",
+				"// #FFCFB5: tickets_read_1");
+		assertThat(StopScripts.lastLineOf(code)).isEqualTo(StopScripts.lastLine("other-language"));
 	}
 
 	/// The code is also correct JavaScript, so no check of the code finds the other language.

@@ -180,6 +180,40 @@ class LegacyTemplateUploadIntegrationTest {
 		assertThat(warningsOf(upload)).as("the warnings of the upload")
 			.containsExactly(tuple("script_1", "/draft/nodes/script_1", "stop-script"));
 		assertThat(warningsOf(read)).as("the warnings of a read").isEqualTo(warningsOf(upload));
+		for (MvcTestResult response : List.of(upload, read, download)) {
+			assertThat(response).bodyJson().extractingPath("$.draft.nodes.script_1.code")
+				.isEqualTo("// Missing in tickets_read_1: /request/header/Authorization\n"
+						+ StopScripts.lastLine("credential"));
+		}
+	}
+
+	@Test
+	void uploadNamesTheNodesAndTheVariablesInTheStopScriptsWhenAConditionAndAPythonScriptHaveNoRule() {
+		LoggedInUser sender = aMember();
+		String condition = "{%#FFCFB5.(response).body.$.due%} > current_date()";
+		ObjectNode file = OldTemplateFiles.withFieldBindings(
+				OldTemplateFiles.withSteps(OldTemplateFiles.method("0", "tickets.read").put("color", "#FFCFB5"),
+						OldTemplateFiles.withFields(
+								OldTemplateFiles.method("1", "objects.make").put("color", "#9EC798"),
+								"{ \"title\": \"a\" }"),
+						OldTemplateFiles.condition("2", condition)),
+				OldTemplateFiles.withLanguage(OldTemplateFiles.fieldBindingFrom(
+						List.of("#FFCFB5.(response).body.$.id", "#FFCFB5.(response).body.$.name"), "#9EC798",
+						"body.$.title", "RESULT_VAR = VAR_0 + VAR_1"), "python3"));
+
+		MvcTestResult upload = upload(sender, file);
+
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.keyOf(upload));
+		for (MvcTestResult response : List.of(upload, read)) {
+			assertThat(response).bodyJson().extractingPath("$.draft.nodes.if_1.condition.$oc_script.code")
+				.isEqualTo("// " + condition + "\n// #FFCFB5: tickets_read_1\n" + StopScripts.lastLine("dates"));
+			String code = JsonPath.read(LoginRequests.bodyOf(response),
+					"$.draft.nodes.objects_make_1.request.body.title.$oc_script.code");
+			assertThat(StopScripts.commentOf(code)).containsExactlyInAnyOrder("// RESULT_VAR = VAR_0 + VAR_1",
+					"// VAR_0 = #FFCFB5.(response).body.$.id", "// VAR_1 = #FFCFB5.(response).body.$.name",
+					"// #FFCFB5: tickets_read_1");
+		}
 	}
 
 	@Test
