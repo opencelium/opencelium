@@ -107,13 +107,14 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 
 | Part | Source |
 |---|---|
-| The nodes and the order of the workflow | The last saved version at the turn of the run |
-| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps, the limits, the refusal rules and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
+| The key, the name, the revision number, the nodes and the order of the workflow | The last saved version at the turn of the run |
+| For each connector of the workflow: its name, the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps, the limits, the refusal rules and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
-| The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
+| The global variables that the workflow reads, each with its revision number and its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
 | The start data: for each name of the query and of the headers a list of texts, and the body as a text. The engine reads the body as JSON if its media type is JSON. Without a webhook, the start data is `null`. | The call of the webhook, without the headers that hold a credential ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)) |
-| The limits of the run | The installation settings |
+| The limits of the run and of its run log | The installation settings |
+| The mark of a test run | The start of the run ([workflows-run-log spec](specs/workflows-run-log/spec.md)) |
 | The settings of the workflow, for example the time zone and the longest run time | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
 | The masking rules | The workflow |
 | The format number, the latest start time, the key of the run and the signature of core | Core |
@@ -547,7 +548,7 @@ node ends ─► report ─► mask ─► working file of the engine
 - The working file lets the run continue when the broker or core is slow, or when the database does not answer. The blocks go out later.
 - The engine encrypts each report in the working file with the key of the run, because a report holds data of a customer.
 - The engine forces a block to the disk before the block goes out. Thus core never has a report that the engine does not know after a power failure.
-- Core takes the tenant of a block from its own data on the open runs, not from the block. It answers a block of a run that it does not know with a stop.
+- Core takes the tenant of a block from its own data on the runs whose last block it did not confirm, not from the block. It answers a block of a run that it does not know with a stop, and it confirms the block.
 - After a restart, a report can come 2 times. The log collector reads its number and ignores the second one.
 - With workers, the engine encrypts each block with the key of the run, and core opens the block with its copy of that key. Thus only the worker of the run can make a correct block. The report of a refused job message has the signature of the worker (decision 87).
 
@@ -557,14 +558,14 @@ node ends ─► report ─► mask ─► working file of the engine
 
 - The facts and the data are 2 kinds of blocks, because they have different lives. Core deletes the blocks with the data and changes no other block.
 - The facts hold the reports of each step without a value of the run. They stay readable in the database, because the run history filters them.
-- Core encrypts the blocks with the data with the key of the run log, and the DEK of the tenant encrypts this key (decision 14).
-- Core keeps the workflow version of a run log 1 time for all runs with the same revision number. The reason: a changed workflow does not agree with its old run logs.
+- Core encrypts the blocks with the data with the key of the run log, and the DEK of the tenant encrypts this key (decision 14). The run record holds the encrypted key. When the life of the data ends, 1 write removes this key, and then core deletes the blocks.
+- Core keeps the draft of a run log at the turn of the run, 1 time for all runs with the same revision number. The reason: a changed workflow does not agree with its old run logs. Core adds the draft to the report of the start in a download, so the engine gets no layout.
 - Each block records its compression method.
 - The [workflows-run-log spec](specs/workflows-run-log/spec.md) gives the life of a run and its log, and the time that a run keeps its data.
 - In the run log of a test run, a body keeps its full size. In each other run log, the engine cuts a large body and adds a note. The data of each run log have a size limit, and so do the data of all run logs of 1 workflow.
 - The run log never stops a run. A report above a limit has only its facts.
 - An OpenCelium user can download a run log as 1 file with 1 JSON line for each report.
-- The storage is behind 1 contract in core. Thus another storage, or an external log tool, stays possible.
+- The storage is behind 1 contract in core, the API of the log collector. Thus another storage, or an external log tool, stays possible.
 
 **The access.** View and Execute on the workflow give the facts. Edit and higher also give the data of a run log, the live data of a test run and the debugger. A test run needs Edit.
 
@@ -765,7 +766,7 @@ A planned stop of the application waits for the open requests for a short time. 
 - The key of the run encrypts the secrets, the kept values, the calculated values and the reports of 1 run. The engine keeps its plaintext in memory only. The job message in the working file holds it in encrypted form until the end of the run.
 - Core signs each job message with the private key of its own key pair, and the engine examines the signature with the public key of core (decision 77).
 - 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the values in the working file.
-- Core takes the tenant of an event from its own data on the open runs, not from the event.
+- Core takes the tenant of an event from its own data on the runs whose last block it did not confirm, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
 - A run uses the access levels of the owner of the workflow on its connectors and on the global variables of its nodes. For a global variable in a value of a connector, the access level of the connector owner counts (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64).
@@ -784,5 +785,5 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The signal of the live view** with more than 1 core instance.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
-- **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.
+- **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS. The reports with the full bodies of a test run are outside the memory budget.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.

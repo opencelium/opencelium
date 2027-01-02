@@ -14,7 +14,7 @@
 - **A size limit.** An installation setting limits the size of a job message, in the 2 deployment shapes.
 - **The question of a worker.** Before a worker starts a run, and after a restart before it continues a run, it asks core 1 question: can this run go on? Without an answer, the run waits. Thus a run that core ended sends no request, and a job message that comes a second time gives no second run. Core does not send the job message of a run a second time. Rejected: a mark of the transport for a second delivery, because a broker can set it on a message that no worker got.
 - **A run that cannot start.** When a check of core before the run is not successful, core writes the run record as failed with the reason. The engine gets nothing.
-- **The reports.** After the job message, the data of a run goes only from the engine to core, as reports (decision 75). A worker encrypts them with the key of the run (decision 87). Core takes the tenant of a report from its own data on the open runs, not from the report.
+- **The reports.** After the job message, the data of a run goes only from the engine to core, as reports (decision 75). A worker encrypts them with the key of the run (decision 87). Core takes the tenant of a report from its own data on the runs whose last block it did not confirm, not from the report.
 - **The data of the start.** The engine has the data of a run from its start. A later change in core reaches no open run by itself (decision 69).
 - **The stop.** The answer to the question of a worker, the stop of a run and the confirmation of a message of a worker are the only messages on a run that core sends to the engine after the job message. With workers, core signs them (decision 77).
 
