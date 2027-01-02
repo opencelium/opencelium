@@ -14,9 +14,9 @@ import java.util.Map;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.DuplicateKeyException;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
-import org.yaml.snakeyaml.error.YAMLException;
 import org.yaml.snakeyaml.representer.Representer;
 import org.yaml.snakeyaml.resolver.Resolver;
 
@@ -41,7 +41,7 @@ public final class SetupFile {
 		catch (AccessDeniedException ex) {
 			throw SetupFailedException.failure("The setup file " + file + " cannot be read: permission denied");
 		}
-		catch (IOException | YAMLException ex) {
+		catch (IOException | RuntimeException ex) {
 			throw SetupFailedException.failure("The setup file " + file + " cannot be read: " + reason(ex));
 		}
 		if (document == null) {
@@ -92,13 +92,19 @@ public final class SetupFile {
 				noTypeGuessing);
 	}
 
+	/// An error of the parser can quote a value, also a secret, so only the text of a duplicate key is shown. A tag such
+	/// as `!!int` gives an error that is no `YAMLException`.
 	private static String reason(Exception ex) {
-		if (ex instanceof MarkedYAMLException marked && marked.getProblemMark() != null) {
-			String problem = marked.getProblem() != null ? marked.getProblem() : marked.getContext();
-			return problem + " (line " + (marked.getProblemMark().getLine() + 1) + ")";
+		if (ex instanceof IOException || ex.getCause() instanceof IOException) {
+			String message = ex.getMessage();
+			return message == null ? ex.getClass().getSimpleName() : message.lines().findFirst().orElse("");
 		}
-		String message = ex.getMessage();
-		return message == null ? ex.getClass().getSimpleName() : message.lines().findFirst().orElse("");
+		String fixed = "its YAML is not correct";
+		if (!(ex instanceof MarkedYAMLException marked) || marked.getProblemMark() == null) {
+			return fixed;
+		}
+		String problem = marked instanceof DuplicateKeyException ? marked.getProblem() : fixed;
+		return problem + " (line " + (marked.getProblemMark().getLine() + 1) + ")";
 	}
 
 }

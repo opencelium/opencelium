@@ -44,8 +44,18 @@ public final class ValueSource {
 		if (fromEnvironment.isPresent()) {
 			return fromEnvironment(value, fromEnvironment.get(), prompter);
 		}
-		return given(value, prompter).orElseGet(() -> prompter.text(value.question(), value.help(),
-				value.defaultValue(), value.check()));
+		return given(value, prompter).orElseGet(() -> typed(value, prompter));
+	}
+
+	private static String typed(SetupValue<?> value, Prompter prompter) {
+		if (value.property().flatMap(SetupProperty::secretVariable).isPresent()) {
+			return prompter.secret(value.question());
+		}
+		if (value.property().filter(property -> property.form() == SetupProperty.Form.FLAG).isPresent()) {
+			boolean defaultYes = Boolean.TRUE.equals(value.read().apply(value.defaultValue()));
+			return String.valueOf(prompter.yesNo(value.question(), value.help(), defaultYes));
+		}
+		return prompter.text(value.question(), value.help(), value.defaultValue(), value.check());
 	}
 
 	private String fromEnvironment(SetupValue<?> value, EnvironmentSnapshot.Value variable, Prompter prompter) {

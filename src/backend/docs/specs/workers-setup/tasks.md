@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(worker): set up a worker with a wizard in the terminal
-- **Criteria:** WKS-01, WKS-02, WKS-04 without the test queue, WKS-06. The tests of WKR-01 show the worker list.
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the start of the jar, the contracts, the setup file, the files in `config`, the bootstrap properties), Test strategy, Risks, decisions 2, 4, 6, 7; setup-wizard spec: the input rules, the screens, the values from the environment; architecture: 3.5, 3.6, 6.4, 6.8, decisions 13, 26, 90
-- **Function:** The wizard asks the values of a worker, writes the yml file and the env file, and starts the worker. Until task 2, it does not test RabbitMQ. Until task 3, it does not examine to whom a directory belongs. Until task 4, it has no question on the largest heap and on the service.
-- **Tests:** `WorkerLauncherTest`, `WorkerValuesTest`, `WorkerPropertiesTest` (unit); `WorkerSetupTest`, `WorkerStartTest` (full application)
-- **Hand test:**
-  1. In an empty directory, start `java -jar oc-worker.jar` in a terminal. Type the values of a RabbitMQ.
-  2. Read the application log.
-  3. Read the files in `config` and their permissions.
-  4. Stop the worker, and start the jar again.
-  5. The worker connects each time, and start 2 asks nothing. Only `opencelium.env` holds the broker password.
-- **Size:** approximately 350 lines
-- **Depends on:** task 4 of `workers`, and the 2 `refactor` PRs outside this list (plan, Modules and packages, the order)
-- **Status:** in work
+- **Criteria:** WKS-01, WKS-02, WKS-04 without the test queue, WKS-06. **Status:** done
 
 ## Task 2: feat(worker): test RabbitMQ in the setup wizard
 - **Criteria:** WKS-04.1, WKS-05, WKS-06.2 for the test

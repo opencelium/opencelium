@@ -232,6 +232,27 @@ class WorkerValuesTest {
 		assertThat(setup.startArguments()).as("a start of the worker").isEmpty();
 	}
 
+	static Stream<Arguments> badVariablesOfTheCaCertificateFile() {
+		return Stream.of(Arguments.of("an empty text with TLS", "true", ""),
+				Arguments.of("a file that does not exist, without TLS", "false", "absent-ca.pem"));
+	}
+
+	/// The start reads the file with and without TLS, and it takes an empty text as a path.
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("badVariablesOfTheCaCertificateFile")
+	void setupStopsAndNamesTheVariableWhenTheStartRefusesItsCaCertificateFile(String file, String tls, String text)
+			throws IOException {
+		setup.variables(Map.of("OPENCELIUM_WORKER_BROKERCACERTIFICATEFILE", text, "SPRING_RABBITMQ_SSL_ENABLED", tls))
+			.type(List.of("worker-1", dataDir(), "rabbit.internal", "", "", "oc-worker", password, "y"));
+
+		OptionalInt exitCode = setup.launch("setup");
+
+		assertThat(exitCode).hasValue(1);
+		assertThat(setup.standardError()).contains("OPENCELIUM_WORKER_BROKERCACERTIFICATEFILE");
+		assertThat(tmp).isEmptyDirectory();
+		assertThat(setup.startArguments()).as("a start of the worker").isEmpty();
+	}
+
 	/// The answers have characters to which YAML gives a meaning.
 	private List<Row> rows() {
 		return List.of(new Row("worker-name", "Worker #1: a", "opencelium.worker.name"),
@@ -279,6 +300,8 @@ class WorkerValuesTest {
 				properties.put(name, String.valueOf(source.getProperty(name)));
 			}
 		}
+		// Spring Boot gives the {} of a file without a value as a property without a name.
+		properties.remove(null);
 		return properties;
 	}
 

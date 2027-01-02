@@ -107,6 +107,17 @@ class WorkerLauncherTest {
 		assertThat(setup.screen()).isEqualTo(screenOfTheSetup);
 	}
 
+	/// The setup would write the typed password, but the first start would use the argument.
+	@Test
+	void decideStartsTheWorkerWhenTheBrokerPasswordIsAnArgument() {
+		String password = "Pw-" + UUID.randomUUID();
+
+		LaunchDecision decision = setup.launcher().decide("--OC_BROKER_PASSWORD=" + password);
+
+		assertThat(decision.kind()).isEqualTo(Kind.BOOT);
+		assertThat(decision.reason()).isEqualTo("OC_BROKER_PASSWORD is set");
+	}
+
 	/// Each system user of the host can read an argument.
 	@ParameterizedTest
 	@ValueSource(strings = { "OC_BROKER_PASSWORD", "spring.rabbitmq.password" })

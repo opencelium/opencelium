@@ -63,10 +63,12 @@ public final class EnvironmentSnapshot {
 		return environment;
 	}
 
+	/// The secret variable gives the value too, because application.yml refers to it.
 	public Optional<Value> value(SetupProperty property) {
 		ConfigurationProperty found = source.getConfigurationProperty(ConfigurationPropertyName.of(property.name()));
 		if (found == null) {
-			return Optional.empty();
+			return property.secretVariable()
+					.flatMap(variable -> text(variable).map(text -> new Value(variable, text)));
 		}
 		String asWritten = binder.bind(property.name(), String.class).orElse(String.valueOf(found.getValue()));
 		return Optional.of(new Value(variable(found), asTheStartReadsIt(property, asWritten)));
@@ -81,7 +83,7 @@ public final class EnvironmentSnapshot {
 			return switch (property.form()) {
 				case NUMBER -> binder.bind(property.name(), Integer.class).map(Object::toString).orElse(text);
 				case PATH -> Path.of(text).toAbsolutePath().normalize().toString();
-				case TEXT -> text;
+				case TEXT, FLAG -> text;
 			};
 		}
 		catch (BindException | InvalidPathException ex) {
@@ -91,6 +93,10 @@ public final class EnvironmentSnapshot {
 
 	public Optional<String> variableOf(String property) {
 		return variable(ConfigurationPropertyName.of(property));
+	}
+
+	public Optional<String> variableOf(SetupProperty property) {
+		return variableOf(property.name()).or(() -> property.secretVariable().filter(variables::containsKey));
 	}
 
 	private Optional<String> variable(ConfigurationPropertyName property) {
