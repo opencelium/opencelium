@@ -31,6 +31,7 @@ At the broker password, the terminal shows no typed character, and `q` and `?` a
 **The directories.** Each worker has its own working directory and its own data directory.
 
 - If a directory holds the files or the keys of a worker, the wizard tells this and asks if the user changes that worker. With "no", it asks for another data directory, or it stops and tells the user to use another working directory.
+- With `--batch`, such a directory stops the wizard with exit code 1. The message names the directory, and no file changes. Thus a script cannot change another worker by mistake.
 - If a directory holds files of core, the wizard does not accept it.
 
 **The test of RabbitMQ.** The wizard connects with the values. Then it makes a test queue, sends 1 message and reads it. The queue ends with the connection of the wizard, also after a cancel. Without TLS, the wizard first shows a warning: a person in the network can read the broker login.
@@ -53,7 +54,8 @@ The user can then type the values again, continue without a test, or cancel. The
 
 **The service.** On Linux with systemd, the wizard also writes a service file into this directory. It installs nothing, so it needs no root permissions. It shows the commands with which the user installs and starts the service.
 
-- The name is `oc-worker-<worker name>.service`, in lower case and with `-` for each other character.
+- The name is `oc-worker-<worker name>.service`, in lower case and with `-` for each other character. It uses only the first 100 characters of the worker name (assumption), because a name of systemd has a limit.
+- If the host has a service with this name for another working directory, the wizard does not accept the worker name. With `--batch`, it stops with exit code 1. If not, the second worker replaces the service of the first one, because the 2 workers have the same default name.
 - The service starts at each start of the host. When the supervisor ends by itself, the service starts it again after 5 seconds, without a limit (assumption).
 - It uses the Java, the `oc-worker.jar`, the working directory and the system user of the wizard. For `root`, the wizard shows a warning.
 - At a stop, the supervisor gets 40 seconds: 10 seconds more than the longest stop of the [workers-control spec](../workers-control/spec.md).
@@ -64,7 +66,7 @@ With "in this terminal", the wizard starts the supervisor after it wrote the fil
 
 **The last screen** comes before the start. It tells the next step: the admin adds the worker with this name in the worker list.
 
-**The next workers.** The wizard also writes `worker-setup.yml` with the answers. It holds no worker name and no broker password, and only the path of the CA certificate file. On the next host, `setup --file worker-setup.yml` asks only for the worker name and the broker password.
+**The next workers.** The wizard also writes `worker-setup.yml` with the answers and the values from the environment. It holds no worker name and no broker password, and only the path of the CA certificate file. On the next host, `setup --file worker-setup.yml` asks only for the worker name and the broker password.
 
 - `setup --template` prints a template with each key. The worker name has a key, but the broker password has none.
 - With `--batch`, the wizard asks nothing. Without another value, the worker name is the host name. The wizard writes the files and starts no worker. A missing value or a failed test stops it with exit code 1.
@@ -87,6 +89,8 @@ With "in this terminal", the wizard starts the supervisor after it wrote the fil
 - `OC_SETUP_BROKER_PASSWORD` stays in the shell, and each program that the shell starts gets it.
 - The system user of the service can be the account of a person. After the end of this account, the service does not start.
 - A worker with an incorrect property starts again and again as a service.
+- The wizard finds an equal service name only after the user installed that service.
+- If the wizard is killed during the test, 1 empty exchange `opencelium.setup.<random text>` can stay on RabbitMQ.
 
 ## Acceptance criteria
 
@@ -98,6 +102,7 @@ With "in this terminal", the wizard starts the supervisor after it wrote the fil
   1. The entry has the typed worker name.
 - **WKS-03** Given the data directory of another worker, when the user types it, then the wizard must tell this.
   1. The data directory of core gives an error.
+  2. With `--batch`, the wizard stops with exit code 1 and changes no file.
 - **WKS-04** Given a cancel before the summary, when the wizard ends, then it must write no file.
   1. RabbitMQ has no test queue.
 
@@ -115,6 +120,7 @@ With "in this terminal", the wizard starts the supervisor after it wrote the fil
 - **WKS-07** Given the installed service and an `online` worker, when the host starts again, then the worker must show `online`.
   1. A `stopped` worker stays `stopped`.
   2. A stop of the service gives a planned stop.
+  3. The wizard does not accept this worker name for a second worker.
 - **WKS-08** Given `worker-setup.yml`, when `setup --file worker-setup.yml --batch` runs on another host, then the wizard must ask nothing.
   1. The worker name is the host name.
   2. Without the broker password, it stops with exit code 1.
